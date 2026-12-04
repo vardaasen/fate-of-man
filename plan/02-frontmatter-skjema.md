@@ -29,3 +29,4 @@ Definere det formelle skjemaet for `plan/*.md` som eneste kilde til sannhet. `Fa
 - [ ] Fixturene dekker hver regel, både gyldige og ugyldige tilfeller.
 - [ ] Begreper fra FOM-01 er lenket, ikke gjentatt.
 - [ ] Presiseringen i `AGENTS.md` §2.3 er lagt inn (én linje).
+- [ ] `AGENTS.md` har fått en eksplisitt regel: følg domenespråket i `docs/begreper.md` og unngå termene i _Avoid_-listen der.
