@@ -1,14 +1,14 @@
 ---
-id: FOM-03
+id: FOM-06
 title: "Rex-pane TUI + Nushell-integrasjon & global skrivebeskyttet detektor"
 layer: tactical
 status: backlog
 approved: false
-depends_on: ["FOM-01"]
+depends_on: ["FOM-04"]
 tools: ["read", "edit", "bash"]
 ---
 
-# FOM-03 · Rex-pane TUI, Nushell-oppsett & Global Detektor
+# FOM-06 · Rex-pane TUI, Nushell-oppsett & Global Detektor
 
 ## Mål
 1. **TUI-modus (`fate watch` / `fate tui`):** Kompakt, tastaturstyrt terminalvisning laget for å leve i en fast **Rex-pane** ved siden av kodeagenten.
