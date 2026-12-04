@@ -1,0 +1,174 @@
+/// Valg for `fate scan`.
+public struct ScanOptions: Sendable, Hashable {
+    /// Pool-katalog (med `profiles/`). `nil`: bruk repoets egen `pool/` hvis den finnes.
+    public var pool: String?
+    /// Profilnavn. Når det er gitt, er manglende profilfiler funn.
+    public var profile: String?
+
+    public init(pool: String? = nil, profile: String? = nil) {
+        self.pool = pool
+        self.profile = profile
+    }
+}
+
+public enum ScanError: Error, Sendable, Hashable {
+    case notADirectory(String)
+    case unknownProfile(String, available: [String])
+    case noPool(profile: String)
+}
+
+/// Skrivebeskyttet skanner for de fem kontroll-lagene. Den leser bare gjennom `RepoReader`, som ikke
+/// har noen skriveoperasjoner.
+public enum Scanner {
+    public static func scan(root: String, options: ScanOptions = ScanOptions(),
+                            reader: some RepoReader = FileSystemReader()) throws(ScanError) -> ScanReport {
+        guard reader.kind(of: root) == .directory else { throw ScanError.notADirectory(root) }
+        let repo = RootedReader(root: root, base: reader)
+        var notes: [String] = []
+
+        let agents = repo.text("AGENTS.md")
+        let (hooks, settingsFindings) = Harness.hooks(repo)
+        let skills = Harness.skills(repo)
+
+        var evidence: [ControlLayer: [Evidence]] = [:]
+        var findings: [ControlLayer: [Finding]] = [:]
+        func add(_ layer: ControlLayer, _ e: Enforcement, _ path: String, _ detail: String) {
+            evidence[layer, default: []].append(Evidence(enforcement: e, path: path, detail: detail))
+        }
+        func fail(_ layer: ControlLayer, _ code: FindingCode, _ path: String?, _ message: String) {
+            findings[layer, default: []].append(Finding(code: code, path: path, message: message))
+        }
+
+        // L1 — intensjon og invarianter.
+        if let agents {
+            add(.l1, .mykRegel, "AGENTS.md", "prosjektkontrakt")
+            if hasHeading(agents, containing: "invariant") {
+                add(.l1, .mykRegel, "AGENTS.md", "seksjon med invarianter")
+            } else {
+                fail(.l1, .invariantsMissing, "AGENTS.md", "ingen overskrift med «invariant»")
+            }
+        } else {
+            fail(.l1, .agentsMissing, "AGENTS.md", "AGENTS.md mangler")
+        }
+        let avoidTable = repo.text(AvoidTerms.begreperPath).flatMap(AvoidTerms.parseTable)
+        if repo.kind(of: AvoidTerms.begreperPath) == .file {
+            let count = avoidTable.map { $0.rules.count + $0.unchecked.count } ?? 0
+            add(.l1, .mykRegel, AvoidTerms.begreperPath, "domenespråk med \(count) _Avoid_-term(er)")
+        } else {
+            fail(.l1, .begreperMissing, AvoidTerms.begreperPath, "domenespråket mangler")
+        }
+
+        // L2 — fase- og godkjenningsport.
+        if let agents {
+            if agents.localizedCaseInsensitiveContains("stopp-port") {
+                add(.l2, .mykRegel, "AGENTS.md", "Stopp-port")
+            } else {
+                fail(.l2, .stopPortMissing, "AGENTS.md", "AGENTS.md har ingen Stopp-port")
+            }
+        }
+
+        // L3 — noder og avhengigheter.
+        var planDiagnostics: [Diagnostic] = []
+        if repo.kind(of: "plan") == .directory {
+            do throws(ReadError) {
+                let report = try PlanChecker.check(at: "plan", reader: repo)
+                planDiagnostics = report.diagnostics
+                if let graph = report.graph {
+                    let exec = graph.executable.map(\.rawValue).joined(separator: ", ")
+                    add(.l3, .mykRegel, "plan", "\(graph.order.count) noder, gyldig graf; Executable: \(exec.isEmpty ? "ingen" : exec)")
+                } else {
+                    fail(.l3, .planInvalid, "plan", "\(report.diagnostics.count) regelbrudd (se diagnostics eller `fate check`)")
+                }
+            } catch {
+                fail(.l3, .planInvalid, "plan", "plan/ kan ikke leses: \(error.message)")
+            }
+        }
+
+        // Hooks: L2/L3/L4. En hook som mangler eller ikke er kjørbar, er ingen port: Claude Code
+        // tolker exit 127/126 som ikke-blokkerende.
+        for finding in settingsFindings { findings[.l4, default: []].append(finding) }
+        for hook in hooks {
+            let bash = hook.matcher == "*" || hook.matcher.contains("Bash")
+            let detail = "PreToolUse-hook \(hook.name) (matcher \(hook.matcher)\(bash ? "" : "; Bash ikke dekket"))"
+            if let script = hook.scriptPath {
+                guard repo.kind(of: script) == .file else {
+                    fail(hook.layers[0], .hookMissing, script, "\(hook.name) er koblet i \(hook.settingsFile), men finnes ikke")
+                    continue
+                }
+                guard repo.isExecutable(script) else {
+                    fail(hook.layers[0], .hookNotExecutable, script, "\(hook.name) er ikke kjørbar (chmod +x)")
+                    continue
+                }
+            }
+            for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail) }
+        }
+
+        // Skills.
+        for skill in skills {
+            let layer = skill.layer ?? (skill.humanOnly ? .l2 : nil)
+            guard let layer else { continue }
+            if skill.humanOnly && skill.claudeCode {
+                add(layer, .hardPort, skill.path, "skill \(skill.name): bare mennesket kan starte den (Claude Code)")
+            } else {
+                add(layer, .mykRegel, skill.path, "skill \(skill.name)")
+            }
+        }
+
+        // L5 — uavhengig verifikasjon.
+        let workflows = repo.walk(".github/workflows").filter { $0.hasSuffix(".yml") || $0.hasSuffix(".yaml") }
+        for wf in workflows {
+            add(.l5, .hardPort, wf, "CI-workflow (blokkerer bare sammenslåing hvis branch-beskyttelse krever den)")
+        }
+        // Navnene sammenlignes nøyaktig, fordi filsystemet på macOS ikke skiller store og små bokstaver.
+        func exactDirectory(_ parent: String, _ name: String) -> Bool {
+            ((try? repo.list(parent)) ?? []).contains(name) && repo.kind(of: parent.isEmpty ? name : "\(parent)/\(name)") == .directory
+        }
+        let testDirs = ["Tests", "tests", "test"].filter { exactDirectory("", $0) } + (exactDirectory("src", "test") ? ["src/test"] : [])
+        for dir in testDirs {
+            add(.l5, .mykRegel, dir, "tester finnes, men kjøres bare når noen kjører dem")
+        }
+
+        // Kontraktsdrift og _Avoid_-termer.
+        let drift = ContractDriftCheck.check(repo)
+        var avoidHits: [AvoidHit] = []
+        var unchecked: [String] = []
+        if let avoidTable {
+            avoidHits = AvoidTerms.scan(repo, table: avoidTable)
+            unchecked = avoidTable.unchecked
+        } else if repo.kind(of: AvoidTerms.begreperPath) == .file {
+            notes.append("docs/begreper.md har ingen _Avoid_-tabell; termene er ikke sjekket")
+        }
+
+        // Profil.
+        var profile: ProfileReport?
+        let poolRoot = options.pool ?? (repo.kind(of: "pool/profiles") == .directory ? repo.full("pool") : nil)
+        if let poolRoot {
+            let profiles = ProfileCheck.profiles(pool: RootedReader(root: poolRoot, base: reader))
+            if let name = options.profile {
+                guard let p = profiles.first(where: { $0.name == name }) else {
+                    throw ScanError.unknownProfile(name, available: profiles.map(\.name))
+                }
+                profile = ProfileCheck.report(p, repo: repo, detected: false)
+            } else {
+                profile = ProfileCheck.detect(profiles, repo: repo)
+                if profile == nil { notes.append("ingen profil fra poolen er gjenkjent i repoet") }
+            }
+        } else if let name = options.profile {
+            throw ScanError.noPool(profile: name)
+        } else {
+            notes.append("profilsjekk hoppet over: ingen pool (bruk --pool eller FATE_POOL)")
+        }
+
+        let layers = ControlLayer.allCases.map { layer in
+            let ev = evidence[layer] ?? []
+            return LayerReport(layer: layer, enforcement: ev.map(\.enforcement).max() ?? .mangler,
+                               evidence: ev, findings: findings[layer] ?? [])
+        }
+        return ScanReport(layers: layers, contractDrift: drift, avoidTerms: avoidHits, avoidUnchecked: unchecked,
+                          profile: profile, planDiagnostics: planDiagnostics, notes: notes)
+    }
+
+    private static func hasHeading(_ text: String, containing word: String) -> Bool {
+        text.split(separator: "\n").contains { $0.hasPrefix("#") && $0.localizedCaseInsensitiveContains(word) }
+    }
+}

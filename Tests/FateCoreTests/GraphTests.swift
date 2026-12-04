@@ -5,6 +5,9 @@ import Testing
 /// `RepoReader` i minnet for syntetiske plan-kataloger: sti → innhold.
 struct InMemoryReader: RepoReader {
     let files: [String: String]
+    var executables: Set<String> = []
+
+    func isExecutable(_ path: String) -> Bool { files[path] != nil && executables.contains(path) }
 
     func kind(of path: String) -> PathKind {
         if files[path] != nil { return .file }

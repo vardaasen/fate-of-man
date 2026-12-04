@@ -6,6 +6,8 @@ public protocol RepoReader: Sendable {
     func read(_ path: String) throws(ReadError) -> String
     /// Navnene på oppføringene i en katalog (ikke rekursivt).
     func list(_ directory: String) throws(ReadError) -> [String]
+    /// Om filen finnes og er kjørbar (hooks).
+    func isExecutable(_ path: String) -> Bool
 }
 
 public enum PathKind: Sendable, Hashable { case file, directory, missing }
@@ -38,6 +40,63 @@ public struct FileSystemReader: RepoReader {
     public func list(_ directory: String) throws(ReadError) -> [String] {
         do { return try FileManager.default.contentsOfDirectory(atPath: directory) }
         catch { throw ReadError(path: directory, message: "kan ikke liste katalogen") }
+    }
+
+    public func isExecutable(_ path: String) -> Bool {
+        kind(of: path) == .file && FileManager.default.isExecutableFile(atPath: path)
+    }
+}
+
+/// Leser relative stier under en rot, slik at stier i rapporter blir relative til repoet.
+public struct RootedReader<Base: RepoReader>: RepoReader {
+    public let root: String
+    public let base: Base
+
+    public init(root: String, base: Base) {
+        self.root = root.count > 1 && root.hasSuffix("/") ? String(root.dropLast()) : root
+        self.base = base
+    }
+
+    public func full(_ path: String) -> String {
+        path.isEmpty || path == "." ? root : "\(root)/\(path)"
+    }
+
+    public func kind(of path: String) -> PathKind { base.kind(of: full(path)) }
+
+    public func read(_ path: String) throws(ReadError) -> String {
+        do { return try base.read(full(path)) }
+        catch { throw ReadError(path: path, message: error.message) }
+    }
+
+    public func list(_ directory: String) throws(ReadError) -> [String] {
+        do { return try base.list(full(directory)) }
+        catch { throw ReadError(path: directory, message: error.message) }
+    }
+
+    public func isExecutable(_ path: String) -> Bool { base.isExecutable(full(path)) }
+}
+
+extension RepoReader {
+    /// Leser en fil, eller `nil` hvis den mangler eller ikke kan leses.
+    func text(_ path: String) -> String? {
+        guard kind(of: path) == .file else { return nil }
+        return try? read(path)
+    }
+
+    /// Alle filer under en katalog (rekursivt, uten skjulte oppføringer), sortert. Stiene er
+    /// relative som `directory`.
+    func walk(_ directory: String, where include: (String) -> Bool = { _ in true }) -> [String] {
+        guard kind(of: directory) == .directory, let names = try? list(directory) else { return [] }
+        var out: [String] = []
+        for name in names.sorted() where !name.hasPrefix(".") {
+            let path = directory.isEmpty ? name : "\(directory)/\(name)"
+            switch kind(of: path) {
+            case .directory: out += walk(path, where: include)
+            case .file where include(path): out.append(path)
+            default: break
+            }
+        }
+        return out
     }
 }
 

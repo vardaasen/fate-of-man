@@ -1,0 +1,304 @@
+import Foundation
+import Testing
+@testable import FateCore
+
+/// Syntetisk repo i en midlertidig katalog. Fjernes når objektet forsvinner.
+final class TempRepo {
+    let root: URL
+    var path: String { root.path(percentEncoded: false) }
+
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "fate-scan-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    func write(_ relative: String, _ text: String, executable: Bool = false) throws {
+        let url = root.appending(path: relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        // Eksplisitt: en atomisk overskriving beholder ellers rettighetene til filen den erstatter.
+        try FileManager.default.setAttributes([.posixPermissions: executable ? 0o755 : 0o644],
+                                              ofItemAtPath: url.path(percentEncoded: false))
+    }
+
+    func remove(_ relative: String) throws {
+        try FileManager.default.removeItem(at: root.appending(path: relative))
+    }
+
+    /// Et sunt repo: kontrakt, pekerfiler, domenespråk, gyldig plan og koblede, kjørbare hooks.
+    static func healthy() throws -> TempRepo {
+        let repo = try TempRepo()
+        try repo.write("AGENTS.md", """
+        # AGENTS.md — Demo
+
+        ## 2. Stopp-port
+        1. Ingen filendringer uten menneske-godkjenning i samme tur som en observasjon.
+
+        ## 3. Invarianter
+        - Ingen maskinstier eller hemmeligheter i versjonskontrollerte filer.
+        """)
+        try repo.write("CLAUDE.md", "# CLAUDE.md — Demo\n\nLes og følg [`AGENTS.md`](./AGENTS.md) som eneste gjeldende prosjektkontrakt.\n")
+        try repo.write(".github/copilot-instructions.md", "# Copilot — Demo\n\nLes og følg [`AGENTS.md`](../AGENTS.md).\n")
+        try repo.write("docs/begreper.md", readText(repoRoot.appending(path: "docs/begreper.md")))
+        try repo.write("plan/01-start.md", planFile("DEMO-1", approved: true))
+        try repo.write(".claude/settings.json", readText(repoRoot.appending(path: "pool/hooks/settings.example.json")))
+        for hook in ["require-executable-node.sh", "protect-approved.sh", "no-machine-paths.sh"] {
+            try repo.write(".claude/hooks/\(hook)", "#!/bin/sh\nexit 0\n", executable: true)
+        }
+        return repo
+    }
+
+    func scan(_ options: ScanOptions = ScanOptions()) throws -> ScanReport {
+        try Scanner.scan(root: path, options: options)
+    }
+}
+
+func layer(_ r: ScanReport, _ l: ControlLayer) -> LayerReport { r.layers.first { $0.layer == l }! }
+
+@Suite("Skanner: 5 kontroll-lag")
+struct ScannerTests {
+    @Test func suntRepoErOK() throws {
+        let repo = try TempRepo.healthy()
+        let r = try repo.scan()
+        #expect(r.ok, "\(r.findings) \(r.contractDrift) \(r.avoidTerms)")
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .hardPort, .hardPort, .hardPort, .mangler])
+        #expect(r.planDiagnostics == [])
+        #expect(r.notes.contains { $0.contains("profilsjekk hoppet over") })
+        #expect(r.profile == nil)
+    }
+
+    @Test func manglendeKontraktGirFunn() throws {
+        let repo = try TempRepo()
+        try repo.write("README.md", "# Tomt\n")
+        let r = try repo.scan()
+        #expect(!r.ok)
+        #expect(layer(r, .l1).findings.map(\.code) == [.agentsMissing, .begreperMissing])
+        #expect(r.contractDrift.map(\.kind) == [.agentsMissing])
+        #expect(r.layers.dropFirst().allSatisfy { $0.enforcement == .mangler })
+    }
+
+    @Test func myeRegelUtenStoppPortOgInvarianter() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write("AGENTS.md", "# AGENTS.md\n\n## Formål\nNoe.\n")
+        let r = try repo.scan()
+        #expect(layer(r, .l1).findings.map(\.code) == [.invariantsMissing])
+        #expect(layer(r, .l2).findings.map(\.code) == [.stopPortMissing])
+    }
+
+    @Test func hookSomManglerEllerIkkeErKjørbarErIngenPort() throws {
+        let repo = try TempRepo.healthy()
+        try repo.remove(".claude/hooks/no-machine-paths.sh")
+        try repo.write(".claude/hooks/protect-approved.sh", "#!/bin/sh\nexit 0\n", executable: false)
+        let r = try repo.scan()
+        #expect(layer(r, .l4).enforcement == .mangler)
+        #expect(layer(r, .l4).findings.map(\.code) == [.hookMissing])
+        #expect(layer(r, .l2).findings.map(\.code) == [.hookNotExecutable])
+        // require-executable-node.sh står fortsatt, så L2 er hard port.
+        #expect(layer(r, .l2).evidence.filter { $0.enforcement == .hardPort }.count == 1)
+        #expect(!r.ok)
+    }
+
+    @Test func ugyldigSettingsJSON() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".claude/settings.json", "{ ikke json")
+        let r = try repo.scan()
+        #expect(layer(r, .l4).findings.map(\.code) == [.settingsInvalid])
+        #expect(layer(r, .l2).evidence.allSatisfy { $0.enforcement == .mykRegel })
+    }
+
+    @Test func bashDekningOppgisÆrlig() throws {
+        let repo = try TempRepo.healthy()
+        let detail = try #require(layer(try repo.scan(), .l4).evidence.first).detail
+        #expect(detail.contains("Bash ikke dekket"))
+    }
+
+    @Test func skills() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".claude/skills/execute-node/SKILL.md", readText(repoRoot.appending(path: "pool/skills/execute-node/SKILL.md")))
+        try repo.write(".claude/skills/verify-node/SKILL.md", readText(repoRoot.appending(path: "pool/skills/verify-node/SKILL.md")))
+        try repo.write(".agents/skills/execute-node/SKILL.md", readText(repoRoot.appending(path: "pool/skills/execute-node/SKILL.md")))
+        let r = try repo.scan()
+        let l2 = layer(r, .l2).evidence.filter { $0.path.contains("execute-node") }
+        #expect(l2.map(\.enforcement) == [.hardPort, .mykRegel]) // .claude (hard), .agents (myk)
+        #expect(layer(r, .l5).evidence.map(\.enforcement) == [.mykRegel])
+        #expect(layer(r, .l5).enforcement == .mykRegel)
+    }
+
+    @Test func ciOgTesterPåL5() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".github/workflows/ci.yml", "on: push\n")
+        try repo.write("Tests/A/a.swift", "")
+        let r = try repo.scan()
+        #expect(layer(r, .l5).evidence.map(\.path) == [".github/workflows/ci.yml", "Tests"])
+        #expect(layer(r, .l5).enforcement == .hardPort)
+    }
+
+    @Test func ugyldigPlanGirFunnOgDiagnostikk() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write("plan/02-neste.md", planFile("DEMO-2", status: "active", approved: true, deps: ["DEMO-1"]))
+        let r = try repo.scan()
+        #expect(layer(r, .l3).findings.map(\.code) == [.planInvalid])
+        #expect(r.planDiagnostics.map(\.rule) == [.g4])
+        #expect(r.planDiagnostics.first?.file == "plan/02-neste.md") // relativ sti
+    }
+
+    @Test func skannerenSkriverIkkeNoe() throws {
+        let repo = try TempRepo.healthy()
+        func snapshot() throws -> [String: Date] {
+            var out: [String: Date] = [:]
+            let e = FileManager.default.enumerator(at: repo.root, includingPropertiesForKeys: [.contentModificationDateKey])!
+            for case let url as URL in e {
+                out[url.path(percentEncoded: false)] = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            }
+            return out
+        }
+        let before = try snapshot()
+        _ = try repo.scan()
+        #expect(try snapshot() == before)
+    }
+}
+
+@Suite("Skanner: kontraktsdrift")
+struct ContractDriftTests {
+    @Test func pekerfilMedEgetInnhold() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write("CLAUDE.md", """
+        # CLAUDE.md
+
+        Se AGENTS.md.
+
+        ## Skills
+        - clarify-intent
+        - verify-node
+        - Ingen maskinstier eller hemmeligheter i versjonskontrollerte filer.
+        """)
+        try repo.remove(".github/copilot-instructions.md")
+        let r = try repo.scan()
+        #expect(r.contractDrift.map(\.kind) == [.missingAgentsLink, .hasSections, .hasList, .tooLong, .duplicatesAgents, .missingPointer])
+        #expect(r.contractDrift.last?.file == ".github/copilot-instructions.md")
+        #expect(!r.ok)
+    }
+
+    @Test(arguments: ["[`AGENTS.md`](./AGENTS.md)", "[x](AGENTS.md)", "[x](../../AGENTS.md#2-stopp-port)", "@AGENTS.md", "Se @./AGENTS.md"])
+    func gyldigePekere(_ text: String) {
+        #expect(ContractDriftCheck.pointsToAgents(text))
+    }
+
+    @Test(arguments: ["Se AGENTS.md", "[x](NOT-AGENTS.md)", "foo@AGENTS.md"])
+    func ugyldigePekere(_ text: String) {
+        #expect(!ContractDriftCheck.pointsToAgents(text))
+    }
+}
+
+@Suite("Skanner: _Avoid_-termer")
+struct AvoidTermTests {
+    static let begreper = readText(repoRoot.appending(path: "docs/begreper.md"))
+
+    @Test func tabellenIDetteRepoet() throws {
+        let table = try #require(AvoidTerms.parseTable(Self.begreper))
+        #expect(table.rules.map(\.term) == ["lag", "delvis hard", "halvhard", "myk port"])
+        #expect(table.unchecked == ["sak", "ticket", "oppgave", "godkjent", "front"])
+        #expect(table.rules.first?.useInstead == "kontroll-lag eller plannivå")
+    }
+
+    @Test func halvferdigTabellKrasjerIkke() {
+        #expect(AvoidTerms.parseTable("## Unngå (_Avoid_)\n| Unngå | Bruk i stedet |") == nil)
+        #expect(AvoidTerms.parseTable("## Unngå (_Avoid_)\n| Unngå | Bruk i stedet |\nTekst etter.") == nil)
+        #expect(AvoidTerms.parseTable("## Unngå (_Avoid_)\n| Unngå | Bruk |\n| :--- | :--- |")?.rules == [])
+    }
+
+    @Test func treffOgIkkeTreff() throws {
+        let table = try #require(AvoidTerms.parseTable(Self.begreper))
+        let text = """
+        Dette lag er tvetydig.
+        kontroll-lag og 5-lags modell er greit.
+        Ordet «lag» omtales bare her.
+        Kode: `lag` og [lenke](docs/lag.md) og https://x.no/lag teller ikke.
+        <!-- lag i kommentar -->
+        ```
+        lag i kodeblokk
+        ```
+        En Myk  Port er ikke lov, heller ikke HALVHARD.
+        Delvis hard.
+        """
+        let hits = AvoidTerms.scan(text: text, file: "docs/x.md", rules: table.rules)
+        #expect(hits.map { "\($0.line):\($0.term)" } == ["1:lag", "9:halvhard", "9:myk port", "10:delvis hard"])
+    }
+
+    @Test func researchUtelatesOgPlanSkannes() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write("docs/research/kilde.md", "Lag 1–5 er historisk ordlyd.\n")
+        try repo.write("docs/notat.md", "Hvert lag har sin port.\n")
+        try repo.write("plan/02-x.md", planFile("DEMO-2") + "\nDette er en halvhard regel.\n")
+        let r = try repo.scan()
+        #expect(r.avoidTerms.map { "\($0.file):\($0.line):\($0.term)" } == ["docs/notat.md:1:lag", "plan/02-x.md:10:halvhard"])
+        #expect(r.avoidUnchecked == ["sak", "ticket", "oppgave", "godkjent", "front"])
+        #expect(!r.ok)
+    }
+
+    @Test func detteRepoetErRent() throws {
+        let r = try Scanner.scan(root: repoRoot.path(percentEncoded: false))
+        #expect(r.avoidTerms == [])
+        // docs/research/ inneholder historiske formuleringer som ellers ville truffet.
+        let research = AvoidTerms.scan(text: readText(repoRoot.appending(path: "docs/research/miljoer-og-standarder.md")),
+                                       file: "r", rules: AvoidTerms.parseTable(Self.begreper)!.rules)
+            + AvoidTerms.scan(text: readText(repoRoot.appending(path: "docs/research/triagering-3-agenter.md")),
+                              file: "r", rules: AvoidTerms.parseTable(Self.begreper)!.rules)
+        #expect(!research.isEmpty)
+    }
+}
+
+@Suite("Skanner: profiler fra pool/")
+struct ProfileTests {
+    let pool = repoRoot.appending(path: "pool").path(percentEncoded: false)
+
+    @Test func profilTabelleneLesesFraPoolen() {
+        let profiles = ProfileCheck.profiles(pool: RootedReader(root: pool, base: FileSystemReader()))
+        #expect(profiles.map(\.name) == ["fler-agent", "lett", "solo-ux"])
+        let lett = profiles.first { $0.name == "lett" }!
+        #expect(lett.targets.contains("AGENTS.md"))
+        #expect(lett.targets.contains(".claude/skills/verify-node/"))
+    }
+
+    @Test func eksplisittProfilGirFunn() throws {
+        let repo = try TempRepo.healthy()
+        let r = try repo.scan(ScanOptions(pool: pool, profile: "lett"))
+        let p = try #require(r.profile)
+        #expect(!p.detected)
+        #expect(p.missing.contains(".claude/skills/clarify-intent/"))
+        #expect(!r.ok)
+    }
+
+    @Test func komplettEksplisittProfilErOK() throws {
+        let repo = try TempRepo.healthy()
+        let lett = ProfileCheck.profiles(pool: RootedReader(root: pool, base: FileSystemReader())).first { $0.name == "lett" }!
+        for target in lett.targets where target.hasSuffix("/") {
+            try repo.write(target + "SKILL.md", "---\nname: x\n---\n")
+        }
+        for target in lett.targets where !target.hasSuffix("/") && !FileManager.default.fileExists(atPath: repo.path + "/" + target) {
+            try repo.write(target, "#!/bin/sh\nexit 0\n", executable: true)
+        }
+        let r = try repo.scan(ScanOptions(pool: pool, profile: "lett"))
+        #expect(r.profile?.missing == [])
+        #expect(r.ok, "\(r.findings) \(r.contractDrift)")
+    }
+
+    @Test func gjenkjentProfilPåvirkerIkkeOK() throws {
+        let repo = try TempRepo.healthy()
+        let r = try repo.scan(ScanOptions(pool: pool))
+        #expect(r.profile?.detected == true)
+        #expect(r.ok)
+    }
+
+    @Test func ukjentProfilOgManglendePool() throws {
+        let repo = try TempRepo.healthy()
+        #expect(throws: ScanError.unknownProfile("tung", available: ["fler-agent", "lett", "solo-ux"])) {
+            try repo.scan(ScanOptions(pool: pool, profile: "tung"))
+        }
+        #expect(throws: ScanError.noPool(profile: "lett")) {
+            try repo.scan(ScanOptions(profile: "lett"))
+        }
+    }
+}

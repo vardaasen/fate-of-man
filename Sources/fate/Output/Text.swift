@@ -54,6 +54,32 @@ enum TextOutput {
         return lines.joined(separator: "\n")
     }
 
+    /// «OK» når repoet er sunt; ellers kontroll-lagene og alle funn.
+    static func scan(_ r: ScanReport) -> String {
+        if r.ok { return "OK" }
+        var lines: [String] = []
+        for layer in r.layers {
+            lines.append("\(layer.layer.rawValue)  \(layer.enforcement.rawValue)")
+            lines += layer.evidence.map { "      \($0.enforcement.rawValue): \($0.path) – \($0.detail)" }
+            lines += layer.findings.map { "  FUNN [\($0.code.rawValue)] \($0.path ?? "-"): \($0.message)" }
+        }
+        if !r.contractDrift.isEmpty {
+            lines.append("Kontraktsdrift:")
+            lines += r.contractDrift.map { "  [\($0.kind.rawValue)] \($0.file): \($0.detail)" }
+        }
+        if !r.avoidTerms.isEmpty {
+            lines.append("_Avoid_-termer:")
+            lines += r.avoidTerms.map { "  \($0.file):\($0.line)  «\($0.term)» → \($0.useInstead)" }
+        }
+        if let p = r.profile {
+            let kind = p.detected ? "gjenkjent" : "valgt"
+            lines.append("Profil (\(kind)): \(p.name), \(p.present)/\(p.total) filer")
+            if !p.detected { lines += p.missing.map { "  mangler: \($0)" } }
+        }
+        lines += r.notes.map { "Merk: \($0)" }
+        return lines.joined(separator: "\n")
+    }
+
     private static func diagnosticLine(_ d: Diagnostic) -> String {
         let at = d.line.map { " (linje \($0))" } ?? ""
         let file = d.file.map { "\($0): " } ?? ""

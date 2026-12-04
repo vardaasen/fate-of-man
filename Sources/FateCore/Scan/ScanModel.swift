@@ -1,0 +1,125 @@
+// Datamodellen for `fate scan`: en skrivebeskyttet rapport over de fem kontroll-lagene
+// (docs/kontrollflyt-5-lag.md), kontraktsdrift, _Avoid_-termer og profil.
+
+/// Ett av de fem kontroll-lagene.
+public enum ControlLayer: String, CaseIterable, Sendable, Hashable, Codable, Comparable {
+    case l1 = "L1", l2 = "L2", l3 = "L3", l4 = "L4", l5 = "L5"
+
+    public static func < (a: ControlLayer, b: ControlLayer) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// Hvordan en kontroll håndheves. Det finnes ingen mellomting (se _Avoid_ i begreper.md).
+public enum Enforcement: String, Sendable, Hashable, Codable, Comparable {
+    case mangler
+    case mykRegel = "myk_regel"
+    case hardPort = "hard_port"
+
+    private var rank: Int { self == .mangler ? 0 : self == .mykRegel ? 1 : 2 }
+    public static func < (a: Enforcement, b: Enforcement) -> Bool { a.rank < b.rank }
+}
+
+/// Bevis for at et kontroll-lag håndheves, med stien som beviser det.
+public struct Evidence: Sendable, Hashable, Codable {
+    public let enforcement: Enforcement
+    public let path: String
+    public let detail: String
+}
+
+/// Feiltyper skanneren kan finne. Alle gjør rapporten ikke-OK.
+public enum FindingCode: String, Sendable, Hashable, Codable {
+    case agentsMissing = "agents_missing"
+    case invariantsMissing = "invariants_missing"
+    case begreperMissing = "begreper_missing"
+    case stopPortMissing = "stop_port_missing"
+    case planInvalid = "plan_invalid"
+    case settingsInvalid = "settings_invalid"
+    case hookMissing = "hook_missing"
+    case hookNotExecutable = "hook_not_executable"
+}
+
+public struct Finding: Sendable, Hashable, Codable {
+    public let code: FindingCode
+    public let path: String?
+    public let message: String
+
+    private enum CodingKeys: String, CodingKey { case code, path, message }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(code, forKey: .code)
+        try c.encode(path, forKey: .path)
+        try c.encode(message, forKey: .message)
+    }
+}
+
+/// Status for ett kontroll-lag. `enforcement` er den sterkeste håndhevingen som finnes. Hvert
+/// bevis oppgir sin egen håndheving, siden et kontroll-lag med en hard port ofte også har deler
+/// som bare er myk regel.
+public struct LayerReport: Sendable, Hashable, Codable {
+    public let layer: ControlLayer
+    public let enforcement: Enforcement
+    public let evidence: [Evidence]
+    public let findings: [Finding]
+}
+
+public enum DriftKind: String, Sendable, Hashable, Codable {
+    case agentsMissing = "agents_missing"
+    case missingPointer = "missing_pointer"
+    case missingAgentsLink = "missing_agents_link"
+    case hasSections = "has_sections"
+    case hasList = "has_list"
+    case tooLong = "too_long"
+    case duplicatesAgents = "duplicates_agents"
+}
+
+/// Kontraktsdrift i en pekerfil.
+public struct ContractDrift: Sendable, Hashable, Codable {
+    public let file: String
+    public let kind: DriftKind
+    public let detail: String
+}
+
+/// Bruk av en _Avoid_-term.
+public struct AvoidHit: Sendable, Hashable, Codable {
+    public let file: String
+    public let line: Int
+    public let term: String
+    public let useInstead: String
+
+    private enum CodingKeys: String, CodingKey {
+        case file, line, term
+        case useInstead = "use_instead"
+    }
+}
+
+/// Profilsjekk mot `pool/profiles/*/PROFILE.md`.
+public struct ProfileReport: Sendable, Hashable, Codable {
+    public let name: String
+    /// `false` når profilen er gitt med `--profile`. Da er manglende filer funn.
+    public let detected: Bool
+    public let present: Int
+    public let total: Int
+    public let missing: [String]
+}
+
+public struct ScanReport: Sendable, Hashable {
+    public let layers: [LayerReport]
+    public let contractDrift: [ContractDrift]
+    public let avoidTerms: [AvoidHit]
+    /// Kontekstkvalifiserte _Avoid_-termer som ikke kan sjekkes leksikalsk.
+    public let avoidUnchecked: [String]
+    /// `nil` når ingen pool er funnet. Grunnen står i `notes`.
+    public let profile: ProfileReport?
+    /// Diagnostikk fra `plan/` (samme som `fate check`).
+    public let planDiagnostics: [Diagnostic]
+    /// Opplysninger om hva som ikke ble sjekket, og hvorfor.
+    public let notes: [String]
+
+    public var findings: [Finding] { layers.flatMap(\.findings) }
+
+    /// Manglende profilfiler teller bare når profilen er gitt eksplisitt.
+    public var ok: Bool {
+        findings.isEmpty && contractDrift.isEmpty && avoidTerms.isEmpty
+            && (profile.map { $0.detected || $0.missing.isEmpty } ?? true)
+    }
+}

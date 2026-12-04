@@ -8,6 +8,7 @@ enum Command: Equatable {
     case check(path: String, format: OutputFormat)
     case front(path: String, format: OutputFormat)
     case hasse(path: String, format: OutputFormat)
+    case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
     case help
 }
 
@@ -24,9 +25,12 @@ enum Arguments {
       fate check [plan-katalog|fil] [--json]        F og I1; for en katalog også G1–G5 (standard: plan)
       fate front [plan-katalog] [--json]            Eligible og Executable
       fate hasse [plan-katalog] [--json|--mermaid]  Hasse-kanter og topologisk rekkefølge
+      fate scan [repo] [--json] [--pool <katalog>] [--profile <navn>]
+                                                    Skrivebeskyttet skanning av de 5 kontroll-lagene,
+                                                    kontraktsdrift, _Avoid_-termer og profil (standard: .)
+                                                    Pool: --pool, ellers FATE_POOL, ellers repoets pool/
       fate help                                     Denne teksten
 
-    Kommer i senere snitt: scan.
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
     """
 
@@ -46,10 +50,27 @@ enum Arguments {
             let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json", "--mermaid"])
             return .hasse(path: path, format: format)
         case "scan":
-            throw UsageError(message: "`scan` er ikke implementert ennå (FOM-04 snitt 3)")
+            var rest = rest
+            let pool = try value(of: "--pool", in: &rest)
+            let profile = try value(of: "--profile", in: &rest)
+            let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json"])
+            return .scan(repo: rest.contains(where: { !$0.hasPrefix("-") }) ? path : ".",
+                         format: format, pool: pool, profile: profile)
         default:
             throw UsageError(message: "ukjent kommando `\(sub)`")
         }
+    }
+
+    /// Tar ut `--flagg <verdi>` fra argumentene.
+    private static func value(of flag: String, in args: inout [String]) throws(UsageError) -> String? {
+        guard let i = args.firstIndex(of: flag) else { return nil }
+        guard i + 1 < args.count, !args[i + 1].hasPrefix("-") else {
+            throw UsageError(message: "\(flag) krever en verdi")
+        }
+        let v = args[i + 1]
+        args.removeSubrange(i...(i + 1))
+        guard !args.contains(flag) else { throw UsageError(message: "\(flag) er gitt flere ganger") }
+        return v
     }
 
     private static func pathAndFormat(_ sub: String, _ args: [String], allowed: Set<String>) throws(UsageError) -> (String, OutputFormat) {

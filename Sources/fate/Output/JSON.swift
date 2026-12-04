@@ -103,6 +103,41 @@ struct HasseData: Encodable {
     }
 }
 
+struct ScanData: Encodable {
+    let layers: [LayerReport]
+    let contractDrift: [ContractDrift]
+    let avoidTerms: [AvoidHit]
+    let avoidUnchecked: [String]
+    let profile: ProfileReport?
+    let notes: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case layers, profile, notes
+        case contractDrift = "contract_drift"
+        case avoidTerms = "avoid_terms"
+        case avoidUnchecked = "avoid_unchecked"
+    }
+
+    init(_ r: ScanReport) {
+        layers = r.layers
+        contractDrift = r.contractDrift
+        avoidTerms = r.avoidTerms
+        avoidUnchecked = r.avoidUnchecked
+        profile = r.profile
+        notes = r.notes
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(layers, forKey: .layers)
+        try c.encode(contractDrift, forKey: .contractDrift)
+        try c.encode(avoidTerms, forKey: .avoidTerms)
+        try c.encode(avoidUnchecked, forKey: .avoidUnchecked)
+        try c.encode(profile, forKey: .profile) // null når ingen pool
+        try c.encode(notes, forKey: .notes)
+    }
+}
+
 enum JSONOutput {
     static func render(_ value: some Encodable) -> String {
         let encoder = JSONEncoder()
