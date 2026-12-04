@@ -2,7 +2,7 @@
 id: FOM-04
 title: "FateCore (Swift 6) + fate CLI (Poset/Hasse & 5-lags repo-skanner)"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-02", "FOM-03"]
 tools: ["read", "edit", "bash"]
@@ -18,8 +18,8 @@ Bygge felles Swift 6-bibliotek (`FateCore`) og kommandolinjeverktøy (`fate`) i 
 4. **Nushell-vennlig output:** `--json`-flagg på alle kommandoer (kan pipes rett inn i `from json` i Nushell) + lesbar terminalvisning og generert Mermaid Hasse-diagram.
 
 ## Definition of Done
-- [ ] `swift test` passerer for parser, sykelsjekk, transitiv reduksjon, front-beregning og 5-lags skanner.
-- [ ] Parseren består alle fixtures i `docs/schema/examples/` (gyldige godtas, ugyldige avvises).
-- [ ] `fate scan <repo> --json` avdekker reell `CLAUDE.md`-drift i RailTrack og returnerer stille/OK når alt er sunt.
-- [ ] `fate front` skiller mellom Eligible og Executable, og `fate hasse` fungerer på `fate-of-man/plan/`.
-- [ ] `fate scan` finner bruk av _Avoid_-termer fra `docs/begreper.md` i `docs/` og `plan/` maskinelt, og rapporterer dem i `--json`.
+- [x] `swift test` passerer for parser, sykelsjekk, transitiv reduksjon, front-beregning og 5-lags skanner.
+- [x] Parseren består alle fixtures i `docs/schema/examples/` (gyldige godtas, ugyldige avvises).
+- [x] `fate scan <repo> --json` avdekker reell `CLAUDE.md`-drift i RailTrack og returnerer stille/OK når alt er sunt.
+- [x] `fate front` skiller mellom Eligible og Executable, og `fate hasse` fungerer på `fate-of-man/plan/`.
+- [x] `fate scan` finner bruk av _Avoid_-termer fra `docs/begreper.md` i `docs/` og `plan/` maskinelt, og rapporterer dem i `--json`.
