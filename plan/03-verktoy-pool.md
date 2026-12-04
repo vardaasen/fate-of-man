@@ -1,7 +1,7 @@
 ---
 id: FOM-03
 title: "Kuratert verktøy-pool (pool/)"
-layer: strategic
+level: strategic
 status: backlog
 approved: false
 depends_on: ["FOM-01", "FOM-02"]

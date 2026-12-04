@@ -1,11 +1,11 @@
 ---
 id: FOM-00
 title: "Grunnleggende invarianter og 5-lags modell"
-layer: strategic
+level: strategic
 status: done
 approved: true
 depends_on: []
-owner: human
+tools: ["read", "edit"]
 ---
 
 # FOM-00 · Grunnleggende invarianter og 5-lags modell

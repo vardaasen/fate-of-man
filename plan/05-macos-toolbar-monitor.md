@@ -1,7 +1,7 @@
 ---
 id: FOM-05
 title: "FateMonitor — lett macOS float/hide toolbar-monitor ved siden av Rex"
-layer: tactical
+level: tactical
 status: backlog
 approved: false
 depends_on: ["FOM-02", "FOM-04"]

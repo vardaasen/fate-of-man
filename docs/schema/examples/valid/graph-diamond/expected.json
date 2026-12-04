@@ -1,0 +1,27 @@
+{
+  "hasse_edges": [
+    [
+      "DIA-1",
+      "DIA-2"
+    ],
+    [
+      "DIA-1",
+      "DIA-3"
+    ],
+    [
+      "DIA-2",
+      "DIA-4"
+    ],
+    [
+      "DIA-3",
+      "DIA-4"
+    ]
+  ],
+  "eligible": [
+    "DIA-2",
+    "DIA-3"
+  ],
+  "executable": [
+    "DIA-2"
+  ]
+}

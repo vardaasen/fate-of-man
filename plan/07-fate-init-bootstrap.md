@@ -1,7 +1,7 @@
 ---
 id: FOM-07
 title: "fate init — 10-sekunders repo-bootstrap fra pool/"
-layer: strategic
+level: strategic
 status: backlog
 approved: false
 depends_on: ["FOM-03", "FOM-04"]

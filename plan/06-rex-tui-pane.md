@@ -1,7 +1,7 @@
 ---
 id: FOM-06
 title: "Rex-pane TUI + Nushell-integrasjon & global skrivebeskyttet detektor"
-layer: tactical
+level: tactical
 status: backlog
 approved: false
 depends_on: ["FOM-04"]
