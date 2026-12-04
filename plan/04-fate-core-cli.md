@@ -2,8 +2,8 @@
 id: FOM-04
 title: "FateCore (Swift 6) + fate CLI (Poset/Hasse & 5-lags repo-skanner)"
 level: tactical
-status: backlog
-approved: false
+status: active
+approved: true
 depends_on: ["FOM-02", "FOM-03"]
 tools: ["read", "edit", "bash"]
 ---
