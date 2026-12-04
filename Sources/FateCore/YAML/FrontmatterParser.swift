@@ -107,12 +107,13 @@ public enum FrontmatterParser {
         return value
     }
 
-    /// YAML 1.2 core schema for rene skalarer.
+    /// YAML 1.2 core schema for rene skalarer, med én innstramming: bare de små literalene
+    /// `true` og `false` er boolske («bare disse to literalene», plan-node.md). `True`/`TRUE` blir strenger.
     static func resolvePlain(_ s: String) -> YAMLValue {
         switch s {
         case "", "~", "null", "Null", "NULL": return .null
-        case "true", "True", "TRUE": return .bool(true)
-        case "false", "False", "FALSE": return .bool(false)
+        case "true": return .bool(true)
+        case "false": return .bool(false)
         default: break
         }
         if s.range(of: "^[-+]?[0-9]+$", options: .regularExpression) != nil, let n = Int(s) {

@@ -5,6 +5,36 @@ func printError(_ message: String) {
     FileHandle.standardError.write(Data((message + "\n").utf8))
 }
 
+/// Kjører `fate check` og returnerer rapporten. `nil` betyr lesefeil (meldt på stderr, exit 2).
+func checkReport(_ path: String) -> CheckReport? {
+    do throws(ReadError) {
+        return try PlanChecker.check(at: path)
+    } catch {
+        printError("fate: \(error.path): \(error.message)")
+        return nil
+    }
+}
+
+/// Felles for front og hasse: krever en gyldig plan-katalog.
+func withGraph<D: Encodable>(_ command: String, _ path: String, _ format: OutputFormat,
+               json: (PlanGraph?) -> D,
+               text: (PlanGraph) -> String) -> Int32 {
+    guard FileSystemReader().kind(of: path) == .directory else {
+        printError("fate: `\(command)` krever en plan-katalog, ikke `\(path)`")
+        return 2
+    }
+    guard let report = checkReport(path) else { return 2 }
+    if format == .json {
+        print(JSONOutput.render(Envelope(command: command, ok: report.ok,
+                                         diagnostics: report.diagnostics, data: json(report.graph))))
+    } else if let graph = report.graph {
+        print(text(graph))
+    } else {
+        printError(TextOutput.invalid(report))
+    }
+    return report.graph == nil ? 1 : 0
+}
+
 func run(_ args: [String]) -> Int32 {
     let command: Command
     do throws(UsageError) {
@@ -19,21 +49,22 @@ func run(_ args: [String]) -> Int32 {
         print(Arguments.usage)
         return 0
 
-    case .check(let path, let json):
-        let report: CheckReport
-        do throws(ReadError) {
-            report = try PlanChecker.checkFiles(at: path)
-        } catch {
-            printError("fate: \(error.path): \(error.message)")
-            return 2
-        }
-        if json {
+    case .check(let path, let format):
+        guard let report = checkReport(path) else { return 2 }
+        if format == .json {
             print(JSONOutput.render(Envelope(command: "check", ok: report.ok,
                                              diagnostics: report.diagnostics, data: CheckData(report))))
         } else {
             print(TextOutput.check(report))
         }
         return report.ok ? 0 : 1
+
+    case .front(let path, let format):
+        return withGraph("front", path, format, json: { FrontData($0) }, text: TextOutput.front)
+
+    case .hasse(let path, let format):
+        return withGraph("hasse", path, format, json: { HasseData($0) },
+                         text: format == .mermaid ? Mermaid.render : TextOutput.hasse)
     }
 }
 

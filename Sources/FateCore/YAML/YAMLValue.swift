@@ -1,6 +1,6 @@
 /// En verdi i den smale YAML 1.2-delmengden som plan-frontmatter bruker.
-/// Rene skalarer løses etter YAML 1.2 *core schema*: bare `true`/`false` (og stor-bokstav-variantene)
-/// er boolske. `yes`, `on` og lignende er strenger.
+/// Rene skalarer løses etter YAML 1.2 *core schema*, strammet inn slik at bare `true`/`false`
+/// er boolske. `yes`, `on`, `True` og lignende er strenger.
 public enum YAMLValue: Sendable, Hashable {
     case null
     case bool(Bool)

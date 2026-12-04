@@ -16,9 +16,9 @@ struct ParserTests {
 
     @Test func yaml12CoreBoolsk() throws {
         #expect(try value("true") == .bool(true))
-        #expect(try value("FALSE") == .bool(false))
-        // YAML 1.1-fella: disse er strenger i 1.2 core.
-        for s in ["yes", "no", "on", "off", "y", "Yes"] {
+        #expect(try value("false") == .bool(false))
+        // YAML 1.1-fella (yes/on …) og stor-bokstav-variantene: strenger, ikke boolske.
+        for s in ["yes", "no", "on", "off", "y", "Yes", "True", "TRUE", "False", "FALSE"] {
             #expect(try value(s) == .string(s))
         }
         #expect(try value("\"true\"") == .string("true"))
@@ -78,6 +78,13 @@ struct ParserTests {
     @Test func manglendeAvgrensning() {
         #expect(error("k: v\n")?.message.contains("starte med") == true)
         #expect(error("---\nk: v\n")?.message.contains("ikke avsluttet") == true)
+    }
+
+    @Test func storBokstavTrueErRegelF() {
+        let text = "---\nid: EX-1\ntitle: T\nlevel: tactical\nstatus: backlog\napproved: True\ndepends_on: []\ntools: [read]\n---\n"
+        let v = NodeValidator.validate(text: text)
+        #expect(v.diagnostics.map(\.rule) == [.field])
+        #expect(v.diagnostics.first?.line == 6)
     }
 
     @Test func syntaksfeilBlirRegelF() {

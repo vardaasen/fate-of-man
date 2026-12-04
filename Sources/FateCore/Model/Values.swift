@@ -41,13 +41,27 @@ public struct NodeID: Sendable, Hashable, Comparable, Codable, CustomStringConve
         rawValue = raw
     }
 
-    /// Tallet etter siste `-`, brukt av G5. `nil` bare ved overflyt.
-    public var number: Int? {
-        rawValue.split(separator: "-").last.flatMap { Int($0) }
+    /// Prefikset før siste `-`, for eksempel `FOM`.
+    public var prefix: Substring { rawValue[..<rawValue.lastIndex(of: "-")!] }
+
+    /// Sifrene etter siste `-` uten ledende nuller (`"0"` hvis alle er null). Brukes av G5 og
+    /// sortering, uten fare for overflyt.
+    public var normalizedNumber: Substring {
+        let digits = rawValue[rawValue.index(after: rawValue.lastIndex(of: "-")!)...]
+        let trimmed = digits.drop(while: { $0 == "0" })
+        return trimmed.isEmpty ? "0" : trimmed
     }
 
     public var description: String { rawValue }
-    public static func < (a: NodeID, b: NodeID) -> Bool { a.rawValue < b.rawValue }
+
+    /// Prefiks først, deretter tallet numerisk (`FOM-2 < FOM-10`), til slutt rå tekst (`A-1 < A-01`).
+    public static func < (a: NodeID, b: NodeID) -> Bool {
+        if a.prefix != b.prefix { return a.prefix < b.prefix }
+        let (x, y) = (a.normalizedNumber, b.normalizedNumber)
+        if x.count != y.count { return x.count < y.count }
+        if x != y { return x < y }
+        return a.rawValue < b.rawValue
+    }
 
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)

@@ -43,7 +43,7 @@ struct FixtureFileTests {
     }
 
     @Test func planKatalogenIDetteRepoetErGyldig() throws {
-        let report = try PlanChecker.checkFiles(at: repoRoot.appending(path: "plan").path(percentEncoded: false))
+        let report = try PlanChecker.check(at: repoRoot.appending(path: "plan").path(percentEncoded: false))
         #expect(report.files.count >= 8)
         #expect(report.diagnostics == [])
     }

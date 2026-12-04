@@ -52,22 +52,33 @@ public struct FileCheck: Sendable, Hashable {
 /// Resultatet av `fate check`.
 public struct CheckReport: Sendable, Hashable {
     public let files: [FileCheck]
+    /// Brudd på G1–G5. Tom når grafreglene ikke ble sjekket.
+    public let graphDiagnostics: [Diagnostic]
+    /// Satt når en katalog består alle reglene.
+    public let graph: PlanGraph?
     public let rulesChecked: [Rule]
-    public var diagnostics: [Diagnostic] { files.flatMap(\.diagnostics) }
+    /// Regler som ikke ble sjekket, for eksempel grafreglene når en fil bryter filreglene.
+    public let rulesSkipped: [Rule]
+
+    public var diagnostics: [Diagnostic] { files.flatMap(\.diagnostics) + graphDiagnostics }
     public var ok: Bool { diagnostics.isEmpty }
 }
 
 public enum PlanChecker {
-    /// Sjekker en plan-fil eller alle `*.md` direkte i en katalog mot filreglene (F, I1).
-    /// Grafreglene (G1–G5) kommer i snitt 2.
-    public static func checkFiles(at path: String, reader: some RepoReader = FileSystemReader()) throws(ReadError) -> CheckReport {
+    /// Sjekker en plan-katalog mot alle reglene, eller én fil mot filreglene (F, I1).
+    /// Grafreglene (G1–G5) sjekkes bare når alle filene i katalogen består filreglene;
+    /// ellers står de i `rulesSkipped`.
+    public static func check(at path: String, reader: some RepoReader = FileSystemReader()) throws(ReadError) -> CheckReport {
+        let isDirectory: Bool
         let paths: [String]
         switch reader.kind(of: path) {
         case .missing:
             throw ReadError(path: path, message: "finnes ikke")
         case .file:
+            isDirectory = false
             paths = [path]
         case .directory:
+            isDirectory = true
             let base = path.hasSuffix("/") ? String(path.dropLast()) : path
             paths = try reader.list(path)
                 .filter { $0.hasSuffix(".md") && !$0.hasPrefix(".") }
@@ -82,6 +93,25 @@ public enum PlanChecker {
             let validation = NodeValidator.validate(text: try reader.read(p), file: p)
             files.append(FileCheck(path: p, node: validation.node, diagnostics: validation.diagnostics))
         }
-        return CheckReport(files: files, rulesChecked: Rule.fileRules)
+
+        let graphRules: [Rule] = [.g1, .g2, .g3, .g4, .g5]
+        guard isDirectory else {
+            return CheckReport(files: files, graphDiagnostics: [], graph: nil,
+                               rulesChecked: Rule.fileRules, rulesSkipped: graphRules)
+        }
+        guard files.allSatisfy(\.ok) else {
+            return CheckReport(files: files, graphDiagnostics: [], graph: nil,
+                               rulesChecked: Rule.fileRules, rulesSkipped: graphRules)
+        }
+
+        let catalog = PlanCatalog(entries: files.map { PlanCatalog.Entry(path: $0.path, node: $0.node!) })
+        do throws(GraphViolations) {
+            let graph = try PlanGraph(catalog)
+            return CheckReport(files: files, graphDiagnostics: [], graph: graph,
+                               rulesChecked: Rule.allCases, rulesSkipped: [])
+        } catch {
+            return CheckReport(files: files, graphDiagnostics: error.diagnostics, graph: nil,
+                               rulesChecked: Rule.allCases, rulesSkipped: [])
+        }
     }
 }
