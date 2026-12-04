@@ -1,0 +1,21 @@
+# macOS & IDE
+.DS_Store
+**/.DS_Store
+.idea/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# SwiftPM & bygg
+.build/
+.swiftpm/xcode/
+Packages/
+Package.resolved
+
+# Hemmeligheter & lokal tilstand
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.log
+.scratch/
