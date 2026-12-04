@@ -24,5 +24,6 @@
 - [`plan/`](./plan/) — Strategiske og taktiske arbeidspakker (YAML-frontmatter + poset/Hasse-graf)
 - [`docs/README.md`](./docs/README.md) — Indeks over dokumentasjon, 5-lags modell og begreper
 - [`docs/schema/`](./docs/schema/) — Frontmatter-skjema for `plan/*.md` med fixtures
+- [`pool/`](./pool/README.md) — Profiler, maler, skills og fail-closed hooks for andre repoer
 - [`docs/research/`](./docs/research/) — Best-practice-søk, 5-lags modell og 6 miljøer
 - [`docs/decisions.md`](./docs/decisions.md) — Arkitekturbeslutninger (`ADR-*`)

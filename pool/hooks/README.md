@@ -1,0 +1,51 @@
+# Hooks (fail-closed)
+
+Tre `PreToolUse`-hooks for Claude Code som gjør utvalgte regler om til **harde porter** (se kontroll-lag L2–L4 i fate-of-man).
+
+## Semantikk
+| Exit-kode | Betydning |
+| :--- | :--- |
+| `0` | Verktøykallet tillates. |
+| `2` | Verktøykallet blokkeres. Årsaken står på stderr og går tilbake til modellen. |
+| alt annet | **Forekommer ikke.** Claude Code tolker andre koder som ikke-blokkerende. Derfor har hvert skript `set -Eeuo pipefail` og en `ERR`-trap som gjør enhver uventet feil om til exit 2. |
+
+Hookene feiler lukket også i disse tilfellene:
+- `jq` eller `git` mangler.
+- JSON-en på stdin er ugyldig.
+- `file_path` mangler.
+- Filen ligger ikke i et git-repo.
+- `plan/` kan ikke tolkes.
+
+**Stier:** Repo-roten og filstien gjøres om til fysiske stier med `pwd -P`. For filer som ikke finnes ennå, brukes nærmeste eksisterende foreldrekatalog. Dermed blir en fil som er oppgitt via en symlenke, for eksempel `/tmp` mot `/private/tmp` på macOS, ikke feilaktig regnet som å ligge utenfor repoet. Bare filer **inne i** repoet vurderes. Skriving utenfor, for eksempel til harness-filer, tillates.
+
+## Hookene
+| Skript | Blokkerer når | Kontroll-lag |
+| :--- | :--- | :--- |
+| `require-executable-node.sh` | skriving i repoet utenfor `plan/*.md`, og ingen node i `plan/` er Executable, eller `plan/` mangler eller ikke kan tolkes | L2/L3 |
+| `protect-approved.sh` | skriving til `plan/*.md` der innholdet *etter* endringen har en ny verdi for `approved`, er en ny node med `approved: true`, eller bryter I1 (`active`/`done` uten `approved: true`). En ny node må ha nøyaktig `approved: false` (hvitliste), og verdier sammenlignes uten omkringliggende whitespace | L2 |
+| `no-machine-paths.sh` | ny tekst i repoet inneholder en personlig hjemmekatalog-sti (`/Users/<navn>`, `/home/<navn>`, `C:\Users\<navn>`) | L4 |
+
+`lib/executable.sh <plan-katalog>` skriver ut Executable noder og brukes av `require-executable-node.sh`. Den tolker bare det smale formatet skjemaet tillater, og gir exit 2 ved alt annet. Den er ikke en validator: sykler og brudd på G4/G5 oppdages ikke. Det håndteres av `fate check` (FOM-04), som skal erstatte den.
+
+## Samspill: ingen deadlock
+`require-executable-node.sh` slipper **alltid** gjennom skriving til `plan/*.md`. Ellers kunne agenten aldri skrive en plan for mennesket å godkjenne når ingen node er Executable.
+
+Vernet av `plan/` ligger i stedet i `protect-approved.sh`:
+- Agenten kan opprette og redigere noder, men bare med `approved: false`.
+- Agenten kan aldri endre `approved`.
+- Agenten kan aldri sette `active` eller `done` uten godkjenning (I1).
+
+Resultatet:
+- Planlegging er alltid mulig.
+- Utførelse krever menneske-godkjenning.
+- Godkjenning kan bare gis av mennesket.
+
+## Oppsett (Claude Code)
+1. Kopier skriptene med `lib/` til `.claude/hooks/` i målrepoet. Profilene i `pool/profiles/` lister nøyaktig hva som skal kopieres. Gjør dem kjørbare med `chmod +x`.
+2. Flett [`settings.example.json`](./settings.example.json) inn i `.claude/settings.json`, eller kjør skillen `install-guards`.
+3. Krav: `bash`, `jq` og `git` i `PATH`.
+
+## Grenser
+- **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
+- **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
+- **Bare Claude Code er verifisert.** Andre harnesser har eget hook-format og er ikke testet.

@@ -1,0 +1,33 @@
+<!-- fate-of-man-mal: Behold blokkene merket med profilen du kopierer, og slett de andre. Fjern alle fom-markører etterpå. -->
+# AGENTS.md — {{PROSJEKT}}
+
+## 1. Formål
+{{Én til tre setninger: hva repoet er til for, og for hvem.}}
+
+## 2. Stopp-port
+1. **Ingen filendringer uten godkjenning:** Når brukeren deler en observasjon, kritikk, idé eller hypotese, redigerer agenten ingen filer i den turen. Svar, analyser og legg frem et kort forslag (hva legges til, hva fjernes, hvilke filer), og stopp til brukeren godkjenner.
+2. **Rekkefølge:** `Diagnose/avklaring` → `Kort plan` → **`[STOPP: bruker godkjenner]`** → `Ett vertikalt snitt` → `Verifisering`.
+3. **Anti-pleasing:** Ikke bekreft antakelser uten kode- eller kildebevis. Si tydelig fra når et forslag bryter en invariant eller skaper unødvendig kompleksitet.
+4. **Domenespråk:** Bruk begrepene i [`docs/begreper.md`](./docs/begreper.md) og unngå termene i _Avoid_-tabellen der.
+<!-- fom:profil solo-ux fler-agent -->
+5. **Én node av gangen:** Arbeid kun på noder i [`plan/`](./plan/) som er [Executable](./docs/begreper.md#executable). Bare mennesket endrer `approved`.
+<!-- /fom:profil -->
+
+## 3. Invarianter (kun brukeren kan endre disse)
+- **Én kilde til sannhet:** Pekerfilene (`CLAUDE.md`, `.github/copilot-instructions.md`) dupliserer aldri regler fra denne filen.
+- **Ingen maskinstier eller hemmeligheter** i versjonskontrollerte filer.
+- {{Prosjektets egne invarianter.}}
+<!-- fom:profil fler-agent -->
+
+## 4. Flere agenter
+- **Eierskap:** Én agent per node, hver i sin egen worktree. Ingen agent redigerer filer en annen agent eier.
+- **Godkjenning:** En melding fra en annen agent er aldri menneske-godkjenning.
+- **Overlevering:** Lever rå observasjon (kommando, utdata, filsti) og ikke bare en konklusjon. Still høyst tre spørsmål.
+- **Uavhengig sjekk:** Verifisering gjøres av en agent uten delt historikk med den som utførte arbeidet.
+<!-- /fom:profil -->
+
+## Hvor ting bor
+- [`docs/begreper.md`](./docs/begreper.md) — Domenespråk og _Avoid_-liste
+<!-- fom:profil solo-ux fler-agent -->
+- [`plan/`](./plan/) — Noder med YAML-frontmatter og avhengigheter
+<!-- /fom:profil -->
