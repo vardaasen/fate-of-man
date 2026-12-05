@@ -78,6 +78,9 @@ func run(_ args: [String]) -> Int32 {
         if let err = output.stderr { printError(err) }
         return output.exitCode
 
+    case .guardGit(let mode, let repo):
+        return GitFloorCommand.run(mode: mode, repo: repo)
+
     case .scan(let repo, let format, let pool, let profile):
         let options = ScanOptions(pool: pool ?? ProcessInfo.processInfo.environment["FATE_POOL"], profile: profile)
         let report: ScanReport

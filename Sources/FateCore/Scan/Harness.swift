@@ -13,14 +13,7 @@ struct WiredHook: Sendable, Hashable {
     }
 
     /// Kontroll-lagene hooken tilhører (pool/hooks/README.md). Ukjente hooks er runtime-porter (L4).
-    var layers: [ControlLayer] {
-        switch name {
-        case "require-executable-node.sh": [.l2, .l3]
-        case "protect-approved.sh": [.l2]
-        case "no-machine-paths.sh": [.l4]
-        default: [.l4]
-        }
-    }
+    var layers: [ControlLayer] { hookLayers(name) }
 }
 
 /// En skill i en harness-katalog.

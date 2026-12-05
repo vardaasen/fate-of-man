@@ -1,0 +1,171 @@
+import Foundation
+
+/// Funn og bevis for én harness, før de samles i `ScanReport`.
+struct WiringResult: Sendable {
+    var evidence: [(ControlLayer, Evidence)] = []
+    var findings: [(ControlLayer, Finding)] = []
+}
+
+/// Kontroll-lagene en hook dekker, ut fra navnet (pool/hooks/README.md). Ukjente hooks regnes som
+/// runtime-porter (L4).
+func hookLayers(_ name: String) -> [ControlLayer] {
+    switch name {
+    case "fate-guard-claude.sh", "fate-guard-agy.sh", "fate guard": [.l2, .l3, .l4]
+    case "require-executable-node.sh": [.l2, .l3]
+    case "protect-approved.sh": [.l2]
+    case "no-machine-paths.sh": [.l4]
+    default: [.l4]
+    }
+}
+
+/// `agy`-hooks i `.agents/hooks.json` (og `.agent/`, `_agents/`, `_agent/`).
+/// Empirisk (FOM-08, snitt 2): agy blokkerer ved exit ≠ 0 og ugyldig JSON, men slipper gjennom ved
+/// tom stdout. Hooken kjører i katalogen med `hooks.json`.
+enum AgyWiring {
+    static let directories = [".agents", ".agent", "_agents", "_agent"]
+    /// Verktøyene i agy som skriver filer.
+    static let fileTools = ["edit_file", "write_file"]
+
+    static func scan(_ repo: some RepoReader) -> WiringResult {
+        var result = WiringResult()
+        for dir in directories {
+            let file = "\(dir)/hooks.json"
+            guard let text = repo.text(file) else { continue }
+            guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+                result.findings.append((.l4, Finding(code: .settingsInvalid, path: file, message: "ugyldig JSON, så ingen agy-hooks herfra er aktive")))
+                continue
+            }
+            for name in json.keys.sorted() {
+                guard let spec = json[name] as? [String: Any] else { continue }
+                let enabled = spec["enabled"] as? Bool ?? true
+                for group in spec["PreToolUse"] as? [[String: Any]] ?? [] {
+                    let matcher = group["matcher"] as? String ?? ""
+                    for handler in group["hooks"] as? [[String: Any]] ?? [] where (handler["type"] as? String ?? "command") == "command" {
+                        guard let command = handler["command"] as? String else { continue }
+                        check(name: name, command: command, matcher: matcher, enabled: enabled,
+                              dir: dir, file: file, repo: repo, into: &result)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private static func check(name: String, command: String, matcher: String, enabled: Bool,
+                              dir: String, file: String, repo: some RepoReader, into result: inout WiringResult) {
+        let direct = isDirectGuard(command)
+        let script = direct ? nil : scriptPath(command, dir: dir)
+        let hookName = direct ? "fate guard" : (script ?? command).split(separator: "/").last.map(String.init) ?? command
+        let layers = hookLayers(hookName)
+
+        guard enabled else {
+            result.findings.append((layers[0], Finding(code: .hookDisabled, path: file, message: "agy-hook \(name) (\(hookName)) er slått av med \"enabled\": false")))
+            return
+        }
+        let missingTools = fileTools.filter { !matches(matcher, $0) }
+        guard missingTools.isEmpty else {
+            result.findings.append((layers[0], Finding(code: .matcherIncomplete, path: file,
+                message: "agy-hook \(name) (\(hookName)): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")))
+            return
+        }
+        if let script {
+            guard repo.kind(of: script) == .file else {
+                result.findings.append((layers[0], Finding(code: .hookMissing, path: script, message: "\(hookName) er koblet i \(file), men finnes ikke")))
+                return
+            }
+            guard repo.isExecutable(script) else {
+                result.findings.append((layers[0], Finding(code: .hookNotExecutable, path: script, message: "\(hookName) er ikke kjørbar (chmod +x)")))
+                return
+            }
+        }
+        let shell = matches(matcher, "run_command") ? "" : "; run_command ikke dekket"
+        let how = direct
+            ? "direkte `fate guard --harness agy` (agy blokkerer ved exit ≠ 0; wrapperen fate-guard-agy.sh er anbefalt mal)"
+            : "PreToolUse-hook \(hookName)"
+        for layer in layers {
+            result.evidence.append((layer, Evidence(enforcement: .hardPort, path: file,
+                                                    detail: "\(how) (matcher \(matcher)\(shell))", harness: .agy)))
+        }
+    }
+
+    /// `fate guard --harness agy`, eventuelt med miljøvariabler eller sti foran `fate`.
+    static func isDirectGuard(_ command: String) -> Bool {
+        let tokens = commandTokens(command)
+        guard let first = tokens.first, first == "fate" || first.hasSuffix("/fate") else { return false }
+        return tokens.dropFirst().first == "guard" && command.contains("--harness agy")
+    }
+
+    /// Skriptets sti i repoet, regnet relativt til katalogen med `hooks.json`. `nil` når kommandoen
+    /// peker utenfor repoet (absolutt sti eller `~`), og da kan den ikke sjekkes.
+    static func scriptPath(_ command: String, dir: String) -> String? {
+        guard let first = commandTokens(command).first, !first.hasPrefix("/"), !first.hasPrefix("~") else { return nil }
+        var parts = dir.split(separator: "/").map(String.init)
+        for part in first.split(separator: "/").map(String.init) {
+            switch part {
+            case ".": continue
+            case "..":
+                guard !parts.isEmpty else { return nil }
+                parts.removeLast()
+            default: parts.append(part)
+            }
+        }
+        return parts.joined(separator: "/")
+    }
+
+    /// Ordene i kommandoen, uten innledende `VAR=verdi` og anførselstegn.
+    private static func commandTokens(_ command: String) -> [String] {
+        let words = command.split(separator: " ").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")) }
+        return Array(words.drop { $0.contains("=") && !$0.hasPrefix("-") && !$0.hasPrefix("/") && !$0.hasPrefix(".") })
+    }
+
+    /// agy-matcher: `*` eller tom streng betyr alle verktøy, ellers regex som må matche hele navnet.
+    static func matches(_ matcher: String, _ tool: String) -> Bool {
+        if matcher.isEmpty || matcher == "*" { return true }
+        guard let regex = try? NSRegularExpression(pattern: "^(?:\(matcher))$") else { return false }
+        return regex.firstMatch(in: tool, range: NSRange(tool.startIndex..., in: tool)) != nil
+    }
+}
+
+/// Git-gulvet: en `pre-commit`-hook som kjører `fate`. Gjelder alle, også mennesker.
+enum GitFloor {
+    static func scan(_ repo: some RepoReader) -> (result: WiringResult, notes: [String]) {
+        var result = WiringResult()
+        // `.git` som fil (worktree) eller manglende: ikke noe å lese her.
+        guard repo.kind(of: ".git") == .directory else { return (result, []) }
+        var hooksDir = ".git/hooks"
+        var caveat = "; et globalt core.hooksPath ville overstyrt .git/hooks og er ikke sjekket"
+        if let path = hooksPath(repo.text(".git/config") ?? "") {
+            guard !path.hasPrefix("/"), !path.hasPrefix("~") else {
+                return (result, ["core.hooksPath peker utenfor repoet (\(path.hasPrefix("~") ? "~/…" : "absolutt sti")); git-gulvet er ikke sjekket"])
+            }
+            hooksDir = path.hasPrefix("./") ? String(path.dropFirst(2)) : path
+            caveat = ""
+            while hooksDir.hasSuffix("/") { hooksDir.removeLast() }
+        }
+        let hook = "\(hooksDir)/pre-commit"
+        guard let text = repo.text(hook), text.contains("fate") else { return (result, []) }
+        guard repo.isExecutable(hook) else {
+            result.findings.append((.l3, Finding(code: .hookNotExecutable, path: hook, message: "pre-commit er ikke kjørbar, så git hopper over den (chmod +x)")))
+            return (result, [])
+        }
+        for layer in [ControlLayer.l3, .l4] {
+            result.evidence.append((layer, Evidence(enforcement: .hardPort, path: hook,
+                detail: "git pre-commit med fate (ved commit, for alle; --no-verify overstyrer\(caveat))", harness: .git)))
+        }
+        return (result, [])
+    }
+
+    /// `hooksPath` under `[core]` i `.git/config`.
+    static func hooksPath(_ config: String) -> String? {
+        var inCore = false
+        for raw in config.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") { inCore = line.lowercased() == "[core]"; continue }
+            guard inCore, let eq = line.firstIndex(of: "=") else { continue }
+            if line[..<eq].trimmingCharacters(in: .whitespaces).lowercased() == "hookspath" {
+                return line[line.index(after: eq)...].trimmingCharacters(in: CharacterSet(charactersIn: " \t\""))
+            }
+        }
+        return nil
+    }
+}

@@ -63,6 +63,12 @@ enum TextOutput {
             lines += layer.evidence.map { "      \($0.enforcement.rawValue): \($0.path) – \($0.detail)" }
             lines += layer.findings.map { "  FUNN [\($0.code.rawValue)] \($0.path ?? "-"): \($0.message)" }
         }
+        lines.append("Harnesser:")
+        for h in r.harnesses {
+            let cells = h.layers.map { "\($0.layer.rawValue) \($0.enforcement.rawValue)" }.joined(separator: "  ")
+            lines.append("  \(h.harness.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0)) \(cells)")
+            lines += h.findings.map { "    FUNN [\($0.code.rawValue)] \($0.path ?? "-"): \($0.message)" }
+        }
         if !r.contractDrift.isEmpty {
             lines.append("Kontraktsdrift:")
             lines += r.contractDrift.map { "  [\($0.kind.rawValue)] \($0.file): \($0.detail)" }

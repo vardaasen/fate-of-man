@@ -64,6 +64,11 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 
 `.sh`-hookene beholdes til wrapperne er verifisert i alle harnesser.
 
+### Git-gulv (alle, også mennesker)
+- **`pool/git-hooks/pre-commit`** kjører `fate check plan` og `fate guard --git staged`. Det betyr at bare regler som gjelder alle (`no-machine-paths`) brukes. Approved-vernet kjøres aldri her, så mennesket kan committe `approved: true`. Mangler `fate`, stoppes commiten, og `--no-verify` overstyrer bevisst.
+- **Oppsett:** kopier filen til `.git/hooks/pre-commit` og gjør den kjørbar, eller bruk `git config core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
+- **`pool/ci/fate.yml`** er en CI-mal med `fate check` og `fate guard --git tracked`. Den bygger `fate` fra repo-variabelen `FATE_REPO`.
+
 ## Grenser
 - **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
 - **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.

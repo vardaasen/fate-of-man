@@ -32,8 +32,8 @@ public enum Scanner {
 
         var evidence: [ControlLayer: [Evidence]] = [:]
         var findings: [ControlLayer: [Finding]] = [:]
-        func add(_ layer: ControlLayer, _ e: Enforcement, _ path: String, _ detail: String) {
-            evidence[layer, default: []].append(Evidence(enforcement: e, path: path, detail: detail))
+        func add(_ layer: ControlLayer, _ e: Enforcement, _ path: String, _ detail: String, _ harness: HarnessID? = nil) {
+            evidence[layer, default: []].append(Evidence(enforcement: e, path: path, detail: detail, harness: harness))
         }
         func fail(_ layer: ControlLayer, _ code: FindingCode, _ path: String?, _ message: String) {
             findings[layer, default: []].append(Finding(code: code, path: path, message: message))
@@ -69,11 +69,13 @@ public enum Scanner {
 
         // L3 — noder og avhengigheter.
         var planDiagnostics: [Diagnostic] = []
+        var planValid = false
         if repo.kind(of: "plan") == .directory {
             do throws(ReadError) {
                 let report = try PlanChecker.check(at: "plan", reader: repo)
                 planDiagnostics = report.diagnostics
                 if let graph = report.graph {
+                    planValid = true
                     let exec = graph.executable.map(\.rawValue).joined(separator: ", ")
                     add(.l3, .mykRegel, "plan", "\(graph.order.count) noder, gyldig graf; Executable: \(exec.isEmpty ? "ingen" : exec)")
                 } else {
@@ -87,28 +89,38 @@ public enum Scanner {
         // Hooks: L2/L3/L4. En hook som mangler eller ikke er kjørbar, er ingen port: Claude Code
         // tolker exit 127/126 som ikke-blokkerende.
         for finding in settingsFindings { findings[.l4, default: []].append(finding) }
+        var claudeFindings = settingsFindings
         for hook in hooks {
             let bash = hook.matcher == "*" || hook.matcher.contains("Bash")
             let detail = "PreToolUse-hook \(hook.name) (matcher \(hook.matcher)\(bash ? "" : "; Bash ikke dekket"))"
             if let script = hook.scriptPath {
                 guard repo.kind(of: script) == .file else {
                     fail(hook.layers[0], .hookMissing, script, "\(hook.name) er koblet i \(hook.settingsFile), men finnes ikke")
+                    claudeFindings.append(Finding(code: .hookMissing, path: script, message: "\(hook.name) er koblet i \(hook.settingsFile), men finnes ikke"))
                     continue
                 }
                 guard repo.isExecutable(script) else {
                     fail(hook.layers[0], .hookNotExecutable, script, "\(hook.name) er ikke kjørbar (chmod +x)")
+                    claudeFindings.append(Finding(code: .hookNotExecutable, path: script, message: "\(hook.name) er ikke kjørbar (chmod +x)"))
                     continue
                 }
             }
-            for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail) }
+            for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail, .claudeCode) }
         }
+
+        // agy-hooks (.agents/hooks.json) og git-gulvet (pre-commit).
+        let agy = AgyWiring.scan(repo)
+        let (git, gitNotes) = GitFloor.scan(repo)
+        notes += gitNotes
+        for (layer, e) in agy.evidence + git.evidence { evidence[layer, default: []].append(e) }
+        for (layer, f) in agy.findings + git.findings { findings[layer, default: []].append(f) }
 
         // Skills.
         for skill in skills {
             let layer = skill.layer ?? (skill.humanOnly ? .l2 : nil)
             guard let layer else { continue }
             if skill.humanOnly && skill.claudeCode {
-                add(layer, .hardPort, skill.path, "skill \(skill.name): bare mennesket kan starte den (Claude Code)")
+                add(layer, .hardPort, skill.path, "skill \(skill.name): bare mennesket kan starte den (Claude Code)", .claudeCode)
             } else {
                 add(layer, .mykRegel, skill.path, "skill \(skill.name)")
             }
@@ -164,7 +176,32 @@ public enum Scanner {
             return LayerReport(layer: layer, enforcement: ev.map(\.enforcement).max() ?? .mangler,
                                evidence: ev, findings: findings[layer] ?? [])
         }
-        return ScanReport(layers: layers, contractDrift: drift, avoidTerms: avoidHits, avoidUnchecked: unchecked,
+        // Per harness: hard port bare der harnessen selv har en gyldig port; ellers det som gjelder alle.
+        let stopPort = agents?.localizedCaseInsensitiveContains("stopp-port") ?? false
+        func fallback(_ layer: ControlLayer, _ harness: HarnessID) -> Enforcement {
+            // Git-gulvet har ingen myk regel å falle tilbake på: uten pre-commit skjer ingenting ved commit.
+            if harness == .git { return .mangler }
+            switch layer {
+            case .l2: return stopPort ? .mykRegel : .mangler
+            case .l3: return planValid ? .mykRegel : .mangler
+            default: return .mangler
+            }
+        }
+        let harnessFindings: [HarnessID: [Finding]] = [
+            .claudeCode: claudeFindings,
+            .agy: agy.findings.map(\.1),
+            .git: git.findings.map(\.1),
+        ]
+        let harnesses = [(HarnessID.claudeCode, [ControlLayer.l2, .l3, .l4]), (.agy, [.l2, .l3, .l4]), (.git, [.l3, .l4])].map { id, covered in
+            let own = ControlLayer.allCases.flatMap { evidence[$0] ?? [] }.filter { $0.harness == id }
+            let hard = Set(ControlLayer.allCases.filter { layer in (evidence[layer] ?? []).contains { $0.harness == id && $0.enforcement == .hardPort } })
+            let layers = covered.map { HarnessLayer(layer: $0, enforcement: hard.contains($0) ? .hardPort : fallback($0, id)) }
+            var seen = Set<Evidence>()
+            return HarnessReport(harness: id, wired: !hard.isEmpty, layers: layers,
+                                 evidence: own.filter { seen.insert($0).inserted }, findings: harnessFindings[id] ?? [])
+        }
+
+        return ScanReport(layers: layers, harnesses: harnesses, contractDrift: drift, avoidTerms: avoidHits, avoidUnchecked: unchecked,
                           profile: profile, planDiagnostics: planDiagnostics, notes: notes)
     }
 

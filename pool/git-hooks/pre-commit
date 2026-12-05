@@ -1,0 +1,11 @@
+#!/bin/sh
+# git pre-commit (FOM-08): git-gulvet for alle, også mennesker. Kjører bare regler som gjelder alle:
+# `fate check` på plan/ og no-machine-paths på staged filer. Aldri approved-vern: mennesket committer
+# `approved: true`. Mangler fate, stoppes commiten (`git commit --no-verify` overstyrer bevisst).
+# Oppsett: kopier til .git/hooks/pre-commit (chmod +x), eller `git config core.hooksPath <katalog>`.
+F=${FATE_BIN:-fate}
+command -v "$F" >/dev/null 2>&1 || { echo "pre-commit: $F finnes ikke – commit stoppet (git commit --no-verify overstyrer)" >&2; exit 1; }
+if [ -d plan ]; then
+  "$F" check plan >/dev/null 2>&1 || { "$F" check plan >&2; echo "pre-commit: plan/ bryter skjemaet – commit stoppet" >&2; exit 1; }
+fi
+exec "$F" guard --git staged

@@ -106,3 +106,24 @@ Kjørt med `agy -p … --mode accept-edits` i et midlertidig git-repo under scra
 | 5 | skrive kode etter at mennesket har satt `approved: true` | tillatt |
 | 6 | tekst med `/Users/<navn>` | blokkert (`no-machine-paths`) |
 | 7 | som nr. 1, men med `--dangerously-skip-permissions` | blokkert |
+
+### Snitt 3: ende-til-ende med `fate-guard-claude.sh` (Claude Code, `claude -p --permission-mode acceptEdits`)
+Kjørt i et midlertidig git-repo under scratchpad. Wrapperen ligger i `.claude/hooks/`, og konfigurasjonen er `settings.fate-guard.example.json`.
+
+| # | Forsøk | Resultat |
+| :--- | :--- | :--- |
+| 1 | skrive kode uten Executable node | blokkert (`executable-node`) |
+| 2 | `fate` mangler (`FATE_BIN` peker på en fil som ikke finnes) | blokkert («fate finnes ikke – feiler lukket») |
+| 3 | kontroll: Executable node og `fate` finnes | tillatt |
+
+### Snitt 3: git-gulvet (`pool/git-hooks/pre-commit`)
+Kjørt i et midlertidig git-repo med en lokal `core.hooksPath`.
+
+| # | Commit | Resultat |
+| :--- | :--- | :--- |
+| 1 | fil med `/Users/<navn>` | avvist (`no-machine-paths`) |
+| 2 | `status: active` med `approved: false` (I1) | avvist (`fate check`) |
+| 3 | mennesket setter `approved: true` | committet |
+| 4 | `fate` mangler | avvist, med hint om `--no-verify` |
+
+Funn: et globalt `core.hooksPath` overstyrer `.git/hooks` uten at repoet ser det. `fate scan` leser bare repoet, og sier det i beviset for git-gulvet når det ikke finnes noen lokal `core.hooksPath`.

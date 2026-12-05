@@ -3,6 +3,11 @@ enum OutputFormat: Equatable {
     case text, json, mermaid
 }
 
+/// Filene git-gulvet sjekker.
+enum GitMode: String, Equatable {
+    case staged, tracked
+}
+
 /// En kommando som er tolket fra argv.
 enum Command: Equatable {
     case check(path: String, format: OutputFormat)
@@ -10,6 +15,7 @@ enum Command: Equatable {
     case hasse(path: String, format: OutputFormat)
     case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
     case guardHook(harness: String, repo: String?)
+    case guardGit(mode: GitMode, repo: String?)
     case help
 }
 
@@ -34,6 +40,9 @@ enum Arguments {
                                                     PreToolUse-port: leser hook-JSON på stdin og svarer
                                                     i harnessens format (executable-node, protect-approved,
                                                     no-machine-paths). Feiler lukket.
+      fate guard --git <staged|tracked> [--repo <katalog>]
+                                                    Git-gulv (pre-commit og CI): bare regler som gjelder
+                                                    alle (no-machine-paths), aldri approved-vern.
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
@@ -64,10 +73,18 @@ enum Arguments {
         case "guard":
             var rest = rest
             let harness = try value(of: "--harness", in: &rest)
+            let git = try value(of: "--git", in: &rest)
             let repo = try value(of: "--repo", in: &rest)
-            guard let harness else { throw UsageError(message: "`guard` krever --harness <navn>") }
             guard rest.isEmpty else { throw UsageError(message: "ukjent argument `\(rest[0])` for `guard`") }
-            return .guardHook(harness: harness, repo: repo)
+            switch (harness, git) {
+            case (let harness?, nil):
+                return .guardHook(harness: harness, repo: repo)
+            case (nil, let git?):
+                guard let mode = GitMode(rawValue: git) else { throw UsageError(message: "--git tar staged eller tracked") }
+                return .guardGit(mode: mode, repo: repo)
+            default:
+                throw UsageError(message: "`guard` krever enten --harness <navn> eller --git staged|tracked")
+            }
         default:
             throw UsageError(message: "ukjent kommando `\(sub)`")
         }

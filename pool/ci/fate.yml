@@ -1,0 +1,22 @@
+# CI-steg for git-gulvet (FOM-08). Kopier til .github/workflows/fate.yml i målrepoet.
+# Kjører bare regler som gjelder alle: `fate check` på plan/ og no-machine-paths på alle sporede filer.
+# Sett repo-variabelen FATE_REPO til git-URL-en for fate-of-man, så bygges fate fra kilden.
+name: fate
+on: [push, pull_request]
+jobs:
+  fate:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg fate
+        env:
+          FATE_REPO: ${{ vars.FATE_REPO }}
+        run: |
+          test -n "$FATE_REPO" || { echo "Sett repo-variabelen FATE_REPO"; exit 1; }
+          git clone --depth 1 "$FATE_REPO" "$RUNNER_TEMP/fate-src"
+          swift build -c release --package-path "$RUNNER_TEMP/fate-src"
+          echo "$RUNNER_TEMP/fate-src/.build/release" >> "$GITHUB_PATH"
+      - name: fate check
+        run: if [ -d plan ]; then fate check plan; fi
+      - name: Ingen maskinstier
+        run: fate guard --git tracked

@@ -23,6 +23,25 @@ public struct Evidence: Sendable, Hashable, Codable {
     public let enforcement: Enforcement
     public let path: String
     public let detail: String
+    /// Harnessen beviset gjelder, eller `nil` når det gjelder alle (for eksempel AGENTS.md).
+    public let harness: HarnessID?
+
+    init(enforcement: Enforcement, path: String, detail: String, harness: HarnessID? = nil) {
+        self.enforcement = enforcement
+        self.path = path
+        self.detail = detail
+        self.harness = harness
+    }
+
+    private enum CodingKeys: String, CodingKey { case enforcement, path, detail, harness }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enforcement, forKey: .enforcement)
+        try c.encode(path, forKey: .path)
+        try c.encode(detail, forKey: .detail)
+        try c.encode(harness, forKey: .harness) // null når beviset gjelder alle
+    }
 }
 
 /// Feiltyper skanneren kan finne. Alle gjør rapporten ikke-OK.
@@ -35,6 +54,8 @@ public enum FindingCode: String, Sendable, Hashable, Codable {
     case settingsInvalid = "settings_invalid"
     case hookMissing = "hook_missing"
     case hookNotExecutable = "hook_not_executable"
+    case hookDisabled = "hook_disabled"
+    case matcherIncomplete = "matcher_incomplete"
 }
 
 public struct Finding: Sendable, Hashable, Codable {
@@ -102,8 +123,26 @@ public struct ProfileReport: Sendable, Hashable, Codable {
     public let missing: [String]
 }
 
+/// Håndheving av ett kontroll-lag for én harness.
+public struct HarnessLayer: Sendable, Hashable, Codable {
+    public let layer: ControlLayer
+    public let enforcement: Enforcement
+}
+
+/// Hva som er hard port og myk regel for én harness. `wired` er sann når harnessen har minst én
+/// gyldig koblet port.
+public struct HarnessReport: Sendable, Hashable, Codable {
+    public let harness: HarnessID
+    public let wired: Bool
+    public let layers: [HarnessLayer]
+    public let evidence: [Evidence]
+    public let findings: [Finding]
+}
+
 public struct ScanReport: Sendable, Hashable {
     public let layers: [LayerReport]
+    /// Håndheving per harness (Claude Code, agy og git-gulvet).
+    public let harnesses: [HarnessReport]
     public let contractDrift: [ContractDrift]
     public let avoidTerms: [AvoidHit]
     /// Kontekstkvalifiserte _Avoid_-termer som ikke kan sjekkes leksikalsk.

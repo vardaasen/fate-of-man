@@ -105,6 +105,7 @@ struct HasseData: Encodable {
 
 struct ScanData: Encodable {
     let layers: [LayerReport]
+    let harnesses: [HarnessReport]
     let contractDrift: [ContractDrift]
     let avoidTerms: [AvoidHit]
     let avoidUnchecked: [String]
@@ -112,7 +113,7 @@ struct ScanData: Encodable {
     let notes: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case layers, profile, notes
+        case layers, harnesses, profile, notes
         case contractDrift = "contract_drift"
         case avoidTerms = "avoid_terms"
         case avoidUnchecked = "avoid_unchecked"
@@ -120,6 +121,7 @@ struct ScanData: Encodable {
 
     init(_ r: ScanReport) {
         layers = r.layers
+        harnesses = r.harnesses
         contractDrift = r.contractDrift
         avoidTerms = r.avoidTerms
         avoidUnchecked = r.avoidUnchecked
@@ -130,6 +132,7 @@ struct ScanData: Encodable {
     func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(layers, forKey: .layers)
+        try c.encode(harnesses, forKey: .harnesses)
         try c.encode(contractDrift, forKey: .contractDrift)
         try c.encode(avoidTerms, forKey: .avoidTerms)
         try c.encode(avoidUnchecked, forKey: .avoidUnchecked)

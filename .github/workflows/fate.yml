@@ -1,0 +1,16 @@
+# Git-gulvet i CI for fate-of-man selv (FOM-08). Mal for andre repoer: pool/ci/fate.yml.
+name: fate
+on: [push, pull_request]
+jobs:
+  fate:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bygg og test
+        run: |
+          swift build -c release
+          swift test
+      - name: fate check
+        run: .build/release/fate check plan
+      - name: Ingen maskinstier
+        run: .build/release/fate guard --git tracked
