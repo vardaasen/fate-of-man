@@ -2,8 +2,8 @@
 id: FOM-08
 title: "Agent-agnostiske harde porter — fate guard med tynne adaptere"
 level: tactical
-status: backlog
-approved: false
+status: active
+approved: true
 depends_on: ["FOM-03", "FOM-04"]
 tools: ["read", "edit", "bash"]
 ---

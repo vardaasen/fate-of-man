@@ -9,6 +9,7 @@ enum Command: Equatable {
     case front(path: String, format: OutputFormat)
     case hasse(path: String, format: OutputFormat)
     case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
+    case guardHook(harness: String, repo: String?)
     case help
 }
 
@@ -29,6 +30,10 @@ enum Arguments {
                                                     Skrivebeskyttet skanning av de 5 kontroll-lagene,
                                                     kontraktsdrift, _Avoid_-termer og profil (standard: .)
                                                     Pool: --pool, ellers FATE_POOL, ellers repoets pool/
+      fate guard --harness <claude> [--repo <katalog>]
+                                                    PreToolUse-port: leser hook-JSON på stdin og svarer
+                                                    i harnessens format (executable-node, protect-approved,
+                                                    no-machine-paths). Feiler lukket.
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
@@ -56,6 +61,13 @@ enum Arguments {
             let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json"])
             return .scan(repo: rest.contains(where: { !$0.hasPrefix("-") }) ? path : ".",
                          format: format, pool: pool, profile: profile)
+        case "guard":
+            var rest = rest
+            let harness = try value(of: "--harness", in: &rest)
+            let repo = try value(of: "--repo", in: &rest)
+            guard let harness else { throw UsageError(message: "`guard` krever --harness <navn>") }
+            guard rest.isEmpty else { throw UsageError(message: "ukjent argument `\(rest[0])` for `guard`") }
+            return .guardHook(harness: harness, repo: repo)
         default:
             throw UsageError(message: "ukjent kommando `\(sub)`")
         }

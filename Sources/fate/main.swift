@@ -66,6 +66,18 @@ func run(_ args: [String]) -> Int32 {
         return withGraph("hasse", path, format, json: { HasseData($0) },
                          text: format == .mermaid ? Mermaid.render : TextOutput.hasse)
 
+    case .guardHook(let harness, let repo):
+        guard let adapter = HarnessRegistry.adapter(named: harness) else {
+            let known = HarnessRegistry.all.map(\.cliName).joined(separator: ", ")
+            printError("BLOKKERT (fate guard): ukjent harness `\(harness)` (kjente: \(known)) – feiler lukket")
+            return 2
+        }
+        let input = FileHandle.standardInput.readDataToEndOfFile()
+        let output = Guard.run(adapter, stdin: input, environment: ProcessInfo.processInfo.environment, repoOverride: repo)
+        if let out = output.stdout { print(out) }
+        if let err = output.stderr { printError(err) }
+        return output.exitCode
+
     case .scan(let repo, let format, let pool, let profile):
         let options = ScanOptions(pool: pool ?? ProcessInfo.processInfo.environment["FATE_POOL"], profile: profile)
         let report: ScanReport

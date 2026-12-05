@@ -45,6 +45,19 @@ Resultatet:
 2. Flett [`settings.example.json`](./settings.example.json) inn i `.claude/settings.json`, eller kjør skillen `install-guards`.
 3. Krav: `bash`, `jq` og `git` i `PATH`.
 
+## `fate guard` (FOM-08): samme regler, uavhengig av harness
+Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommandoen leser rå hook-JSON på stdin og svarer i harnessens eget format. Wrapperne i denne katalogen er tynne og har ingen regellogikk.
+
+| Wrapper | Harness | Konfig |
+| :--- | :--- | :--- |
+| `fate-guard-claude.sh` | Claude Code | [`settings.fate-guard.example.json`](./settings.fate-guard.example.json) |
+
+- **Fail-closed:** mangler `fate` (`FATE_BIN`, ellers `fate` i `PATH`), eller avslutter den med noe annet enn 0 eller 2, blokkerer wrapperen med exit 2.
+- **Krav:** `fate` i `PATH`, eller `FATE_BIN`. Verken `jq` eller `git` trengs.
+- **Én forskjell fra `.sh`-hookene:** frontmatter i `plan/*.md` som ikke kan tolkes etter endringen, blokkeres, fordi `approved` da ikke kan verifiseres.
+
+`.sh`-hookene beholdes til wrapperne er verifisert i alle harnesser.
+
 ## Grenser
 - **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
 - **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
