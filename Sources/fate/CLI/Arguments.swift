@@ -29,6 +29,8 @@ enum Command: Equatable {
     case guardGit(mode: GitMode, repo: String?)
     case initRepo(InitOptions)
     case tui(repo: String, ascii: Bool)
+    case detect(dir: String, format: OutputFormat)
+    case detectHook(harness: String)
     case help
 }
 
@@ -68,6 +70,11 @@ enum Arguments {
                                                     a Godkjenn · p Pause · r Gjenoppta (via PlanWriter, med
                                                     stale-vern) · e åpner nodefilen i VISUAL/EDITOR/vi · q avslutt.
                                                     Oppdateres ved filendringer. --ascii: uten Unicode-glyfer
+      fate detect [katalog] [--json]                Skrivebeskyttet varsler for øktstart (standard: .). Helt stille
+                                                    utenfor git-repoer og i sunne repoer. Én linje når repoet mangler
+                                                    AGENTS.md eller har kontraktsdrift. Alltid exit 0 (2 ved bruksfeil)
+      fate detect --harness <claude|copilot|agy>    SessionStart-hook: leser hook-JSON på stdin (cwd/workspacePaths)
+                                                    og svarer i harnessens format. Se pool/global/
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
@@ -129,6 +136,14 @@ enum Arguments {
             }
             guard Set(rest).count == rest.count else { throw UsageError(message: "et flagg er gitt flere ganger for `init`") }
             return .initRepo(options)
+        case "detect":
+            var rest = rest
+            if let harness = try value(of: "--harness", in: &rest) {
+                guard rest.isEmpty else { throw UsageError(message: "`detect --harness` tar ingen andre argumenter (katalogen kommer fra hook-JSON)") }
+                return .detectHook(harness: harness)
+            }
+            let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json"])
+            return .detect(dir: rest.contains(where: { !$0.hasPrefix("-") }) ? path : ".", format: format)
         case "tui":
             let ascii = rest.contains("--ascii")
             let (path, _) = try pathAndFormat(sub, rest.filter { $0 != "--ascii" }, allowed: [])

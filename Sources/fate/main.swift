@@ -81,6 +81,16 @@ func run(_ args: [String]) -> Int32 {
     case .initRepo(let options):
         return InitCommand.run(options)
 
+    case .detect(let dir, let format):
+        return DetectCommand.run(directory: dir, format: format)
+
+    case .detectHook(let name):
+        guard let harness = DetectHarness(rawValue: name) else {
+            printError("fate: ukjent harness `\(name)` for `detect` (kjente: \(DetectHarness.allCases.map(\.rawValue).joined(separator: ", ")))")
+            return 2
+        }
+        return DetectCommand.runHook(harness, stdin: FileHandle.standardInput.readDataToEndOfFile())
+
     case .tui(let repo, let ascii):
         return TUIApp.run(repo: repo, ascii: ascii)
 

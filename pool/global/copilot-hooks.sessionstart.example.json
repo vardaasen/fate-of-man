@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      { "type": "command", "bash": "\"$HOME/.copilot/hooks/fate-detect.sh\" copilot", "timeoutSec": 10 }
+    ]
+  }
+}

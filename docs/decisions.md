@@ -35,3 +35,28 @@
   - Overgangsreglene håndheves maskinelt i den eneste flaten som skriver dem, med enhetstester i `FateCore`.
   - Layout for Hasse-grafen (`HasseLayout`) ligger også i kjernen, så en senere TUI (FOM-06) kan gjenbruke den.
   - `complete` (`active → done`) har bevisst ingen knapp. Leveranser godtas fortsatt eksplisitt.
+
+## ADR-004 · `fate tui` uten pakker, felles kjerne for flatene og en global detektor som feiler åpent (2026-12-05)
+- **Kontekst:** FOM-06 gir planen en tredje flate: en TUI som lever i en smal Rex-pane ved siden av agenten. Den skal vise det samme som FateMonitor og utføre de samme menneskehandlingene. Samtidig trenger globale harness-oppsett en måte å si fra om repoer uten lokal kontrollflyt på, uten å bryte AGENTS.md §3.
+- **Beslutning:**
+  1. **`fate tui` i `fate`-targetet, uten eksterne pakker:**
+     - Terminalen styres med termios raw mode, alternativ skjerm og ANSI.
+     - Stdin, signaler og FSEvents leveres som `DispatchSource` på hovedkøen, og `RunLoop.main.run()` driver løkken. `dispatchMain()` brukes ikke, fordi den tømmer hovedkøen på en arbeidertråd.
+     - Terminalen gjenopprettes ved `q`, signaler og `exit`.
+  2. **Kjernen eier det flatene deler:**
+     - `RepoSnapshot` og `RepoWatcher` er flyttet fra FateMonitor til `FateCore`, sammen med visningsnavn og feiltekster.
+     - Rene renderere (`TerminalScreen`) gir tekstlinjer med stil. `TerminalFrame` koder dem til escape-sekvenser, og tastekartet (`TerminalCommand`) ligger også i kjernen. Alt dette testes uten terminal.
+  3. **VT100-kanter:** Hver linje slettes med `ESC [2K` *før* teksten. En linje med full bredde etterlater markøren med ventende linjeskift («pending wrap»), og en sletting etter teksten ville spist siste tegn. Skjermen har alltid nøyaktig én linje per rad. En liten VT100-emulator i testene holder dette fast.
+  4. **Samme skrivevei som FateMonitor:** `a`/`p`/`r` går gjennom `PlanWriter` med fingeravtrykk fra visningen.
+     - Handlingene er sperret til planen er lastet på nytt etter en skriving, ellers ville neste handling blitt avvist som `stale`.
+     - `revoke` og `complete` har ingen tast.
+     - `e` gir terminalen helt fra seg til `VISUAL` → `EDITOR` → `vi`. Signalene settes til standard for editoren, og TUI-en ignorerer SIGINT mens editoren kjører.
+  5. **`fate detect` er en varsler, ikke en port:**
+     - Den leser bare `.git`, `AGENTS.md` og pekerfilene. Den er stille utenfor git og i sunne repoer, og gir én linje (bare repoets navn) ved manglende `AGENTS.md` eller kontraktsdrift. En manglende pekerfil varsler ikke.
+     - Exit-koden er alltid 0. Wrapperen (`pool/global/fate-detect.sh`) feiler åpent og stille, i motsetning til `fate guard`, som feiler lukket.
+     - `fate detect --harness <navn>` tolker hook-JSON og svarer i formatet hver harness faktisk godtar, så wrapperne ikke trenger `jq`.
+  6. **Globale oppsett er maler:** `pool/global/` leverer utdrag for `~/.claude`, `~/.copilot` og `~/.gemini/config`. De installeres aldri automatisk, og de verifiseres med samme format på prosjektnivå i midlertidige mapper.
+- **Konsekvens:**
+  - Tre flater (FateMonitor, `fate tui` og CLI-en) deler én kjerne og én skrivevei.
+  - Den globale detektoren kan ikke gi varselslitasje i mapper som ikke er prosjekter, og den kan ikke blokkere en økt.
+  - Copilot CLI bruker `additionalContext` på `sessionStart`. Det er verifisert empirisk, men ikke dokumentert, og kan endre seg med nye versjoner.

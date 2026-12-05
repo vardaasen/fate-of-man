@@ -1,0 +1,7 @@
+{
+  "fate-detect": {
+    "SessionStart": [
+      { "type": "command", "command": "\"$HOME/.gemini/config/hooks/fate-detect.sh\" agy", "timeout": 10 }
+    ]
+  }
+}
