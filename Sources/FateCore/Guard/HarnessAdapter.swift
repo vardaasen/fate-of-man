@@ -17,7 +17,7 @@ public protocol HarnessAdapter: Sendable {
 /// Kjente adaptere. En ny harness (for eksempel GitHub Copilot) legges til her, uten endring i
 /// `GuardRequest`, reglene eller `GuardEngine`.
 public enum HarnessRegistry {
-    public static let all: [any HarnessAdapter] = [ClaudeCodeAdapter()]
+    public static let all: [any HarnessAdapter] = [ClaudeCodeAdapter(), AgyAdapter()]
 
     public static func adapter(named name: String) -> (any HarnessAdapter)? {
         all.first { $0.cliName == name }

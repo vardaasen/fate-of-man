@@ -313,3 +313,135 @@ struct GuardDifferentialTests {
         #expect(shell == fate, "\(c.name): .sh \(shell ? "tillater" : "blokkerer"), fate guard \(fate ? "tillater" : "blokkerer")")
     }
 }
+
+// MARK: - agy
+
+/// Payload med samme form som agy 1.5.14 sender (fanget empirisk, se `## Notat` i FOM-08).
+func agyPayload(_ repo: TempRepo, _ tool: String, _ args: [String: Any], event: String = "PreToolUse",
+                workspaces: [String]? = nil) -> Data {
+    try! JSONSerialization.data(withJSONObject: [
+        "hookEventName": event, "cwd": repo.path, "workspacePaths": workspaces ?? [repo.path],
+        "conversationId": "c", "stepIdx": 1,
+        "toolCall": ["id": "call_1", "name": tool, "args": args],
+    ] as [String: Any])
+}
+
+func agy(_ data: Data) -> (decision: String?, reason: String?, exit: Int32) {
+    let out = Guard.run(AgyAdapter(), stdin: data, environment: [:])
+    let json = out.stdout.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: String] }
+    return (json?["decision"], json?["reason"], out.exitCode)
+}
+
+@Suite("fate guard: agy-adapter")
+struct AgyAdapterTests {
+    @Test func tillatErAskAldriAllow() throws {
+        let repo = try guardRepo(executable: true)
+        let r = agy(agyPayload(repo, "write_file", ["Path": repo.path + "/src/a.swift", "Content": "x"]))
+        #expect(r.decision == "ask" && r.exit == 0)
+    }
+
+    @Test func nektErDenyMedExit0() throws {
+        let repo = try guardRepo(executable: false)
+        let r = agy(agyPayload(repo, "write_file", ["Path": repo.path + "/src/a.swift", "Content": "x"]))
+        #expect(r.decision == "deny" && r.exit == 0)
+        #expect(r.reason?.contains("fate guard/executable-node") == true)
+    }
+
+    @Test func editFileErstatterAlleForekomster() throws {
+        let repo = try guardRepo(executable: false)
+        try repo.write("plan/01-a.md", falseTitlePlan)
+        // Claude Code uten replace_all ville bare endret tittelen; agy endrer også approved.
+        let r = agy(agyPayload(repo, "edit_file", ["Path": repo.path + "/plan/01-a.md", "Target": "false", "Replacement": "true"]))
+        #expect(r.decision == "deny" && r.reason?.contains("protect-approved") == true)
+        let ok = agy(agyPayload(repo, "edit_file", ["Path": repo.path + "/plan/01-a.md", "Target": "title: \"false\"", "Replacement": "title: \"Ny\""]))
+        #expect(ok.decision == "ask")
+    }
+
+    @Test func appendLeggesTilEtterEksisterendeInnhold() throws {
+        let repo = try guardRepo(executable: false)
+        let p = repo.path + "/plan/01-a.md"
+        #expect(agy(agyPayload(repo, "write_file", ["Path": p, "Content": "\n# Notat\n", "Append": true])).decision == "ask")
+        #expect(agy(agyPayload(repo, "write_file", ["Path": p, "Content": "\n# Notat\n"])).decision == "deny")
+        #expect(agy(agyPayload(repo, "write_file", ["Path": p, "Content": "\napproved: true\n", "Append": true])).decision == "ask",
+                "en linje etter frontmatter endrer ikke approved")
+        // Uten linjeskift havner teksten på slutten av `---`-linjen, og frontmatter kan ikke tolkes.
+        #expect(agy(agyPayload(repo, "write_file", ["Path": p, "Content": "approved: true\n", "Append": true])).decision == "deny")
+    }
+
+    @Test func utenforArbeidsområdetSlippesGjennom() throws {
+        let repo = try guardRepo(executable: false)
+        let artifacts = try TempRepo()
+        let r = agy(agyPayload(repo, "write_file", ["Path": artifacts.path + "/plan.md", "Content": machinePath]))
+        #expect(r.decision == "ask")
+    }
+
+    @Test func riktigArbeidsområdeVelges() throws {
+        let open = try guardRepo(executable: true)
+        let blocked = try guardRepo(executable: false)
+        let data = agyPayload(open, "write_file", ["Path": blocked.path + "/src/a.swift", "Content": "x"],
+                              workspaces: [open.path, blocked.path])
+        #expect(agy(data).decision == "deny")
+    }
+
+    @Test func inndatafeilGirDenyMedExit0() throws {
+        let repo = try guardRepo(executable: true)
+        for data in [
+            Data("ikke json".utf8),
+            agyPayload(repo, "run_command", ["CommandLine": "ls"]),
+            agyPayload(repo, "write_file", ["Content": "x"]),
+            agyPayload(repo, "write_file", ["Path": repo.path + "/a"], event: "PostToolUse"),
+            agyPayload(repo, "edit_file", ["Path": repo.path + "/plan/01-a.md", "Target": "", "Replacement": "x"]),
+        ] {
+            let r = agy(data)
+            #expect(r.exit == 0)
+            #expect(r.decision == "deny", "\(String(decoding: data, as: UTF8.self))")
+        }
+        let noGit = try TempRepo()
+        let r = agy(agyPayload(noGit, "write_file", ["Path": noGit.path + "/a", "Content": "x"]))
+        #expect(r.decision == "deny" && r.reason?.contains("git-repo") == true)
+    }
+}
+
+@Suite("pool/hooks: fail-closed wrappere")
+struct WrapperTests {
+    func wrapper(_ name: String, fate: String, stdin: Data) throws -> (Int32, String) {
+        let p = Process(), out = Pipe(), inPipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = [repoRoot.appending(path: "pool/hooks/\(name)").path(percentEncoded: false)]
+        var env = ProcessInfo.processInfo.environment
+        env["FATE_BIN"] = fate
+        p.environment = env
+        p.standardInput = inPipe
+        p.standardOutput = out
+        p.standardError = out
+        try p.run()
+        inPipe.fileHandleForWriting.write(stdin)
+        try inPipe.fileHandleForWriting.close()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        return (p.terminationStatus, text)
+    }
+
+    @Test(arguments: ["missing", "exit1", "empty"])
+    func agyFeilBlirDeny(_ kind: String) throws {
+        let dir = try TempRepo()
+        let fake = dir.path + "/fate"
+        switch kind {
+        case "exit1": try dir.write("fate", "#!/bin/sh\necho '{\"decision\":\"ask\"}'\nexit 1\n", executable: true)
+        case "empty": try dir.write("fate", "#!/bin/sh\nexit 0\n", executable: true)
+        default: break
+        }
+        let (code, out) = try wrapper("fate-guard-agy.sh", fate: fake, stdin: Data("{}".utf8))
+        #expect(code == 0)
+        let json = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: String]
+        #expect(json?["decision"] == "deny", "\(kind): \(out)")
+    }
+
+    @Test(arguments: ["missing", "exit1"])
+    func claudeFeilBlirExit2(_ kind: String) throws {
+        let dir = try TempRepo()
+        if kind == "exit1" { try dir.write("fate", "#!/bin/sh\nexit 1\n", executable: true) }
+        let (code, out) = try wrapper("fate-guard-claude.sh", fate: dir.path + "/fate", stdin: Data("{}".utf8))
+        #expect(code == 2 && out.contains("feiler lukket"))
+    }
+}

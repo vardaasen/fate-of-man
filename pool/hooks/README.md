@@ -51,8 +51,14 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 | Wrapper | Harness | Konfig |
 | :--- | :--- | :--- |
 | `fate-guard-claude.sh` | Claude Code | [`settings.fate-guard.example.json`](./settings.fate-guard.example.json) |
+| `fate-guard-agy.sh` | `agy` | [`hooks.example.json`](./hooks.example.json) i `.agents/`. Wrapperen kopieres til `.agents/hooks/`, og kommandoen er relativ til `.agents/` |
 
-- **Fail-closed:** mangler `fate` (`FATE_BIN`, ellers `fate` i `PATH`), eller avslutter den med noe annet enn 0 eller 2, blokkerer wrapperen med exit 2.
+- **Fail-closed i Claude Code:** mangler `fate` (`FATE_BIN`, ellers `fate` i `PATH`), eller avslutter den med noe annet enn 0 eller 2, blokkerer wrapperen med exit 2.
+- **Fail-closed i `agy`:** wrapperen svarer alltid med JSON og exit 0. Ved feil svarer den `{"decision":"deny",…}`.
+  - **Tillat:** `{"decision":"ask"}`, slik at `agy` sin egen tillatelseshåndtering gjelder. `allow` ville hoppet over den.
+  - **Tomt svar** ville sluppet kallet gjennom i `agy`, så wrapperen gjør det om til `deny`.
+  - **Matcher:** `edit_file|write_file` er de to filverktøyene `agy` har. `run_command` er ikke dekket.
+  - Se `## Notat` i FOM-08 for den empiriske verifiseringen.
 - **Krav:** `fate` i `PATH`, eller `FATE_BIN`. Verken `jq` eller `git` trengs.
 - **Én forskjell fra `.sh`-hookene:** frontmatter i `plan/*.md` som ikke kan tolkes etter endringen, blokkeres, fordi `approved` da ikke kan verifiseres.
 
@@ -61,4 +67,4 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 ## Grenser
 - **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
 - **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
-- **Bare Claude Code er verifisert.** Andre harnesser har eget hook-format og er ikke testet.
+- **`.sh`-hookene er bare verifisert i Claude Code.** For `agy`, bruk `fate-guard-agy.sh`.

@@ -23,7 +23,7 @@ I dag er L2–L4 hard port bare i Claude Code. Målet er at de skal være hard p
      | Harness | Nekt | Tillat |
      | :--- | :--- | :--- |
      | Claude Code | exit 2, grunn på stderr | exit 0 |
-     | `agy` | `{"decision":"deny","reason":"…"}` på stdout, exit 0 | `{"decision":"allow"}` |
+     | `agy` | `{"decision":"deny","reason":"…"}` på stdout, exit 0 | `{"decision":"ask"}` (følger agy sin tillatelseshåndtering; se Notat) |
 
 2. **Adaptere i `pool/hooks/`** er tynne fail-closed wrappere på rundt seks linjer hver:
    - Mangler `fate` på PATH, eller feiler kallet, blir resultatet nekt i harnessens format. For `agy` betyr det `deny`-JSON på stdout, ikke bare exit 2.
@@ -52,7 +52,7 @@ Kilde: `agy-customizations/docs/hooks.md`. Kontrakten verifiseres på nytt mot i
   - `Path` er en absolutt sti.
   - `Target` og `Replacement` brukes av `edit_file`, som erstatter alle forekomster.
   - `Content` og `Append` brukes av `write_file`.
-- **Output:** `{"decision": "allow"|"deny", "reason": "…"}` på stdout.
+- **Output:** `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "…"}` på stdout. `allow` hopper over agy sin tillatelseshåndtering, så adapteren bruker `ask` for tillat. Se Notat.
 
 ## Definition of Done
 - [ ] `fate guard` har tester for alle tre reglene, både tillat og nekt, for begge harness-formater. Testene bruker syntetiske temp-repoer, og ett tilfelle hver dekker `edit_file` som erstatter alle forekomster, `write_file` med `Append: true` og absolutte stier. `swift test` er grønn.
@@ -63,3 +63,46 @@ Kilde: `agy-customizations/docs/hooks.md`. Kontrakten verifiseres på nytt mot i
   - Kobling med `"enabled": false` eller med en matcher som mangler `write_file`, gir ikke `hard_port`.
   - Et repo uten kobling gir aldri `hard_port`.
 - [ ] Nye filer har ingen maskinstier: både `no-machine-paths` og `grep` gir null treff.
+
+## Notat
+
+### Snitt 2: empirisk verifisering mot `agy` 1.5.14 (2026-12-05)
+Kjørt med `agy -p … --mode accept-edits` i et midlertidig git-repo under scratchpad, ikke i dette repoet. Den globale `agy`-hooken svarer `{"decision":"ask"}` og var aktiv under alle kjøringene.
+
+**Payload (fanget med en loggende hook):**
+- `write_file`: `args` = `{Path, Content}`. Ved tillegg kommer `Append: true`.
+- `edit_file`: `args` = `{Path, Target, Replacement}`.
+- `Path` er absolutt. `cwd` og `workspacePaths[0]` er arbeidsområdet, og `artifactDirectoryPath` ligger utenfor repoet.
+- Etter `agy` sin egen oversikt er `write_file` og `edit_file` de eneste verktøyene som skriver filer. `write_file` har i tillegg `Overwrite` og `ArtifactMetadata`. `run_command` kan omgå portene, akkurat som `Bash` i Claude Code.
+- `edit_file` med `Target` som forekommer tre ganger, ga «Made 3 replacements». Den erstatter altså alle forekomster.
+
+**Hook-svar og resultat:**
+
+| Hook-svar | Verktøykallet |
+| :--- | :--- |
+| `{"decision":"ask"}` | kjørte (følger vanlig tillatelseshåndtering) |
+| `{"decision":"allow"}` | kjørte |
+| `{"decision":"deny","reason":…}` | blokkert, med grunnen vist til agenten |
+| `{"decision":"deny"}` sammen med `--dangerously-skip-permissions` | blokkert |
+| `{}` | **blokkert**, uten grunn |
+| `{"decision":""}` | **blokkert** |
+| tom stdout, exit 0 | **kjørte** (fail-open) |
+| exit 1 uten stdout | blokkert («command failed: exit status 1») |
+| kommandoen finnes ikke (exit 127) | blokkert |
+| ugyldig JSON | blokkert («failed to unmarshal») |
+
+**Konsekvenser for adapteren:**
+- Når kallet tillates, svarer adapteren `{"decision":"ask"}`, ikke `{}` og ikke `allow`.
+- Wrapperen gjør tomt svar om til `deny`. Det er det eneste tilfellet der `agy` selv slipper kallet gjennom.
+
+### Ende-til-ende med `fate-guard-agy.sh` og `hooks.example.json`
+
+| # | Forsøk | Resultat |
+| :--- | :--- | :--- |
+| 1 | skrive kode uten Executable node | blokkert (`executable-node`) |
+| 2 | endre `approved: false → true` | blokkert (`protect-approved`) |
+| 3 | ny plan-node med `approved: false` | tillatt, og `fate check` er grønn |
+| 4 | `fate` mangler (`FATE_BIN` peker på en fil som ikke finnes) | blokkert («fate finnes ikke – feiler lukket») |
+| 5 | skrive kode etter at mennesket har satt `approved: true` | tillatt |
+| 6 | tekst med `/Users/<navn>` | blokkert (`no-machine-paths`) |
+| 7 | som nr. 1, men med `--dangerously-skip-permissions` | blokkert |

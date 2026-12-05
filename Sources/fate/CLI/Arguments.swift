@@ -30,7 +30,7 @@ enum Arguments {
                                                     Skrivebeskyttet skanning av de 5 kontroll-lagene,
                                                     kontraktsdrift, _Avoid_-termer og profil (standard: .)
                                                     Pool: --pool, ellers FATE_POOL, ellers repoets pool/
-      fate guard --harness <claude> [--repo <katalog>]
+      fate guard --harness <claude|agy> [--repo <katalog>]
                                                     PreToolUse-port: leser hook-JSON på stdin og svarer
                                                     i harnessens format (executable-node, protect-approved,
                                                     no-machine-paths). Feiler lukket.

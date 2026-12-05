@@ -1,0 +1,12 @@
+{
+  "fate-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          { "type": "command", "command": "./hooks/fate-guard-agy.sh", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
