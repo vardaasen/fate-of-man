@@ -108,12 +108,13 @@ public enum Scanner {
             for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail, .claudeCode) }
         }
 
-        // agy-hooks (.agents/hooks.json) og git-gulvet (pre-commit).
+        // agy-hooks (.agents/hooks.json), Copilot-hooks (.github/hooks/) og git-gulvet (pre-commit).
         let agy = AgyWiring.scan(repo)
+        let (copilot, copilotNotes) = CopilotWiring.scan(repo)
         let (git, gitNotes) = GitFloor.scan(repo)
-        notes += gitNotes
-        for (layer, e) in agy.evidence + git.evidence { evidence[layer, default: []].append(e) }
-        for (layer, f) in agy.findings + git.findings { findings[layer, default: []].append(f) }
+        notes += copilotNotes + gitNotes
+        for (layer, e) in agy.evidence + copilot.evidence + git.evidence { evidence[layer, default: []].append(e) }
+        for (layer, f) in agy.findings + copilot.findings + git.findings { findings[layer, default: []].append(f) }
 
         // Skills.
         for skill in skills {
@@ -190,9 +191,10 @@ public enum Scanner {
         let harnessFindings: [HarnessID: [Finding]] = [
             .claudeCode: claudeFindings,
             .agy: agy.findings.map(\.1),
+            .copilot: copilot.findings.map(\.1),
             .git: git.findings.map(\.1),
         ]
-        let harnesses = [(HarnessID.claudeCode, [ControlLayer.l2, .l3, .l4]), (.agy, [.l2, .l3, .l4]), (.git, [.l3, .l4])].map { id, covered in
+        let harnesses = [(HarnessID.claudeCode, [ControlLayer.l2, .l3, .l4]), (.agy, [.l2, .l3, .l4]), (.copilot, [.l2, .l3, .l4]), (.git, [.l3, .l4])].map { id, covered in
             let own = ControlLayer.allCases.flatMap { evidence[$0] ?? [] }.filter { $0.harness == id }
             let hard = Set(ControlLayer.allCases.filter { layer in (evidence[layer] ?? []).contains { $0.harness == id && $0.enforcement == .hardPort } })
             let layers = covered.map { HarnessLayer(layer: $0, enforcement: hard.contains($0) ? .hardPort : fallback($0, id)) }

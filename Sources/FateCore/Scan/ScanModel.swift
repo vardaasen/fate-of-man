@@ -141,7 +141,7 @@ public struct HarnessReport: Sendable, Hashable, Codable {
 
 public struct ScanReport: Sendable, Hashable {
     public let layers: [LayerReport]
-    /// Håndheving per harness (Claude Code, agy og git-gulvet).
+    /// Håndheving per harness (Claude Code, agy, Copilot CLI og git-gulvet).
     public let harnesses: [HarnessReport]
     public let contractDrift: [ContractDrift]
     public let avoidTerms: [AvoidHit]

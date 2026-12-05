@@ -133,6 +133,6 @@ struct HarnessScanTests {
     @Test func detteRepoetPerHarness() throws {
         let r = try Scanner.scan(root: repoRoot.path(percentEncoded: false))
         #expect(harness(r, .claudeCode).wired)
-        #expect(r.harnesses.map(\.harness) == [.claudeCode, .agy, .git])
+        #expect(r.harnesses.map(\.harness) == [.claudeCode, .agy, .copilot, .git])
     }
 }

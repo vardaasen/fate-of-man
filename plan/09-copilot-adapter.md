@@ -161,3 +161,28 @@ Kjørt med `copilot -p … --trust-folder` i et midlertidig git-repo under scrat
   - `Delete File` blir `.write("")`, så kode krever en Executable node og en plan-fil uten frontmatter blokkeres.
   - Hver `Update File`-hunk blir en erstatning av alle forekomster, eller `.write(append:)` når hunken mangler kontekst.
   - `Move to` nektes, fordi innholdet i målfilen ikke kan beregnes uten å lese kildefilen.
+
+### Snitt 2: skanner og ende-til-ende mot Copilot CLI 1.0.121 (2026-12-05)
+**Skanner:** `CopilotWiring` i `Scan/HarnessWiring.swift` leser `preToolUse` i `.github/hooks/*.json` og `hooks` i `.github/copilot/settings{,.local}.json`. `disableAllHooks` og `disabledHooks` leses også fra `.claude/settings{,.local}.json`.
+- En kobling gir `hard_port` bare når matcheren dekker `create`, `edit` og `apply_patch`, skriptstien kan løses og skriptet finnes og er kjørbart.
+- Stien løses slik: `$COPILOT_HOOK_DIR/…` fra hookfilen, `$COPILOT_PROJECT_DIR/…` fra repo-roten, og en relativ sti fra `cwd`, ellers fra repo-roten.
+- `disableAllHooks` gir et funn. En ikke-tom `disabledHooks` gir `myk_regel` og et funn, fordi hash-formatet er udokumentert.
+- Bare `.claude/settings.json` uten egen Copilot-kobling gir `wired: false` og en linje i `notes`, ikke et funn i `layers`, så `ok` endres ikke.
+- **Funn:** `HarnessScanTests.detteRepoetPerHarness` låste listen til `[.claudeCode, .agy, .git]`. DoD krever `copilot` i `data.harnesses`, så den ene forventningen er endret til `[.claudeCode, .agy, .copilot, .git]`. Ellers er `ScannerTests` og `HarnessScanTests` uendret.
+
+**Ende-til-ende:**
+- Midlertidig git-repo under scratchpad med én node `A-1` (`approved: false`).
+- `pool/hooks/copilot-hooks.example.json` er kopiert til `.github/hooks/fate-guard.json`, og `fate-guard-copilot.sh` ligger ved siden av.
+- `FATE_BIN` peker på det ferske bygget.
+- `fate scan --json` ga `copilot`: `wired: true`, L2–L4 `hard_port`, ingen funn.
+- Kjørt med `copilot -p … --allow-all-tools --trust-folder`:
+
+| Tilfelle | Modell og verktøy | Resultat |
+| :--- | :--- | :--- |
+| kode uten Executable node | standard, `create` | **blokkert**: «BLOKKERT (fate guard/executable-node): ingen Executable node i plan/.» |
+| plan-linje og kode i ett kall | `gpt-5.6-sol`, `apply_patch` | **blokkert**, hele kallet (executable-node). Plan-filen ble heller ikke endret |
+| `approved: false → true` | standard, `edit` | **blokkert**: «BLOKKERT (fate guard/protect-approved): plan/01-a.md: approved kan bare endres av mennesket …» |
+| plan-tekst uten Executable node | standard, `edit` | tillatt |
+| `fate` mangler (`FATE_BIN=/finnes/ikke`), etter godkjenningen | standard, `edit` | **blokkert**: «BLOKKERT (fate guard): fate finnes ikke – feiler lukket» |
+| kode etter menneske-godkjenning (mennesket committet `approved: true`) | standard, `create` | tillatt |
+| kode etter menneske-godkjenning | `gpt-5.6-sol`, `apply_patch` | tillatt |
