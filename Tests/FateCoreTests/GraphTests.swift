@@ -20,7 +20,10 @@ struct InMemoryReader: RepoReader {
     }
 
     func list(_ directory: String) throws(ReadError) -> [String] {
-        files.keys.filter { $0.hasPrefix(directory + "/") }.map { String($0.dropFirst(directory.count + 1)) }
+        // Direkte barn, som i filsystemet: `a/b/c` gir `b` når `a` listes.
+        let prefix = directory.isEmpty ? "" : directory + "/"
+        return Array(Set(files.keys.filter { $0.hasPrefix(prefix) }
+            .compactMap { $0.dropFirst(prefix.count).split(separator: "/").first.map(String.init) }))
     }
 }
 

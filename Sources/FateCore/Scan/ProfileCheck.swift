@@ -1,5 +1,12 @@
 /// Profilsjekk: kopieringstabellen i `<pool>/profiles/<navn>/PROFILE.md` leses ved kjøring, så
 /// poolen forblir eneste kilde (ingen kopi av tabellene i Swift-koden).
+/// Én rad i kopieringstabellen: kilde i poolen → mål i repoet. Stier som slutter på `/` er kataloger.
+public struct CopyRow: Sendable, Hashable {
+    public let source: String
+    public let target: String
+    public var isDirectory: Bool { target.hasSuffix("/") }
+}
+
 enum ProfileCheck {
     struct Profile: Sendable, Hashable {
         let name: String
@@ -16,13 +23,20 @@ enum ProfileCheck {
         }
     }
 
-    /// Andre kolonne i rader av formen `| \`kilde\` | \`mål\` |`.
+    /// Andre kolonne i kopieringstabellen.
     static func copyTargets(_ text: String) -> [String] {
+        copyRows(text).map(\.target)
+    }
+
+    /// Rader av formen `| \`kilde\` | \`mål\` |` i en `PROFILE.md`. Dette er den eneste tolkningen av
+    /// kopieringstabellen; både `fate scan` og `fate init` bruker den.
+    static func copyRows(_ text: String) -> [CopyRow] {
         text.split(separator: "\n").compactMap { line in
             let cells = line.split(separator: "|", omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespaces) }
-            guard cells.count >= 4, cells[1].hasPrefix("`"), cells[2].hasPrefix("`"), cells[2].hasSuffix("`") else { return nil }
-            return String(cells[2].dropFirst().dropLast())
+            guard cells.count >= 4, cells[1].hasPrefix("`"), cells[1].hasSuffix("`"), cells[1].count > 2,
+                  cells[2].hasPrefix("`"), cells[2].hasSuffix("`") else { return nil }
+            return CopyRow(source: String(cells[1].dropFirst().dropLast()), target: String(cells[2].dropFirst().dropLast()))
         }
     }
 
