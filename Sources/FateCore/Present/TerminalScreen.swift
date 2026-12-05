@@ -56,16 +56,30 @@ public struct TerminalScreenState: Sendable, Hashable {
     public var selected: NodeID?
     public var glyphs: TerminalGlyphs
     public var repoName: String
-    /// Melding i bunnlinjen (for eksempel en feil). `nil` viser tastehjelpen.
-    public var status: String?
+    /// Melding i bunnlinjen etter en handling. `nil` viser tastehjelpen.
+    public var status: TerminalStatus?
+    /// Rulling i Helse, som ikke har noe valg å følge. Klemmes av ``TerminalScreen/clampScroll(_:snapshot:loadError:state:width:height:)``.
+    public var scroll: Int
 
     public init(view: TerminalView = .front, selected: NodeID? = nil, glyphs: TerminalGlyphs = .unicode,
-                repoName: String, status: String? = nil) {
+                repoName: String, status: TerminalStatus? = nil, scroll: Int = 0) {
         self.view = view
         self.selected = selected
         self.glyphs = glyphs
         self.repoName = repoName
         self.status = status
+        self.scroll = scroll
+    }
+}
+
+/// Melding i bunnlinjen: kvittering (grønn) eller feil (rød).
+public struct TerminalStatus: Sendable, Hashable {
+    public let text: String
+    public let isError: Bool
+
+    public init(_ text: String, isError: Bool) {
+        self.text = text
+        self.isError = isError
     }
 }
 
@@ -105,6 +119,33 @@ public enum TerminalScreen {
                               width: Int, height: Int) -> [TerminalLine] {
         guard height > 0 else { return [] }
         let g = state.glyphs
+        let (top, fullBody, bottom) = parts(snapshot: snapshot, loadError: loadError, state: state, width: width)
+        let bodyHeight = max(0, height - top.count - bottom.count)
+        var body: [TerminalLine]
+        if state.view == .helse {
+            let offset = min(max(0, state.scroll), max(0, fullBody.count - bodyHeight))
+            body = Array(fullBody.dropFirst(offset).prefix(bodyHeight))
+        } else {
+            body = scrolled(fullBody, to: state.selected, height: bodyHeight)
+        }
+        body += Array(repeating: TerminalLine(""), count: bodyHeight - body.count)
+        var lines = top + body + bottom
+        // Svært lave paner: bunnlinjen (tastehjelpen) går foran skillelinjene.
+        if lines.count > height { lines = Array((top.prefix(1) + bottom.suffix(1)).suffix(height)) }
+        return lines.map { TerminalLine(TextCell.truncate($0.text, to: width, ascii: g.ascii), $0.style, node: $0.node) }
+    }
+
+    /// Rullingen i Helse klemt til innholdet, så `k` virker med en gang etter at bunnen er nådd.
+    public static func clampScroll(_ scroll: Int, snapshot: RepoSnapshot?, loadError: String?,
+                                   state: TerminalScreenState, width: Int, height: Int) -> Int {
+        let (top, body, bottom) = parts(snapshot: snapshot, loadError: loadError, state: state, width: width)
+        let bodyHeight = max(0, height - top.count - bottom.count)
+        return min(max(0, scroll), max(0, body.count - bodyHeight))
+    }
+
+    private static func parts(snapshot: RepoSnapshot?, loadError: String?, state: TerminalScreenState,
+                              width: Int) -> (top: [TerminalLine], body: [TerminalLine], bottom: [TerminalLine]) {
+        let g = state.glyphs
         let rule = TerminalLine(String(repeating: g.rule, count: max(0, width)), .dim)
         let top = header(snapshot: snapshot, loadError: loadError, state: state, width: width) + [rule]
 
@@ -134,16 +175,9 @@ public enum TerminalScreen {
 
         let fullHelp = g.ascii ? "j/k flytt · 1-3 visning · q avslutt" : "j/k ↑↓ flytt · 1-3 visning · q avslutt"
         let help = TextCell.width(fullHelp) <= width ? fullHelp : "j/k · 1-3 · q avslutt"
-        let footer = TerminalLine(state.status ?? help, state.status == nil ? .dim : .warn)
+        let footer = state.status.map { TerminalLine($0.text, $0.isError ? .bad : .good) } ?? TerminalLine(help, .dim)
         let bottom = [rule] + (detail.map { [$0] } ?? []) + [footer]
-
-        let bodyHeight = max(0, height - top.count - bottom.count)
-        body = scrolled(body, to: state.selected, height: bodyHeight)
-        body += Array(repeating: TerminalLine(""), count: bodyHeight - body.count)
-        var lines = top + body + bottom
-        // Svært lave paner: bunnlinjen (tastehjelpen) går foran skillelinjene.
-        if lines.count > height { lines = Array((top.prefix(1) + bottom.suffix(1)).suffix(height)) }
-        return lines.map { TerminalLine(TextCell.truncate($0.text, to: width, ascii: g.ascii), $0.style, node: $0.node) }
+        return (top, body, bottom)
     }
 
     /// Én linje når repo, status og faner får plass, ellers to (repo og status over fanene), så
@@ -180,6 +214,7 @@ public enum TerminalScreen {
             for id in ids {
                 let node = graph.node(id)!
                 lines.append(row(id, "\(g.status(node.state.status)) \(id) \(node.title)", selected, g))
+                if id == selected { lines.append(actionHint(graph, id)) }
             }
         }
         return lines
@@ -213,6 +248,7 @@ public enum TerminalScreen {
                 }
                 let style: TerminalLine.Style = executable.contains(id) ? .good : eligible.contains(id) ? .warn : .plain
                 lines.append(row(id, t, selected, g, style: style))
+                if id == selected { lines.append(actionHint(graph, id)) }
             }
         }
         return lines
@@ -242,6 +278,14 @@ public enum TerminalScreen {
         lines.append(TerminalLine(problems.isEmpty ? "Ingen funn" : "Funn (\(problems.count))", problems.isEmpty ? .good : .header))
         lines += problems.map { TerminalLine("  \($0)", .bad) }
         return lines
+    }
+
+    /// Tastene som virker på den valgte noden nå: bare lovlige handlinger, og alltid `e`.
+    static func actionHint(_ graph: PlanGraph, _ id: NodeID) -> TerminalLine {
+        let legal = Set(graph.availableActions(for: id))
+        let keys = TerminalCommand.actionKeys.filter { legal.contains($0.action) }.map { "\($0.key) \($0.action.label)" }
+        // `node` er satt, så rullingen tar med hintet under den valgte linjen.
+        return TerminalLine("    " + (keys + ["e rediger"]).joined(separator: " · "), .dim, node: id)
     }
 
     private static func invalid(_ report: CheckReport) -> [TerminalLine] {
@@ -274,7 +318,7 @@ public enum TerminalScreen {
     /// Ruller så den valgte linjen er synlig.
     private static func scrolled(_ body: [TerminalLine], to selected: NodeID?, height: Int) -> [TerminalLine] {
         guard body.count > height else { return body }
-        let index = selected.flatMap { s in body.firstIndex { $0.node == s } } ?? 0
+        let index = selected.flatMap { s in body.lastIndex { $0.node == s } } ?? 0
         let offset = min(max(0, index - height + 1), body.count - height)
         return Array(body[offset..<(offset + height)])
     }

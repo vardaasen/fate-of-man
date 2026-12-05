@@ -13,7 +13,9 @@ final class TUIApp {
     private var loadError: String?
     private var generation = 0
     private var watcher: RepoWatcher?
-    private var sources: [any DispatchSourceProtocol] = []
+    private var signals: [Int32: any DispatchSourceSignal] = [:]
+    private var input: (any DispatchSourceRead)?
+    private var busy = false
     private static var running: TUIApp?
 
     init(root: URL, ascii: Bool) {
@@ -46,11 +48,15 @@ final class TUIApp {
     private func start() {
         Terminal.enter()
         listen()
+        startWatcher()
+        draw()
+        reload()
+    }
+
+    private func startWatcher() {
         watcher = RepoWatcher(root: root, queue: .main) { [weak self] in
             MainActor.assumeIsolated { self?.reload() }
         }
-        draw()
-        reload()
     }
 
     private func listen() {
@@ -59,19 +65,22 @@ final class TUIApp {
             MainActor.assumeIsolated { self?.readInput() }
         }
         input.resume()
-        sources.append(input)
+        self.input = input
 
-        for sig in [SIGWINCH, SIGINT, SIGTERM, SIGHUP] {
-            signal(sig, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-            source.setEventHandler { [weak self] in
-                MainActor.assumeIsolated {
-                    if sig == SIGWINCH { self?.draw() } else { self?.quit(code: 128 + sig) }
-                }
+        for sig in [SIGWINCH, SIGINT, SIGTERM, SIGHUP] { installSignal(sig) }
+    }
+
+    /// Signalet ignoreres av prosessen og leveres i stedet som `DispatchSource` på hovedkøen.
+    private func installSignal(_ sig: Int32) {
+        signal(sig, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                if sig == SIGWINCH { self?.draw() } else { self?.quit(code: 128 + sig) }
             }
-            source.resume()
-            sources.append(source)
         }
+        source.resume()
+        signals[sig] = source
     }
 
     private func readInput() {
@@ -85,20 +94,97 @@ final class TUIApp {
     }
 
     private func handle(_ key: TerminalKey) {
+        guard let command = TerminalCommand.command(for: key) else { return }
+        // En kvittering eller feil står til neste tast.
+        state.status = nil
         let list = snapshot?.graph.map { TerminalScreen.selectable(state.view, in: $0) } ?? []
-        switch key {
-        case .interrupt, .char("q"):
+        switch command {
+        case .quit:
             quit(code: 0)
-        case .down, .char("j"):
-            state.selected = TerminalScreen.move(state.selected, by: 1, in: list)
-        case .up, .char("k"):
-            state.selected = TerminalScreen.move(state.selected, by: -1, in: list)
-        case .char(let c):
-            if let n = c.wholeNumberValue, let view = TerminalView(rawValue: n) {
-                state.view = view
-                normalizeSelection()
+        case .move(let delta) where state.view == .helse:
+            let (width, height) = Terminal.size()
+            state.scroll = TerminalScreen.clampScroll(state.scroll + delta, snapshot: snapshot, loadError: loadError,
+                                                      state: state, width: width, height: height)
+        case .move(let delta):
+            state.selected = TerminalScreen.move(state.selected, by: delta, in: list)
+        case .view(let view):
+            state.view = view
+            normalizeSelection()
+        case .act(let action):
+            perform(action)
+        case .edit:
+            edit()
+        }
+    }
+
+    /// Utfører en menneskehandling på valgt node med avtrykket fra visningen (stale-vern), som
+    /// `MonitorModel.perform` i FateMonitor. En handling som ikke er lovlig nå, skriver ingenting.
+    private func perform(_ action: HumanAction) {
+        guard !busy else {
+            state.status = TerminalStatus("Venter på at planen lastes på nytt – prøv igjen", isError: true)
+            return
+        }
+        guard state.view != .helse, let snap = snapshot, let graph = snap.graph,
+              let id = state.selected, let path = graph.path(id), let fingerprint = snap.fingerprints[path] else { return }
+        guard graph.availableActions(for: id).contains(action) else {
+            state.status = TerminalStatus("\(action.label) er ikke lovlig for \(id) nå", isError: true)
+            return
+        }
+        busy = true
+        let planDir = snap.planDir
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result: Result<PlanWriteResult, PlanWriteError>
+            do throws(PlanWriteError) {
+                result = .success(try PlanWriter.apply(action, to: id, planDir: planDir, expecting: fingerprint))
+            } catch {
+                result = .failure(error)
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self.performed(action, on: id, result) }
             }
         }
+    }
+
+    /// `busy` står til innlastingen etter skrivingen er ferdig (se `loaded`). Ellers ville neste
+    /// handling bruke det gamle avtrykket og bli avvist som `stale`.
+    private func performed(_ action: HumanAction, on id: NodeID, _ result: Result<PlanWriteResult, PlanWriteError>) {
+        switch result {
+        case .success(let written):
+            state.status = TerminalStatus("\(id): \(action.label) – nå \(written.node.state.status.rawValue)", isError: false)
+        case .failure(let error):
+            state.status = TerminalStatus(error.userMessage, isError: true)
+        }
+        reload()
+        draw()
+    }
+
+    /// Åpner valgt nodefil i editoren (`VISUAL` → `EDITOR` → `vi`). Terminalen gis helt tilbake
+    /// mens editoren kjører: stdin og watcheren settes på pause, raw mode og alternativ skjerm
+    /// slås av. Etterpå settes alt på igjen, og planen lastes på nytt.
+    private func edit() {
+        guard state.view != .helse, let id = state.selected, let path = snapshot?.graph?.path(id) else { return }
+        let editor = EditorChoice.resolve(ProcessInfo.processInfo.environment)
+
+        input?.suspend()
+        // Ctrl-C går til hele forgrunnsgruppen, også TUI-en. Mens editoren kjører, er det
+        // editorens: uten kilde forkaster kjernen signalet (SIG_IGN), så TUI-en ikke avslutter.
+        signals.removeValue(forKey: SIGINT)?.cancel()
+        watcher?.stop()
+        watcher = nil
+        Terminal.restore()
+
+        let code = Editor.run(EditorChoice.shellArguments(editor: editor, file: path))
+
+        Terminal.enter()
+        installSignal(SIGINT)
+        input?.resume()
+        startWatcher()
+        if let code, code != 0 {
+            state.status = TerminalStatus("Editoren (\(editor)) avsluttet med kode \(code)", isError: true)
+        } else if code == nil {
+            state.status = TerminalStatus("Kunne ikke starte editoren (\(editor))", isError: true)
+        }
+        reload()
     }
 
     /// Laster repoet på nytt i bakgrunnen. Svar fra eldre innlastinger forkastes.
@@ -117,6 +203,7 @@ final class TUIApp {
 
     private func loaded(_ result: Result<RepoSnapshot, RepoLoadFailure>, generation: Int) {
         guard generation == self.generation else { return }
+        busy = false
         switch result {
         case .success(let snap):
             snapshot = snap

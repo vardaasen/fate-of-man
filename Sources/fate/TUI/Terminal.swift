@@ -7,6 +7,7 @@ import FateCore
 enum Terminal {
     /// Satt mens TUI-en eier terminalen. Leses fra `atexit`, som ikke har noen aktør.
     nonisolated(unsafe) private static var saved: termios?
+    nonisolated(unsafe) private static var atexitRegistered = false
 
     static var isInteractive: Bool { isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1 }
 
@@ -14,8 +15,9 @@ enum Terminal {
     static func enter() {
         var original = termios()
         guard tcgetattr(STDIN_FILENO, &original) == 0 else { return }
-        if saved == nil {
-            saved = original
+        if saved == nil { saved = original }
+        if !atexitRegistered {
+            atexitRegistered = true
             atexit { Terminal.restore() }
         }
         var raw = original

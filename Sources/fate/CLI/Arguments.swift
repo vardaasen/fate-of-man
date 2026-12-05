@@ -64,7 +64,9 @@ enum Arguments {
                                                     ingenting. Pool: --pool, ellers FATE_POOL. Setter lokal
                                                     core.hooksPath for git-gulvet når den ikke er satt.
       fate tui [repo] [--ascii]                     Kompakt, tastaturstyrt visning for en Rex-pane (standard: .)
-                                                    1 Front · 2 Graf · 3 Helse · j/k flytt · q avslutt.
+                                                    1 Front · 2 Graf · 3 Helse · j/k flytt (ruller i Helse)
+                                                    a Godkjenn · p Pause · r Gjenoppta (via PlanWriter, med
+                                                    stale-vern) · e åpner nodefilen i VISUAL/EDITOR/vi · q avslutt.
                                                     Oppdateres ved filendringer. --ascii: uten Unicode-glyfer
       fate help                                     Denne teksten
 

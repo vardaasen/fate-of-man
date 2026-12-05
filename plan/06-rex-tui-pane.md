@@ -17,7 +17,7 @@ tools: ["read", "edit", "bash"]
 
 ## Snitt
 - [x] **1:** `fate tui` (skrivebeskyttet) med tre visninger, live oppdatering og SIGWINCH. `RepoSnapshot`/`RepoWatcher` flyttes til `FateCore`.
-- [ ] **2:** `a`/`p`/`r` via `PlanWriter`, `e` for editoren (`VISUAL` → `EDITOR` → `vi`) og Nushell-modulen.
+- [x] **2:** `a`/`p`/`r` via `PlanWriter`, `e` for editoren (`VISUAL` → `EDITOR` → `vi`) og Nushell-modulen.
 - [ ] **3:** `fate detect`, maler i `pool/global/`, ADR-004 og notat.
 
 ## Definition of Done

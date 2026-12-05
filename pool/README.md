@@ -10,6 +10,7 @@ En kuratert og domenenøytral samling som kopieres inn i andre repoer med `fate 
 | [`hooks/`](./hooks/README.md) | `fate guard`-wrappere for Claude Code, `agy` og Copilot CLI med oppsett, og tre eldre `.sh`-hooks |
 | [`git-hooks/`](./git-hooks/pre-commit) | Git-gulvet (`pre-commit`) |
 | [`ci/`](./ci/fate.yml) | CI-mal med `fate check` og `fate guard --git tracked` |
+| [`nushell/`](./nushell/README.md) | Nushell-modul (`fate.nu`) med `fate-front`, `fate-scan`, `fate-harnesses`, `fate-hasse` og `fate-avoid` over `--json` |
 
 ## Bruk
 1. Velg en profil i `profiles/<navn>/PROFILE.md`.

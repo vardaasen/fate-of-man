@@ -46,7 +46,8 @@ struct TerminalScreenTests {
         let graf = TerminalScreen.graf(g, NodeID("X-2"), .plain, width: 40)
         #expect(texts(graf).contains("> * X-2  ^ X-1"))
         // Glyfene (status, peker, pil og strek) er ASCII; bare overskriftene i fronten er norsk tekst.
-        let rows = graf + TerminalScreen.front(g, nil, .plain, width: 60).filter { $0.node != nil }
+        // Hintraden under valgt node (dempet) er tekst med `·` som tastehjelpen, ikke glyfer.
+        let rows = (graf + TerminalScreen.front(g, nil, .plain, width: 60)).filter { $0.node != nil && $0.style != .dim }
         #expect(rows.allSatisfy { $0.text.unicodeScalars.allSatisfy(\.isASCII) })
     }
 
@@ -55,7 +56,7 @@ struct TerminalScreenTests {
         #expect(texts(lines) == [
             "Executable – agenten kan arbeide (1)", "  ● X-2 X-2",
             "",
-            "Eligible – venter på deg (1)", "▸ ○ X-4 X-4",
+            "Eligible – venter på deg (1)", "▸ ○ X-4 X-4", "    a Godkjenn · e rediger",
         ])
         #expect(lines.filter { $0.style == .selected }.map(\.node) == [NodeID("X-4")])
         // Smal pane: korte overskrifter.
@@ -159,6 +160,62 @@ struct TerminalScreenTests {
         let state = TerminalScreenState(repoName: "r")
         let lines = TerminalScreen.render(snapshot: nil, loadError: "plan: finnes ikke", state: state, width: 40, height: 10)
         #expect(lines.contains { $0.text == "plan: finnes ikke" && $0.style == .bad })
+    }
+
+    @Test func tastaturkart() {
+        func cmd(_ k: TerminalKey) -> TerminalCommand? { TerminalCommand.command(for: k) }
+        #expect(cmd(.char("q")) == .quit && cmd(.interrupt) == .quit)
+        #expect(cmd(.char("j")) == .move(1) && cmd(.down) == .move(1))
+        #expect(cmd(.char("k")) == .move(-1) && cmd(.up) == .move(-1))
+        #expect(cmd(.char("2")) == .view(.graf) && cmd(.char("4")) == nil)
+        #expect(cmd(.char("a")) == .act(.approve) && cmd(.char("p")) == .act(.pause) && cmd(.char("r")) == .act(.resume))
+        #expect(cmd(.char("e")) == .edit)
+        // Tilbakekalling og complete har bevisst ingen tast.
+        #expect(cmd(.char("x")) == nil && cmd(.char("c")) == nil)
+    }
+
+    @Test func editorvalg() {
+        #expect(EditorChoice.resolve(["VISUAL": "code -w", "EDITOR": "nano"]) == "code -w")
+        #expect(EditorChoice.resolve(["VISUAL": "  ", "EDITOR": "nano"]) == "nano")
+        #expect(EditorChoice.resolve(["EDITOR": ""]) == "vi")
+        #expect(EditorChoice.resolve([:]) == "vi")
+        // Stien er `$1`, aldri en del av skriptet, så mellomrom og `$` i stien er trygge.
+        #expect(EditorChoice.shellArguments(editor: "code -w", file: "plan/a b$x.md")
+                == ["/bin/sh", "-c", "code -w \"$1\"", "sh", "plan/a b$x.md"])
+    }
+
+    /// Hintet under valgt node viser bare lovlige handlinger: X-2 (active) kan pauses, X-4
+    /// (backlog, ikke godkjent) kan godkjennes, og `e` virker alltid.
+    @Test func handlingshintUnderValgtNode() throws {
+        let g = try sample()
+        let front = texts(TerminalScreen.front(g, NodeID("X-2"), .unicode, width: 60))
+        #expect(front[1...2] == ["▸ ● X-2 X-2", "    p Pause · e rediger"])
+        let graf = texts(TerminalScreen.graf(g, NodeID("X-4"), .unicode, width: 40))
+        #expect(graf.suffix(2) == ["▸ ○ X-4", "    a Godkjenn · e rediger"])
+    }
+
+    @Test func statuslinjenErstatterTastehjelpen() throws {
+        let snapshot = try RepoSnapshot.load(root: repoRoot).get()
+        var state = TerminalScreenState(view: .helse, repoName: "r", status: TerminalStatus("Filen er endret", isError: true))
+        #expect(TerminalScreen.render(snapshot: snapshot, loadError: nil, state: state, width: 40, height: 12).last
+                == TerminalLine("Filen er endret", .bad))
+        state.status = TerminalStatus("FOM-06: Pause", isError: false)
+        #expect(TerminalScreen.render(snapshot: snapshot, loadError: nil, state: state, width: 40, height: 12).last?.style == .good)
+    }
+
+    /// Helse ruller med j/k og stopper i begge ender, så det som var under kanten blir synlig.
+    @Test func helseRuller() throws {
+        let snapshot = try RepoSnapshot.load(root: repoRoot).get()
+        var state = TerminalScreenState(view: .helse, repoName: "r")
+        func screen() -> [String] { texts(TerminalScreen.render(snapshot: snapshot, loadError: nil, state: state, width: 30, height: 10)) }
+        func clamp(_ n: Int) -> Int { TerminalScreen.clampScroll(n, snapshot: snapshot, loadError: nil, state: state, width: 30, height: 10) }
+        #expect(screen().contains("Kontroll-lag") && !screen().contains("Ingen funn"))
+        let bottom = clamp(1000)
+        #expect(bottom > 0 && clamp(-5) == 0)
+        state.scroll = bottom
+        #expect(screen().contains("Ingen funn") && !screen().contains("Kontroll-lag"))
+        #expect(clamp(bottom + 1) == bottom)
+        #expect(screen().count == 10)
     }
 
     @Test func taster() {
