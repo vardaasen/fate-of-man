@@ -2,7 +2,7 @@
 id: FOM-08
 title: "Agent-agnostiske harde porter — fate guard med tynne adaptere"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-03", "FOM-04"]
 tools: ["read", "edit", "bash"]
@@ -55,14 +55,14 @@ Kilde: `agy-customizations/docs/hooks.md`. Kontrakten verifiseres på nytt mot i
 - **Output:** `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "…"}` på stdout. `allow` hopper over agy sin tillatelseshåndtering, så adapteren bruker `ask` for tillat. Se Notat.
 
 ## Definition of Done
-- [ ] `fate guard` har tester for alle tre reglene, både tillat og nekt, for begge harness-formater. Testene bruker syntetiske temp-repoer, og ett tilfelle hver dekker `edit_file` som erstatter alle forekomster, `write_file` med `Append: true` og absolutte stier. `swift test` er grønn.
-- [ ] Det samme forsøket på å skrive kode uten Executable node blokkeres både i Claude Code og i `agy` i et test-repo. Det er verifisert lokalt, og loggen står i nodens notat. Når `fate` mangler på PATH, nekter begge adapterne.
-- [ ] `pre-commit` avviser en commit som bryter `fate check` eller inneholder maskinstier, og slipper gjennom en commit der mennesket setter `approved: true`.
-- [ ] `fate scan --json` rapporterer `enforcement` per harness:
+- [x] `fate guard` har tester for alle tre reglene, både tillat og nekt, for begge harness-formater. Testene bruker syntetiske temp-repoer, og ett tilfelle hver dekker `edit_file` som erstatter alle forekomster, `write_file` med `Append: true` og absolutte stier. `swift test` er grønn.
+- [x] Det samme forsøket på å skrive kode uten Executable node blokkeres både i Claude Code og i `agy` i et test-repo. Det er verifisert lokalt, og loggen står i nodens notat. Når `fate` mangler på PATH, nekter begge adapterne.
+- [x] `pre-commit` avviser en commit som bryter `fate check` eller inneholder maskinstier, og slipper gjennom en commit der mennesket setter `approved: true`.
+- [x] `fate scan --json` rapporterer `enforcement` per harness:
   - Et repo med bare gyldig `agy`-kobling gir `hard_port` for `agy`.
   - Kobling med `"enabled": false` eller med en matcher som mangler `write_file`, gir ikke `hard_port`.
   - Et repo uten kobling gir aldri `hard_port`.
-- [ ] Nye filer har ingen maskinstier: både `no-machine-paths` og `grep` gir null treff.
+- [x] Nye filer har ingen maskinstier: både `no-machine-paths` og `grep` gir null treff.
 
 ## Notat
 
