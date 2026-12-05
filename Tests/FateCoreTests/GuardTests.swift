@@ -437,6 +437,31 @@ struct WrapperTests {
         #expect(json?["decision"] == "deny", "\(kind): \(out)")
     }
 
+    /// Copilot slipper gjennom `{}`, tom stdout og ugyldig JSON, så alt annet enn et `fate guard`-svar blir deny.
+    @Test(arguments: ["missing", "exit1", "empty", "emptyObject", "garbage"])
+    func copilotFeilBlirDeny(_ kind: String) throws {
+        let dir = try TempRepo()
+        let fake = dir.path + "/fate"
+        switch kind {
+        case "exit1": try dir.write("fate", "#!/bin/sh\necho '{\"permissionDecisionReason\":\"ok\"}'\nexit 1\n", executable: true)
+        case "empty": try dir.write("fate", "#!/bin/sh\nexit 0\n", executable: true)
+        case "emptyObject": try dir.write("fate", "#!/bin/sh\necho '{}'\n", executable: true)
+        case "garbage": try dir.write("fate", "#!/bin/sh\necho 'ikke json'\n", executable: true)
+        default: break
+        }
+        let (code, out) = try wrapper("fate-guard-copilot.sh", fate: fake, stdin: Data("{}".utf8))
+        #expect(code == 0)
+        let json = try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: String]
+        #expect(json?["permissionDecision"] == "deny", "\(kind): \(out)")
+    }
+
+    @Test func copilotSvarFraFateSendesVidere() throws {
+        let dir = try TempRepo()
+        try dir.write("fate", "#!/bin/sh\necho '{\"permissionDecisionReason\":\"fate guard: tillatt\"}'\n", executable: true)
+        let (code, out) = try wrapper("fate-guard-copilot.sh", fate: dir.path + "/fate", stdin: Data("{}".utf8))
+        #expect(code == 0 && out == "{\"permissionDecisionReason\":\"fate guard: tillatt\"}\n")
+    }
+
     @Test(arguments: ["missing", "exit1"])
     func claudeFeilBlirExit2(_ kind: String) throws {
         let dir = try TempRepo()

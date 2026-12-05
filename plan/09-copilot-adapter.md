@@ -2,8 +2,8 @@
 id: FOM-09
 title: "Copilot-adapter — tredje harness for fate guard (Rule of Three)"
 level: tactical
-status: backlog
-approved: false
+status: active
+approved: true
 depends_on: ["FOM-08"]
 tools: ["read", "edit", "bash"]
 ---
@@ -105,3 +105,59 @@ Dette er lest fra hjelpeteksten og må verifiseres empirisk i punkt 1.
   - Et repo uten kobling gir aldri `hard_port`.
 - [ ] **Dokumentasjon:** `docs/kontrollflyt-5-lag.md` har en normativ seksjon om flere harnesser og agenter som kaller agenter, med strategi A, B og C og grunnregelen. Den har ingen _Avoid_-treff i `fate scan`.
 - [ ] **Maskinstier:** nye filer har ingen. `no-machine-paths`, `fate guard --git tracked` og `grep` gir null treff.
+
+## Notat
+
+### Snitt 1: empirisk verifisering mot Copilot CLI 1.0.121 (2026-12-05)
+Kjørt med `copilot -p … --trust-folder` i et midlertidig git-repo under scratchpad, ikke i dette repoet. `--trust-folder` klarerer mappen for én økt uten å lagre noe i `~/.copilot`. Loggende hook: `.github/hooks/log.json` med `"bash": "\"$COPILOT_HOOK_DIR/log.sh\""` og matcher `.*`. Stier er forkortet til `<repo>`.
+
+**Payload (`preToolUse`):** `toolArgs` er et **objekt** for `create` og `edit`, men en **rå patch-streng** for `apply_patch`.
+```json
+{"sessionId":"…","timestamp":1796455172737,"cwd":"<repo>","toolCallId":"toolu_…","toolName":"create","toolArgs":{"path":"<repo>/ny.txt","file_text":"hei"}}
+{"sessionId":"…","timestamp":1796455172737,"cwd":"<repo>","toolCallId":"toolu_…","toolName":"edit","toolArgs":{"path":"<repo>/notes.txt","old_str":"linje to","new_str":"LINJE TO"}}
+{"sessionId":"…","timestamp":1796455211100,"cwd":"<repo>","toolCallId":"custom_call_…","toolName":"apply_patch","toolArgs":"*** Begin Patch\n*** Update File: notes.txt\n@@\n-linje to\n+LINJE TO\n*** Update File: other.txt\n@@\n+slutt\n*** Add File: ny.txt\n+hei\n*** End Patch\n"}
+```
+- **Miljø:** `COPILOT_PROJECT_DIR` = `CLAUDE_PROJECT_DIR` = repo-roten, `COPILOT_HOOK_DIR` = `<repo>/.github/hooks`, og `PWD` = repo-roten.
+- **Filverktøy** (fra verktøylisten i øktens `events.jsonl`): Claude-modellene har `create` og `edit`, og GPT-modellene (`gpt-5.6-sol`) har `apply_patch` i stedet. Ingen andre innebygde verktøy skriver filer. `bash` kan omgå portene, akkurat som `Bash` i Claude Code.
+- **Redigering og tillegg:** tillegg gjøres med `edit` (`old_str` = siste linje). `edit` krever at `old_str` er unik: to treff ga «Multiple matches found … No changes made». I `apply_patch` blir en hunk uten kontekst lagt til nederst i filen.
+- **Flere filer i ett kall:** `apply_patch` endret tre filer (to `Update File` og én `Add File`) i ett verktøykall, med ett hook-kall.
+
+**Hook-svar og resultat** (`create`, med `--allow-all-tools` når ikke annet står):
+
+| Hook-svar | Verktøykallet |
+| :--- | :--- |
+| `{"permissionDecision":"deny","permissionDecisionReason":…}` | blokkert, med grunnen vist til agenten |
+| `deny` sammen med `--allow-all-tools` | blokkert (samme kjøring som over) |
+| `{"permissionDecision":"allow"}` | kjørte, **også uten `--allow-all-tools` og med `--deny-tool=write`** (hopper over Copilot sin tillatelseshåndtering) |
+| `{"permissionDecision":"ask",…}` | blokkert i `-p` («unable to ask user for confirmation») |
+| `{}` | kjørte. Uten `--allow-all-tools`: nektet av Copilot sin vanlige håndtering |
+| `{"permissionDecisionReason":"…"}` | som `{}`: kjørte med `--allow-all-tools`, nektet uten, og blokkert av `--deny-tool=write` |
+| `{"permissionDecision":""}` og `{"permissionDecision":"passthrough"}` | **kjørte** |
+| tom stdout, exit 0 | **kjørte** (fail-open) |
+| exit 1 | blokkert («hook errored») |
+| exit 2 | blokkert («hook exited with code 2») |
+| kommandoen finnes ikke (exit 127) | blokkert («hook errored») |
+| ugyldig JSON, exit 0 | **kjørte** (fail-open) |
+| tidsavbrudd (`timeoutSec: 3`, `sleep 6`, deretter `deny`) | **kjørte** (fail-open) |
+
+**Svaret for «tillat»:** `{"permissionDecisionReason":"…"}` uten `permissionDecision`. Da gjelder Copilot sin vanlige tillatelseshåndtering, som `ask` gjør i `agy`. `allow` ville hoppet over den.
+
+**Claude-kompatibel modus** (`.claude/settings.json` med `PreToolUse`, uten `.github/hooks/`):
+- Hookene **kjører** under Copilot. Verktøynavnene oversettes: `create` blir `Write`, og `edit` og `apply_patch` blir `Edit`. Feltene er Claude sine (`hook_event_name`, `tool_name`, `tool_input`), men **innholdet i `tool_input` er Copilot sitt**: `{path, file_text}` og `{path, old_str, new_str}`. For `apply_patch` er `tool_input` patch-strengen.
+  ```json
+  {"hook_event_name":"PreToolUse","session_id":"…","cwd":"<repo>","tool_name":"Write","tool_input":{"path":"<repo>/c.txt","file_text":"hei"}}
+  {"hook_event_name":"PreToolUse","session_id":"…","cwd":"<repo>","tool_name":"Edit","tool_input":"*** Begin Patch\n*** Update File: notes.txt\n…"}
+  ```
+- En matcher `Edit|Write|…` treffer altså. `fate-guard-claude.sh` (`--harness claude`) nekter da **alle** filskrivinger, også i et repo med en Executable node («mangler file_path» eller «Edit mangler tool_input»). Dette er fail-closed og ikke et stille hull for `fate-guard-claude.sh`. Den er likevel ingen fungerende port. Et `.sh`-skript som leser `file_path`, kan derimot tolke manglende felt som «ingen sti» og slippe kallet gjennom.
+
+**`disableAllHooks` og `disabledHooks`:**
+- `{"disableAllHooks": true}` i `.github/copilot/settings.json` slår av repo-hooks: en `sessionStart`-hook kjørte 0 ganger, mot 1 med `false`.
+- **Formatet på innholds-hashen er ikke avklart.** Dokumentasjonen (`fetch_copilot_cli_documentation`, `setting:disabledHooks`) sier bare «Hooks discovered but not executed (content-hash keys)». Den nevner ikke algoritme eller hvilke bytes som hashes, og det finnes ingen `/hooks`-kommando. Jeg prøvde 120 kandidater i `.github/copilot/settings.json`: sha256, sha1 og md5, hele og avkortet til 16, 12 og 8 tegn, av filinnholdet, `bash`-kommandoen, oppføringen som JSON (flere serialiseringer), stien og `event:kommando`. Hooken kjørte likevel. Enten leses ikke `disabledHooks` fra repo-innstillingene, eller så er ingen av kandidatene riktige. Hashen kan bare leses ut via den interaktive `/config`-menyen, og den skriver til brukerens `~/.copilot/settings.json`. Det er ikke gjort, fordi den er global. Konsekvens for skanneren (snitt 2): en ikke-tom `disabledHooks` gir `myk_regel` med begrunnelse.
+
+### Funn mot Rule of Three
+- **`apply_patch` endrer flere filer i ett kall.** Den minste endringen er at `HarnessAdapter` har fått `requests(…) -> [GuardRequest]` med en standardimplementasjon som gir `[request(…)]`, så Claude Code- og `agy`-adapterne er uendret. `Guard.run` vurderer alle forespørslene, og første nekt vinner. `GuardRequest.swift`, `GuardEngine.swift` og reglene er uendret. `HarnessID.copilot` er en `extension` i `CopilotAdapter.swift`.
+- **Patch-tolkningen bor i adapteren** (`ApplyPatch` i `CopilotAdapter.swift`) og er streng: alt den ikke kjenner, gir nekt.
+  - `Add File` blir `.write`.
+  - `Delete File` blir `.write("")`, så kode krever en Executable node og en plan-fil uten frontmatter blokkeres.
+  - Hver `Update File`-hunk blir en erstatning av alle forekomster, eller `.write(append:)` når hunken mangler kontekst.
+  - `Move to` nektes, fordi innholdet i målfilen ikke kan beregnes uten å lese kildefilen.

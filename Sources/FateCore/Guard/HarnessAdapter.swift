@@ -8,16 +8,25 @@ public protocol HarnessAdapter: Sendable {
     var cliName: String { get }
     /// Rå hook-JSON → `GuardRequest`. `repoOverride` (`--repo`) går foran harnessens egne hint.
     func request(stdin: Data, environment: [String: String], repoOverride: String?) throws(GuardFailure) -> GuardRequest
+    /// Alle filendringene i ett verktøykall. Standard er én (`request`). Copilot sitt `apply_patch` kan
+    /// endre flere filer i ett kall (funn i FOM-09), og da må alle tillates.
+    func requests(stdin: Data, environment: [String: String], repoOverride: String?) throws(GuardFailure) -> [GuardRequest]
     /// Avgjørelsen i harnessens format.
     func render(_ decision: GuardDecision) -> HarnessOutput
     /// Nekt i harnessens format når inndata eller oppslag feiler (fail-closed).
     func renderFailure(_ message: String) -> HarnessOutput
 }
 
+extension HarnessAdapter {
+    public func requests(stdin: Data, environment: [String: String], repoOverride: String?) throws(GuardFailure) -> [GuardRequest] {
+        [try request(stdin: stdin, environment: environment, repoOverride: repoOverride)]
+    }
+}
+
 /// Kjente adaptere. En ny harness (for eksempel GitHub Copilot) legges til her, uten endring i
 /// `GuardRequest`, reglene eller `GuardEngine`.
 public enum HarnessRegistry {
-    public static let all: [any HarnessAdapter] = [ClaudeCodeAdapter(), AgyAdapter()]
+    public static let all: [any HarnessAdapter] = [ClaudeCodeAdapter(), AgyAdapter(), CopilotAdapter()]
 
     public static func adapter(named name: String) -> (any HarnessAdapter)? {
         all.first { $0.cliName == name }
@@ -25,13 +34,18 @@ public enum HarnessRegistry {
 }
 
 public enum Guard {
-    /// Hele løpet for én hook: inndata → forespørsel → avgjørelse → harness-format.
-    /// Enhver feil blir nekt i harnessens format.
+    /// Hele løpet for én hook: inndata → forespørsler → avgjørelse → harness-format.
+    /// Første nekt vinner, og alle forespørslene må tillates. Enhver feil blir nekt i harnessens format.
     public static func run(_ adapter: some HarnessAdapter, stdin: Data, environment: [String: String],
                            repoOverride: String? = nil, reader: some RepoReader = FileSystemReader()) -> HarnessOutput {
         do throws(GuardFailure) {
-            let request = try adapter.request(stdin: stdin, environment: environment, repoOverride: repoOverride)
-            return adapter.render(GuardEngine.evaluate(request, reader: reader))
+            let requests = try adapter.requests(stdin: stdin, environment: environment, repoOverride: repoOverride)
+            guard !requests.isEmpty else { throw GuardFailure("verktøykallet endrer ingen filer") }
+            for request in requests {
+                let decision = GuardEngine.evaluate(request, reader: reader)
+                if case .deny = decision { return adapter.render(decision) }
+            }
+            return adapter.render(.allow)
         } catch {
             return adapter.renderFailure(error.message)
         }

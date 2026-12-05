@@ -52,6 +52,7 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 | :--- | :--- | :--- |
 | `fate-guard-claude.sh` | Claude Code | [`settings.fate-guard.example.json`](./settings.fate-guard.example.json) |
 | `fate-guard-agy.sh` | `agy` | [`hooks.example.json`](./hooks.example.json) i `.agents/`. Wrapperen kopieres til `.agents/hooks/`, og kommandoen er relativ til `.agents/` |
+| `fate-guard-copilot.sh` | GitHub Copilot CLI | [`copilot-hooks.example.json`](./copilot-hooks.example.json) i `.github/hooks/`. Wrapperen kopieres til samme katalog, og kommandoen bruker `$COPILOT_HOOK_DIR` |
 
 - **Fail-closed i Claude Code:** mangler `fate` (`FATE_BIN`, ellers `fate` i `PATH`), eller avslutter den med noe annet enn 0 eller 2, blokkerer wrapperen med exit 2.
 - **Fail-closed i `agy`:** wrapperen svarer alltid med JSON og exit 0. Ved feil svarer den `{"decision":"deny",…}`.
@@ -59,6 +60,13 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
   - **Tomt svar** ville sluppet kallet gjennom i `agy`, så wrapperen gjør det om til `deny`.
   - **Matcher:** `edit_file|write_file` er de to filverktøyene `agy` har. `run_command` er ikke dekket.
   - Se `## Notat` i FOM-08 for den empiriske verifiseringen.
+- **Fail-closed i Copilot CLI:** wrapperen svarer alltid med JSON og exit 0. Alt som ikke er et svar fra `fate guard` (som begynner med `{"permissionDecision`), blir `{"permissionDecision":"deny",…}`.
+  - **Tillat:** et svar med bare `permissionDecisionReason`, slik at Copilot sin egen tillatelseshåndtering gjelder. `allow` ville hoppet over den, også `--deny-tool`. `ask` nekter i `-p`-modus.
+  - **Copilot slipper kallet gjennom** ved `{}`, tom stdout, ugyldig JSON og **tidsavbrudd**. Wrapperen fanger de tre første. Tidsavbrudd kan den ikke fange, så `timeoutSec` må ha god margin.
+  - **Matcher:** `create|edit|apply_patch`. Claude-modeller bruker `create`/`edit`, og GPT-modeller bruker `apply_patch`, som kan endre flere filer i ett kall. Da må alle filene tillates. `bash` er ikke dekket.
+  - **Klarert mappe:** repo-hooks kjører bare når mappen er klarert (trusted). `disableAllHooks` i `.github/copilot/settings.json` slår dem av.
+  - **`.claude/settings.json` kjører også under Copilot**, men med andre verktøydata. Verktøynavnene oversettes til `Write`/`Edit`, men feltene er Copilot sine (`path`, `old_str`), og for `apply_patch` er `tool_input` en streng. `fate-guard-claude.sh` nekter da alle filskrivinger. Det er fail-closed, men ingen fungerende port: bruk `fate-guard-copilot.sh` i `.github/hooks/`.
+  - Se `## Notat` i FOM-09 for den empiriske verifiseringen.
 - **Krav:** `fate` i `PATH`, eller `FATE_BIN`. Verken `jq` eller `git` trengs.
 - **Én forskjell fra `.sh`-hookene:** frontmatter i `plan/*.md` som ikke kan tolkes etter endringen, blokkeres, fordi `approved` da ikke kan verifiseres.
 
@@ -72,4 +80,4 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 ## Grenser
 - **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
 - **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
-- **`.sh`-hookene er bare verifisert i Claude Code.** For `agy`, bruk `fate-guard-agy.sh`.
+- **`.sh`-hookene er bare verifisert i Claude Code.** For `agy`, bruk `fate-guard-agy.sh`. For Copilot CLI, bruk `fate-guard-copilot.sh`.

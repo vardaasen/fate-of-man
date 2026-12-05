@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "\"$COPILOT_HOOK_DIR/fate-guard-copilot.sh\"",
+        "matcher": "create|edit|apply_patch",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
