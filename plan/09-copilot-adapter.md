@@ -2,7 +2,7 @@
 id: FOM-09
 title: "Copilot-adapter — tredje harness for fate guard (Rule of Three)"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-08"]
 tools: ["read", "edit", "bash"]
@@ -91,20 +91,20 @@ Dette er lest fra hjelpeteksten og må verifiseres empirisk i punkt 1.
 - **Grunnregel:** én ubeskyttet harness i repoet undergraver de harde portene i alle de andre. Det samme gjør et stille matcher-hull, som `.claude/settings.json` under Copilot.
 
 ## Definition of Done
-- [ ] `## Notat` har ekte payloads og en svartabell for alle tilfellene i punkt 1, inkludert Claude-kompatibel modus, tidsavbrudd og formatet på `disabledHooks`.
-- [ ] **Rule of Three:** `git diff` mot `master` viser ingen endring i `GuardRequest.swift`, `GuardEngine.swift` eller reglene. Viser den det, er hver endring begrunnet som funn i `## Notat`. `HarnessRegistry` har fått én ny linje.
-- [ ] **Tester:** `CopilotAdapter` har tester for alle tre reglene, både tillat og nekt, og for inndatafeil. Wrapperen er testet fail-closed: `fate` mangler, exit 1 og tomt svar. `swift test` er grønn.
-- [ ] **Ende-til-ende i et test-repo med ekte `copilot`:**
+- [x] `## Notat` har ekte payloads og en svartabell for alle tilfellene i punkt 1, inkludert Claude-kompatibel modus, tidsavbrudd og formatet på `disabledHooks`.
+- [x] **Rule of Three:** `git diff` mot `master` viser ingen endring i `GuardRequest.swift`, `GuardEngine.swift` eller reglene. Viser den det, er hver endring begrunnet som funn i `## Notat`. `HarnessRegistry` har fått én ny linje.
+- [x] **Tester:** `CopilotAdapter` har tester for alle tre reglene, både tillat og nekt, og for inndatafeil. Wrapperen er testet fail-closed: `fate` mangler, exit 1 og tomt svar. `swift test` er grønn.
+- [x] **Ende-til-ende i et test-repo med ekte `copilot`:**
   - blokkert: skriving av kode uten Executable node, endring av `approved`, og manglende `fate`
   - tillatt: skriving etter menneske-godkjenning
 
   Loggen står i `## Notat`.
-- [ ] **Skanner:** `fate scan --json` har `copilot` i `data.harnesses`:
+- [x] **Skanner:** `fate scan --json` har `copilot` i `data.harnesses`:
   - En gyldig kobling i `.github/hooks/` gir `hard_port`.
   - Disse gir funn og ikke `hard_port`: en matcher som ikke dekker filverktøyene, et skript som mangler eller ikke er kjørbart, `disableAllHooks` og en hook som står i `disabledHooks`.
   - Et repo uten kobling gir aldri `hard_port`.
-- [ ] **Dokumentasjon:** `docs/kontrollflyt-5-lag.md` har en normativ seksjon om flere harnesser og agenter som kaller agenter, med strategi A, B og C og grunnregelen. Den har ingen _Avoid_-treff i `fate scan`.
-- [ ] **Maskinstier:** nye filer har ingen. `no-machine-paths`, `fate guard --git tracked` og `grep` gir null treff.
+- [x] **Dokumentasjon:** `docs/kontrollflyt-5-lag.md` har en normativ seksjon om flere harnesser og agenter som kaller agenter, med strategi A, B og C og grunnregelen. Den har ingen _Avoid_-treff i `fate scan`.
+- [x] **Maskinstier:** nye filer har ingen. `no-machine-paths`, `fate guard --git tracked` og `grep` gir null treff.
 
 ## Notat
 
