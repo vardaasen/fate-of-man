@@ -1,0 +1,107 @@
+---
+id: FOM-09
+title: "Copilot-adapter — tredje harness for fate guard (Rule of Three)"
+level: tactical
+status: backlog
+approved: false
+depends_on: ["FOM-08"]
+tools: ["read", "edit", "bash"]
+---
+
+# FOM-09 · Copilot-adapter (tredje harness)
+
+## Mål
+GitHub Copilot CLI skal få de samme harde portene (L2–L4) som Claude Code og `agy`, gjennom `fate guard`.
+
+Noden er også en **Rule of Three-test** av abstraksjonen fra FOM-08: den tredje harnessen skal kunne legges til som `CopilotAdapter` pluss én linje i `HarnessRegistry`, uten å endre `GuardRequest`, `GuardEngine` eller reglene. Må kjernen likevel endres, dokumenteres det som funn i `## Notat`, med grunnen og den minste endringen som løser det.
+
+1. **Empiri først**, med samme metode som snitt 2 i FOM-08: et midlertidig repo, en loggende hook i `.github/hooks/` og kjøring med `copilot -p … --allow-all-tools`.
+   - **Payloads:** fang ekte `preToolUse`-payloads og avklar:
+     - om `toolArgs` kommer som objekt eller som JSON-streng
+     - hvilke verktøy som faktisk skriver filer, og hva argumentene deres heter
+     - hvordan redigering og tillegg virker
+     - om noen verktøy kan endre flere filer i ett kall, for eksempel et patch-verktøy
+   - **Feilsemantikk:** for hvert tilfelle noteres om verktøyet kjørte:
+     - `permissionDecision`: `deny`, `allow` og `ask`
+     - `{}` og tom stdout
+     - `exit 1`, `exit 2` og `exit 127`
+     - ugyldig JSON
+     - tidsavbrudd
+     - `deny` sammen med `--allow-all-tools`
+   - **Claude-kompatibel modus:** avklar om `fate-guard-claude.sh` fra `.claude/settings.json` kjører under Copilot, og i så fall med hvilke verktøynavn og felt.
+   - **Svaret for «tillat»:** finn svaret som lar Copilot sin vanlige tillatelseshåndtering gjelde uten å hoppe over den. Det tilsvarer `ask` i `agy`.
+   - **`disabledHooks`:** finn formatet på innholds-hashen.
+2. **`CopilotAdapter`** oversetter `toolName`/`toolArgs` til `GuardRequest`, og avgjørelsen til `permissionDecision`.
+   - Repo-roten hentes fra `COPILOT_PROJECT_DIR`, ellers fra `cwd`.
+   - Ukjent verktøy eller manglende sti gir nekt (fail-closed).
+   - Viser empirien at ett verktøykall kan endre flere filer, er det et funn mot Rule of Three. Den minste løsningen er at adapteren gir flere `GuardRequest`, og at alle må tillates. Det endrer `HarnessAdapter`/`Guard.run`, men ikke `GuardRequest`, `GuardEngine` eller reglene.
+3. **Wrapper og konfig:**
+   - **`pool/hooks/fate-guard-copilot.sh`** er en tynn fail-closed wrapper som alltid svarer med eksplisitt JSON og exit 0. Mangler `fate`, feiler den eller gir den tomt svar, blir svaret `deny`.
+   - **Eksempelkonfig `pool/hooks/copilot-hooks.example.json`** er for målrepoets `.github/hooks/`.
+     - Den bruker `"$COPILOT_HOOK_DIR/fate-guard-copilot.sh"`, slik at skriptet ligger ved siden av hookfilen.
+     - `timeoutSec` får god margin, fordi tidsavbrudd slipper kallet gjennom.
+   - `pool/hooks/README.md` oppdateres.
+4. **`fate scan`** får `copilot` i `data.harnesses`.
+   - Skanneren leser `.github/hooks/*.json` og `hooks` i `.github/copilot/settings.json`.
+   - En kobling er hard port bare når alle vilkårene holder:
+     - matcheren dekker alle filskrivende verktøy fra empirien
+     - skriptstien kan løses (`$COPILOT_HOOK_DIR/…` relativt til hookfilen, ellers relativt til repo-roten eller `cwd`)
+     - skriptet finnes og er kjørbart
+     - `disableAllHooks` er ikke satt
+     - hooken står ikke i `disabledHooks`. Kan hashen ikke regnes ut, gir det `myk_regel` med begrunnelse.
+   - En hook i `.claude/settings.json` teller for Copilot bare hvis empirien viser at den faktisk håndheves der.
+   - Ellers blir resultatet `myk_regel` eller `mangler`, med funn.
+   - Eksisterende `ScannerTests` og `HarnessScanTests` endres ikke.
+5. **Ende-til-ende** mot ekte `copilot` i et midlertidig repo. Resultatet logges i `## Notat` uten maskinstier.
+6. **Normativ dokumentasjon:** `docs/kontrollflyt-5-lag.md` får en kort seksjon (cirka 15–20 linjer) om **flere harnesser og agenter som kaller agenter**. Seksjonen skiller strategi A, B og C og gir grunnregelen fra `## Referanse`. Kunnskapen ligger da i den normative dokumentasjonen og ikke bare i denne noden.
+
+Utenfor: Copilot i VS Code og andre IDE-er, globale hooks i `~/.copilot/hooks` (AGENTS.md §3), koblingen i dette repoet (dogfooding) og FOM-07.
+
+## Referanse
+
+### Copilot CLI 1.0.121 (`copilot help hooks|environment|config`)
+Dette er lest fra hjelpeteksten og må verifiseres empirisk i punkt 1.
+
+- **Hookfiler:**
+  - `.github/hooks/*.json` har formen `{"version": 1, "hooks": {"preToolUse": [{"type": "command", "bash": …, "matcher": …, "cwd"?, "env"?, "timeoutSec"?}]}}`.
+  - Repo-hooks kjører bare når mappen er klarert (trusted).
+  - Den samme `hooks`-nøkkelen leses også fra `.github/copilot/settings.json` og fra **`.claude/settings.json`**.
+- **Kjøring:**
+  - `matcher` er en regex som må matche hele verktøynavnet.
+  - Kommandoen kjører i repo-roten. En relativ sti starter der, ikke ved siden av hookfilen.
+  - `$COPILOT_HOOK_DIR` er katalogen til hookfilen.
+  - `COPILOT_PROJECT_DIR` er repo-roten, og den finnes også som `CLAUDE_PROJECT_DIR`.
+- **Inndata:**
+  - Vanlig form er camelCase: `sessionId`, `timestamp`, `cwd`, `toolName` og `toolArgs`.
+  - Hooks under Claude-navnet `PreToolUse` får i stedet Claude-feltene `tool_name` og `tool_input`.
+- **Svar:** exit 0 og `{"permissionDecision": "deny"|"ask"|…, "permissionDecisionReason": "…"}` på stdout.
+- **Feil og tidsavbrudd:** en hook som feiler, nekter kallet. En hook som **går ut på tid, lar kallet kjøre** (fail-open). Standard tidsgrense er 30 sekunder.
+- **Avslåtte hooks:** `disableAllHooks` i repo-innstillingene slår av bruker-, repo- og plugin-hooks. `disabledHooks` lister hooks, med innholds-hash, som er funnet men ikke kjøres.
+- **Mulig stille hull:** `.claude/settings.json` kjører under Copilot med Copilot sine egne verktøynavn. Treffer matcheren `Edit|Write|…` aldri disse navnene, er det ingen port, og ingenting varsler om det.
+
+### Flere harnesser og agenter som kaller agenter (til `docs/kontrollflyt-5-lag.md`)
+- **A. Subagent eller modellbytte i samme harness:**
+  - Agenten arver forelderens hooks, så de harde portene gjelder.
+  - Den deler harness og verktøylag med forelderen, så den gir svakere uavhengighet for L5.
+- **B. Isolert headless CLI i en annen harness (`claude -p`, `agy -p`, `copilot -p`):**
+  - Annen leverandør og harness, og ingen delt samtalehistorikk. Dette er gullstandarden for **skrivebeskyttet L5-revisjon**.
+  - Den er en **bakdør for L4** hvis den kalte harnessen mangler egne harde porter. Den kjører under sine egne hooks, ikke under kallerens.
+- **C. Flere paneler styrt av mennesket (for eksempel i Rex):**
+  - Mennesket sitter mellom harnessene og er L2-porten for alt skrivende arbeid.
+- **Grunnregel:** én ubeskyttet harness i repoet undergraver de harde portene i alle de andre. Det samme gjør et stille matcher-hull, som `.claude/settings.json` under Copilot.
+
+## Definition of Done
+- [ ] `## Notat` har ekte payloads og en svartabell for alle tilfellene i punkt 1, inkludert Claude-kompatibel modus, tidsavbrudd og formatet på `disabledHooks`.
+- [ ] **Rule of Three:** `git diff` mot `master` viser ingen endring i `GuardRequest.swift`, `GuardEngine.swift` eller reglene. Viser den det, er hver endring begrunnet som funn i `## Notat`. `HarnessRegistry` har fått én ny linje.
+- [ ] **Tester:** `CopilotAdapter` har tester for alle tre reglene, både tillat og nekt, og for inndatafeil. Wrapperen er testet fail-closed: `fate` mangler, exit 1 og tomt svar. `swift test` er grønn.
+- [ ] **Ende-til-ende i et test-repo med ekte `copilot`:**
+  - blokkert: skriving av kode uten Executable node, endring av `approved`, og manglende `fate`
+  - tillatt: skriving etter menneske-godkjenning
+
+  Loggen står i `## Notat`.
+- [ ] **Skanner:** `fate scan --json` har `copilot` i `data.harnesses`:
+  - En gyldig kobling i `.github/hooks/` gir `hard_port`.
+  - Disse gir funn og ikke `hard_port`: en matcher som ikke dekker filverktøyene, et skript som mangler eller ikke er kjørbart, `disableAllHooks` og en hook som står i `disabledHooks`.
+  - Et repo uten kobling gir aldri `hard_port`.
+- [ ] **Dokumentasjon:** `docs/kontrollflyt-5-lag.md` har en normativ seksjon om flere harnesser og agenter som kaller agenter, med strategi A, B og C og grunnregelen. Den har ingen _Avoid_-treff i `fate scan`.
+- [ ] **Maskinstier:** nye filer har ingen. `no-machine-paths`, `fate guard --git tracked` og `grep` gir null treff.
