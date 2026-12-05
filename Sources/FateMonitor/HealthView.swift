@@ -4,7 +4,7 @@ import SwiftUI
 /// Helse-fanen: de fem kontroll-lagene med norske navn og funn, agentenes porter (L2–L4) og
 /// git-gulvet. Alt står i klartekst; ingenting avhenger av tooltips i panelet.
 struct HealthView: View {
-    let snapshot: Snapshot
+    let snapshot: RepoSnapshot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -27,32 +27,12 @@ struct HealthView: View {
     }
 }
 
-extension ControlLayer {
-    var name: String {
-        switch self {
-        case .l1: "Intensjon"
-        case .l2: "Godkjenning"
-        case .l3: "Plan & front"
-        case .l4: "Runtime-port"
-        case .l5: "Verifikasjon"
-        }
-    }
-}
-
 extension Enforcement {
     var color: Color {
         switch self {
         case .hardPort: .green
         case .mykRegel: .yellow
         case .mangler: .red
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .hardPort: "Hard port"
-        case .mykRegel: "Myk regel"
-        case .mangler: "Mangler"
         }
     }
 }
@@ -210,15 +190,7 @@ struct AgentPorts: View {
         }
     }
 
-    static func name(_ id: HarnessID) -> String {
-        switch id {
-        case .claudeCode: "Claude Code"
-        case .agy: "agy"
-        case .copilot: "Copilot"
-        case .git: "git"
-        default: id.rawValue
-        }
-    }
+    static func name(_ id: HarnessID) -> String { id.displayName }
 }
 
 /// Git-gulvet (`pre-commit`) gjelder alle, også mennesker. Det dekker bare L3 og L4.

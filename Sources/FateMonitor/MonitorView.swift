@@ -75,11 +75,11 @@ struct MonitorView: View {
 
 /// Klikkbar status i topplinjen: antall funn fra skanningen og plan-sjekken. Åpner Helse.
 struct HealthBadge: View {
-    let snapshot: Snapshot
+    let snapshot: RepoSnapshot
     let open: () -> Void
 
     var body: some View {
-        let count = snapshot.problemCount
+        let count = snapshot.problems.count
         let ok = snapshot.isHealthy
         Button(action: open) {
             Label(ok ? "0 funn" : (count > 0 ? "\(count) funn" : "Ikke OK"),
@@ -91,27 +91,6 @@ struct HealthBadge: View {
         }
         .buttonStyle(.plain)
         .help("Vis Helse")
-    }
-}
-
-extension Snapshot {
-    /// Alle funn som gjør `fate scan` eller `fate check` rød, som tekstlinjer.
-    var problems: [String] {
-        var lines = report.diagnostics.map { "\($0.rule.rawValue): \($0.message)" }
-        if case .success(let scan) = scan {
-            // plan_invalid er allerede med som regelbrudd fra plan-sjekken over.
-            lines += scan.findings.filter { $0.code != .planInvalid || report.diagnostics.isEmpty }.map(\.message)
-            lines += scan.contractDrift.map { "Kontraktsdrift i \($0.file): \($0.detail)" }
-            lines += scan.avoidTerms.map { "\($0.file):\($0.line): «\($0.term)» – bruk «\($0.useInstead)»" }
-        }
-        return lines
-    }
-
-    var problemCount: Int { problems.count }
-
-    var isHealthy: Bool {
-        guard report.ok, case .success(let scan) = scan else { return false }
-        return scan.ok
     }
 }
 

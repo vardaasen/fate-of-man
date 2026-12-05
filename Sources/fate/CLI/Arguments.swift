@@ -28,6 +28,7 @@ enum Command: Equatable {
     case guardHook(harness: String, repo: String?)
     case guardGit(mode: GitMode, repo: String?)
     case initRepo(InitOptions)
+    case tui(repo: String, ascii: Bool)
     case help
 }
 
@@ -62,6 +63,9 @@ enum Arguments {
                                                     stille overskrevet; --force overskriver. --dry-run skriver
                                                     ingenting. Pool: --pool, ellers FATE_POOL. Setter lokal
                                                     core.hooksPath for git-gulvet når den ikke er satt.
+      fate tui [repo] [--ascii]                     Kompakt, tastaturstyrt visning for en Rex-pane (standard: .)
+                                                    1 Front · 2 Graf · 3 Helse · j/k flytt · q avslutt.
+                                                    Oppdateres ved filendringer. --ascii: uten Unicode-glyfer
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
@@ -123,6 +127,11 @@ enum Arguments {
             }
             guard Set(rest).count == rest.count else { throw UsageError(message: "et flagg er gitt flere ganger for `init`") }
             return .initRepo(options)
+        case "tui":
+            let ascii = rest.contains("--ascii")
+            let (path, _) = try pathAndFormat(sub, rest.filter { $0 != "--ascii" }, allowed: [])
+            guard rest.filter({ $0 == "--ascii" }).count <= 1 else { throw UsageError(message: "--ascii er gitt flere ganger") }
+            return .tui(repo: rest.contains(where: { !$0.hasPrefix("-") }) ? path : ".", ascii: ascii)
         default:
             throw UsageError(message: "ukjent kommando `\(sub)`")
         }

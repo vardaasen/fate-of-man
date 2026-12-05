@@ -81,6 +81,9 @@ func run(_ args: [String]) -> Int32 {
     case .initRepo(let options):
         return InitCommand.run(options)
 
+    case .tui(let repo, let ascii):
+        return TUIApp.run(repo: repo, ascii: ascii)
+
     case .guardGit(let mode, let repo):
         return GitFloorCommand.run(mode: mode, repo: repo)
 
