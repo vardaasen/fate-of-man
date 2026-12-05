@@ -191,6 +191,49 @@ struct InitRealPoolTests {
         for w in p.writes {
             #expect(w.executable == realPool.isExecutable(w.source), "\(w.path)")
         }
-        #expect(p.writes.contains { $0.path == ".claude/hooks/no-machine-paths.sh" && $0.executable })
+        #expect(p.writes.contains { $0.path.hasPrefix(".claude/hooks/") && $0.executable })
+        #expect(p.gitHooksDirectory == (profile == "lett" ? nil : ".githooks"))
+    }
+
+    @Test(arguments: ["solo-ux", "fler-agent"])
+    func hardPortTrioenInstalleres(profile: String) throws {
+        let p = try InitPlanner.plan(pool: realPool, repo: InMemoryReader(files: [:]), profile: profile, variables: [:])
+        let executables = Set(p.writes.filter(\.executable).map(\.path))
+        #expect(executables.isSuperset(of: [".claude/hooks/fate-guard-claude.sh", ".agents/hooks/fate-guard-agy.sh",
+                                            ".github/hooks/fate-guard-copilot.sh", ".githooks/pre-commit"]))
+        let paths = Set(p.writes.map(\.path))
+        #expect(paths.isSuperset(of: [".claude/settings.json", ".agents/hooks.json", ".github/hooks/fate-guard.json"]))
+        #expect(!paths.contains { $0.hasSuffix("require-executable-node.sh") || $0.contains("/lib/") })
+    }
+}
+
+@Suite("fate init: lokal core.hooksPath")
+struct HooksPathTests {
+    let pool = InMemoryReader(files: [
+        "profiles/p/PROFILE.md": "| `git-hooks/pre-commit` | `.githooks/pre-commit` |\n",
+        "git-hooks/pre-commit": "#!/bin/sh\n",
+    ], executables: ["git-hooks/pre-commit"])
+
+    func plan(_ repo: [String: String] = [:]) throws -> InitPlan {
+        try InitPlanner.plan(pool: pool, repo: InMemoryReader(files: repo), profile: "p", variables: [:])
+    }
+
+    @Test func settesBareNårDenIkkeErSatt() throws {
+        let p = try plan()
+        #expect(HooksPathStep.decide(plan: p, current: nil) == .set(".githooks"))
+        #expect(HooksPathStep.decide(plan: p, current: "") == .set(".githooks"))
+        #expect(HooksPathStep.decide(plan: p, current: "./.githooks/") == .unchanged(".githooks"))
+        #expect(HooksPathStep.decide(plan: p, current: "hooks") == .conflict(current: "hooks", wanted: ".githooks"))
+        #expect(HooksPathStep.decide(plan: p, current: "hooks").isConflict)
+    }
+
+    @Test func hoppetOverPreCommitAktiveresIkke() throws {
+        let p = try plan([".githooks/pre-commit": "min egen\n"])
+        #expect(HooksPathStep.decide(plan: p, current: nil) == .hookSkipped(wanted: ".githooks"))
+    }
+
+    @Test func profilUtenGitGulvRørerIkkeHooksPath() throws {
+        let lett = try InitPlanner.plan(pool: realPool, repo: InMemoryReader(files: [:]), profile: "lett", variables: [:])
+        #expect(HooksPathStep.decide(plan: lett, current: nil) == .notNeeded)
     }
 }

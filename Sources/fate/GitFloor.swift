@@ -42,7 +42,7 @@ enum GitFloorCommand {
     }
 
     /// Kjører git og gir stdout, eller `nil` ved feil.
-    private static func git(_ args: [String]) -> Data? {
+    static func git(_ args: [String]) -> Data? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["git"] + args

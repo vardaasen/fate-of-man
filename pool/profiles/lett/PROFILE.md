@@ -3,7 +3,9 @@
 Minst mulig kontrakt: stopp-port, invarianter og domenespråk. Ingen `plan/`. Passer for små repoer og engangsarbeid.
 
 ## Kopiering
-Kopier radene i tabellen fra `pool/` inn i målrepoet, og erstatt `{{PROSJEKT}}` og de andre `{{…}}`-feltene. I filer med `fom:profil`-markører beholder du blokkene som nevner **lett** og sletter de andre, og deretter fjerner du alle markørene. `fate init` (FOM-07) skal senere gjøre dette automatisk.
+Kjør `fate init --profile lett --pool <pool>` i roten av målrepoet (eller sett `FATE_POOL`). Kommandoen kopierer radene i tabellen, beholder `fom:profil`-blokkene som nevner **lett**, fjerner markørene og fyller inn `{{PROSJEKT}}`. Filer som finnes fra før, hoppes over og listes; bare `--force` overskriver. `--dry-run` viser planen uten å skrive.
+
+Uten `fate` kopierer du radene for hånd på samme måte og fyller ut de andre `{{…}}`-feltene.
 
 Alle lenker i malene peker til stier som finnes i målrepoet etter kopieringen.
 

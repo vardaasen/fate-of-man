@@ -78,6 +78,9 @@ func run(_ args: [String]) -> Int32 {
         if let err = output.stderr { printError(err) }
         return output.exitCode
 
+    case .initRepo(let options):
+        return InitCommand.run(options)
+
     case .guardGit(let mode, let repo):
         return GitFloorCommand.run(mode: mode, repo: repo)
 

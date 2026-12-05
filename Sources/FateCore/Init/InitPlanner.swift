@@ -1,3 +1,5 @@
+import Foundation
+
 /// En fil `fate init` vil skrive: ferdig rendret innhold og om den skal være kjørbar.
 public struct InitFile: Sendable, Hashable {
     /// Sti i målrepoet.
@@ -55,6 +57,8 @@ public struct InitPlan: Sendable, Hashable {
     /// I tabellens rekkefølge; katalograder er utvidet til filer.
     public let actions: [InitAction]
     public let unfilled: [UnfilledFields]
+    /// Katalogen git-gulvet (`git-hooks/pre-commit` i poolen) kopieres til, hvis profilen har det.
+    public let gitHooksDirectory: String?
 
     public var skipped: [InitAction] { actions.filter { if case .skip = $0 { true } else { false } } }
     public var writes: [InitFile] { actions.compactMap(\.write) }
@@ -84,6 +88,8 @@ public enum InitError: Error, Sendable, Hashable {
 public enum InitPlanner {
     /// Malene som rendres. Alt annet kopieres uendret.
     static let templatePrefix = "templates/"
+    /// Git-gulvet i poolen. Når profilen kopierer det, peker `fate init` lokal `core.hooksPath` dit.
+    static let gitFloorSource = "git-hooks/pre-commit"
 
     public static func profileNames(pool: some RepoReader) -> [String] {
         ProfileCheck.profiles(pool: pool).map(\.name)
@@ -121,7 +127,9 @@ public enum InitPlanner {
             let fields = TemplateRenderer.unfilled(f.content)
             return fields.isEmpty ? nil : UnfilledFields(path: f.path, fields: fields)
         }
-        return InitPlan(profile: profile, actions: actions, unfilled: unfilled)
+        let preCommit = files.first { $0.source == gitFloorSource }?.path
+        let hooksDir = preCommit.map { p in p.contains("/") ? String(p[..<p.lastIndex(of: "/")!]) : "." }
+        return InitPlan(profile: profile, actions: actions, unfilled: unfilled, gitHooksDirectory: hooksDir)
     }
 
     private static func file(source: String, target: String, pool: some RepoReader, profile: String,
@@ -166,5 +174,44 @@ public enum InitPlanner {
             }
             return force ? .overwrite(file, reason: reason) : .skip(file, reason: reason)
         }
+    }
+}
+
+/// Hva `fate init` gjør med lokal `core.hooksPath` (bare `git config --local`, aldri globalt).
+public enum HooksPathStep: Sendable, Hashable {
+    /// Profilen har ikke git-gulvet.
+    case notNeeded
+    /// Lokal `core.hooksPath` er ikke satt og settes til katalogen.
+    case set(String)
+    /// Lokal `core.hooksPath` peker allerede dit.
+    case unchanged(String)
+    /// Lokal `core.hooksPath` peker et annet sted; den endres ikke.
+    case conflict(current: String, wanted: String)
+    /// `pre-commit` ble hoppet over, så en ukjent hook ville blitt aktivert; hooksPath settes ikke.
+    case hookSkipped(wanted: String)
+
+    public var isConflict: Bool {
+        switch self {
+        case .conflict, .hookSkipped: true
+        case .notNeeded, .set, .unchanged: false
+        }
+    }
+
+    /// `current` er verdien fra `git config --local --get core.hooksPath`, eller `nil` når den ikke er satt.
+    public static func decide(plan: InitPlan, current: String?) -> HooksPathStep {
+        guard let wanted = plan.gitHooksDirectory else { return .notNeeded }
+        let hook = wanted == "." ? "pre-commit" : "\(wanted)/pre-commit"
+        if plan.skipped.contains(where: { $0.path == hook }) {
+            return .hookSkipped(wanted: wanted)
+        }
+        guard let current, !current.trimmingCharacters(in: .whitespaces).isEmpty else { return .set(wanted) }
+        return normalize(current) == normalize(wanted) ? .unchanged(wanted) : .conflict(current: current, wanted: wanted)
+    }
+
+    private static func normalize(_ path: String) -> String {
+        var p = path.trimmingCharacters(in: .whitespaces)
+        while p.hasPrefix("./") { p.removeFirst(2) }
+        while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
+        return p
     }
 }

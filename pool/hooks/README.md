@@ -70,11 +70,11 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 - **Krav:** `fate` i `PATH`, eller `FATE_BIN`. Verken `jq` eller `git` trengs.
 - **Én forskjell fra `.sh`-hookene:** frontmatter i `plan/*.md` som ikke kan tolkes etter endringen, blokkeres, fordi `approved` da ikke kan verifiseres.
 
-`.sh`-hookene beholdes til wrapperne er verifisert i alle harnesser.
+Profilene `solo-ux` og `fler-agent` installerer wrapperne (`fate init`). `.sh`-hookene er reserve for repoer uten `fate`, og `lett` bruker bare `no-machine-paths.sh`.
 
 ### Git-gulv (alle, også mennesker)
 - **`pool/git-hooks/pre-commit`** kjører `fate check plan` og `fate guard --git staged`. Det betyr at bare regler som gjelder alle (`no-machine-paths`) brukes. Approved-vernet kjøres aldri her, så mennesket kan committe `approved: true`. Mangler `fate`, stoppes commiten, og `--no-verify` overstyrer bevisst.
-- **Oppsett:** kopier filen til `.git/hooks/pre-commit` og gjør den kjørbar, eller bruk `git config core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
+- **Oppsett:** `fate init` kopierer filen til `.githooks/pre-commit` og setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før (lokal config går foran global). For hånd: kopier filen til `.git/hooks/pre-commit` og gjør den kjørbar, eller bruk `git config --local core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
 - **`pool/ci/fate.yml`** er en CI-mal med `fate check` og `fate guard --git tracked`. Den bygger `fate` fra repo-variabelen `FATE_REPO`.
 
 ## Grenser

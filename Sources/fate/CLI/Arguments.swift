@@ -8,6 +8,17 @@ enum GitMode: String, Equatable {
     case staged, tracked
 }
 
+/// Valg for `fate init`.
+struct InitOptions: Equatable {
+    var profile: String
+    var repo: String = "."
+    var pool: String?
+    var name: String?
+    var dryRun = false
+    var force = false
+    var format: OutputFormat = .text
+}
+
 /// En kommando som er tolket fra argv.
 enum Command: Equatable {
     case check(path: String, format: OutputFormat)
@@ -16,6 +27,7 @@ enum Command: Equatable {
     case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
     case guardHook(harness: String, repo: String?)
     case guardGit(mode: GitMode, repo: String?)
+    case initRepo(InitOptions)
     case help
 }
 
@@ -43,6 +55,13 @@ enum Arguments {
       fate guard --git <staged|tracked> [--repo <katalog>]
                                                     Git-gulv (pre-commit og CI): bare regler som gjelder
                                                     alle (no-machine-paths), aldri approved-vern.
+      fate init --profile <navn> [--repo <katalog>] [--pool <katalog>] [--name <prosjekt>]
+                [--dry-run] [--force] [--json]
+                                                    Setter opp et git-repo fra poolens profil (kopieringstabellen
+                                                    i PROFILE.md). Eksisterende filer hoppes over (exit 1), aldri
+                                                    stille overskrevet; --force overskriver. --dry-run skriver
+                                                    ingenting. Pool: --pool, ellers FATE_POOL. Setter lokal
+                                                    core.hooksPath for git-gulvet når den ikke er satt.
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
@@ -85,6 +104,25 @@ enum Arguments {
             default:
                 throw UsageError(message: "`guard` krever enten --harness <navn> eller --git staged|tracked")
             }
+        case "init":
+            var rest = rest
+            guard let profile = try value(of: "--profile", in: &rest) else {
+                throw UsageError(message: "`init` krever --profile <navn>")
+            }
+            var options = InitOptions(profile: profile)
+            options.repo = try value(of: "--repo", in: &rest) ?? "."
+            options.pool = try value(of: "--pool", in: &rest)
+            options.name = try value(of: "--name", in: &rest)
+            for a in rest {
+                switch a {
+                case "--dry-run": options.dryRun = true
+                case "--force": options.force = true
+                case "--json": options.format = .json
+                default: throw UsageError(message: "ukjent argument `\(a)` for `init`")
+                }
+            }
+            guard Set(rest).count == rest.count else { throw UsageError(message: "et flagg er gitt flere ganger for `init`") }
+            return .initRepo(options)
         default:
             throw UsageError(message: "ukjent kommando `\(sub)`")
         }
