@@ -41,8 +41,8 @@ Resultatet:
 - Godkjenning kan bare gis av mennesket.
 
 ## Oppsett (Claude Code)
-1. Kopier skriptene med `lib/` til `.claude/hooks/` i målrepoet. Profilene i `pool/profiles/` lister nøyaktig hva som skal kopieres. Gjør dem kjørbare med `chmod +x`.
-2. Flett [`settings.example.json`](./settings.example.json) inn i `.claude/settings.json`, eller kjør skillen `install-guards`.
+1. Kopier skriptene med `lib/` til `.claude/hooks/` i målrepoet. Bare `lett` kopierer en av dem (`no-machine-paths.sh`); `solo-ux` og `fler-agent` bruker wrapperne. Gjør dem kjørbare med `chmod +x`.
+2. Flett [`settings.example.json`](./settings.example.json) inn i `.claude/settings.json`. (Skillen `install-guards` kobler wrapperne under, ikke `.sh`-hookene.)
 3. Krav: `bash`, `jq` og `git` i `PATH`.
 
 ## `fate guard` (FOM-08): samme regler, uavhengig av harness

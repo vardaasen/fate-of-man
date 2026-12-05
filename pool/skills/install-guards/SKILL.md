@@ -1,25 +1,29 @@
 ---
 name: install-guards
-description: Koble de fail-closed hookene i .claude/hooks/ (kopiert med en fate-of-man-profil) til .claude/settings.json og verifiser dem. Startes bare av mennesket, fordi den endrer harness-oppsettet.
+description: Koble og verifiser den harde porten (fate guard) i Claude Code, agy og Copilot CLI og git-gulvet, etter `fate init` med en fate-of-man-profil. Fletter oppsett som `fate init` hoppet over. Startes bare av mennesket, fordi den endrer harness-oppsettet.
 disable-model-invocation: true
 metadata:
   control-layer: "L4"
 ---
 
-# Installer hooks (kontroll-lag L4)
+# Installer porter (kontroll-lag L4)
 
-Hookene er harde porter i Claude Code: exit 2 blokkerer verktøykallet. Denne skillen endrer harness-oppsettet og kan derfor bare startes av mennesket.
+`fate init` kopierer wrapperne og oppsettet. Filer som fantes fra før, hoppes over, og da er porten ikke koblet. Denne skillen fullfører koblingen og verifiserer den. Den endrer harness-oppsettet og kan derfor bare startes av mennesket.
 
 ## Fremgangsmåte
-1. **Sjekk forutsetningene:** Repoet er et git-repo, og `jq` og `bash` finnes. Mangler noe, stopper du og sier hva som mangler. Hookene ville uansett blokkert alt.
-2. **Sjekk skriptene:** De skal ligge i `.claude/hooks/` med `lib/`, kopiert med profilen. Gjør dem kjørbare (`chmod +x`). Mangler noen av dem, stopper du.
-3. **Flett inn `PreToolUse`-oppsettet** fra `.claude/hooks/settings.example.json` i `.claude/settings.json`.
-   - Eksisterende innstillinger beholdes.
+1. **Sjekk forutsetningene:** Repoet er et git-repo, og `fate` finnes i `PATH` (eller `FATE_BIN` er satt). Mangler `fate`, stopper du og sier det: wrapperne blokkerer da alle filskrivinger.
+2. **Kjør `fate scan --json`** og les `harnesses`. Målet er `hard_port` på L2–L4 for `claude_code`, `agy` og `copilot`, og på L3–L4 for `git`. Hvert funn (`hook_missing`, `hook_not_executable`, `matcher_incomplete`, `hook_disabled`) peker på filen som må rettes.
+3. **Rett det som mangler**, én harness av gangen:
+   - **Claude Code:** `.claude/hooks/fate-guard-claude.sh` (kjørbar) skal være koblet i `.claude/settings.json` som `PreToolUse` med matcher `Edit|Write|MultiEdit|NotebookEdit` og kommandoen `"$CLAUDE_PROJECT_DIR"/.claude/hooks/fate-guard-claude.sh`. Finnes `.claude/settings.json` fra før, fletter du bare inn denne hooken. Eksisterende innstillinger beholdes.
+   - **`agy`:** `.agents/hooks.json` skal koble `./hooks/fate-guard-agy.sh` (relativt til `.agents/`) med matcher `edit_file|write_file`.
+   - **Copilot CLI:** en fil i `.github/hooks/` skal koble `"$COPILOT_HOOK_DIR/fate-guard-copilot.sh"` med matcher `create|edit|apply_patch` og god margin på `timeoutSec`. Repo-hooks kjører bare i en klarert mappe.
+   - **Git-gulv:** `.githooks/pre-commit` (kjørbar) og lokal `core.hooksPath` satt til `.githooks`. Er lokal `core.hooksPath` allerede satt til noe annet, spør du mennesket i stedet for å endre den. Globale git-innstillinger endres aldri.
    - Finnes det allerede en hook med samme matcher, viser du konflikten og spør i stedet for å overskrive.
-4. **Advar før aktivering:** Har profilen `require-executable-node.sh` og ingen node i `plan/` er Executable, vil all skriving utenfor `plan/` bli blokkert. Si det, og la mennesket bekrefte.
-5. **Verifiser** hver hook med et testkall (JSON på stdin) som skal gi exit 0, og et som skal gi exit 2. Vis resultatet.
+4. **Advar før aktivering:** Er ingen node i `plan/` Executable, blokkerer porten all skriving utenfor `plan/`. Si det, og la mennesket bekrefte.
+5. **Verifiser:** Kjør `fate scan` på nytt og vis tabellen over harnesser. Send et testkall (hook-JSON på stdin) til `.claude/hooks/fate-guard-claude.sh` som skal gi exit 2, for eksempel skriving utenfor `plan/` uten Executable node. Vis resultatet.
 
 ## Grenser (si dem høyt)
-- `Bash` er ikke dekket, så kommandoer som `sed -i` kan omgå hookene.
-- `require-executable-node.sh` sjekker at *en eller annen* node er Executable, ikke at endringen hører til den.
-- Andre harnesser enn Claude Code er ikke verifisert.
+- Skallkommandoer er ikke dekket (`Bash` i Claude Code, `run_command` i `agy`, `bash` i Copilot), så for eksempel `sed -i` kan omgå porten.
+- Porten sjekker at *en eller annen* node er Executable, ikke at endringen hører til den.
+- I Copilot CLI slipper et tidsavbrudd kallet gjennom, og `disableAllHooks` slår av repo-hooks.
+- Git-gulvet kan overstyres bevisst med `git commit --no-verify`.
