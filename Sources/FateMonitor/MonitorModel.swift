@@ -33,6 +33,13 @@ struct Snapshot: Sendable {
 
 struct LoadFailure: Error, Sendable { let message: String }
 
+/// Fanene i panelet. `front` er standard, så handlingene er synlige uten å scrolle.
+enum MonitorTab: String, CaseIterable, Hashable {
+    case front = "Front"
+    case graf = "Graf"
+    case helse = "Helse"
+}
+
 @Observable
 @MainActor
 final class MonitorModel {
@@ -42,6 +49,9 @@ final class MonitorModel {
     private(set) var recentRepos: [URL] = []
     private(set) var busy = false
     var banner: String?
+    /// Node valgt i Hasse-grafen; vises i detaljkortet og markeres i den taktiske listen.
+    var selected: NodeID?
+    var tab: MonitorTab = .front
 
     @ObservationIgnored private let store: RepoStore
     @ObservationIgnored private var watcher: RepoWatcher?
@@ -52,6 +62,9 @@ final class MonitorModel {
     var menuBarSymbol: String {
         guard repo != nil else { return "circle.dashed" }
         if loadError != nil || (snapshot != nil && snapshot?.graph == nil) { return "exclamationmark.triangle" }
+        // Samlet helse: skanningen (L1–L5, kontraktsdrift, Avoid-termer) må være OK.
+        if case .success(let scan)? = snapshot?.scan, !scan.ok { return "exclamationmark.circle" }
+        if case .failure? = snapshot?.scan { return "exclamationmark.circle" }
         return "point.3.connected.trianglepath.dotted"
     }
 
@@ -77,6 +90,7 @@ final class MonitorModel {
         watcher?.stop()
         repo = url
         snapshot = nil
+        selected = nil
         loadError = nil
         watcher = RepoWatcher(root: url) { [weak self] in self?.reload() }
         reload()

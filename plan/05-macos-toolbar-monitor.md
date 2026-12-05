@@ -18,5 +18,5 @@ Bygge en lett, native **SwiftUI macOS float/hide toolbar- / menubar-monitor** so
 4. **Float/hide-disiplin:** Hurtigtast / menubar-ikon for umiddelbart å vise eller gjemme panelet uten å forstyrre Rex-vinduet.
 
 ## Definition of Done
-- [ ] Kjørende native macOS-app (`swift run FateMonitor` / `.app`) som overvåker og godkjenner noder i `fate-of-man/plan/` live.
-- [ ] Flytende/skjulbar toolbar-modus fungerer friksjonsfritt side om side med `Rex.app`.
+- [x] Kjørende native macOS-app (`swift run FateMonitor` / `.app`) som overvåker og godkjenner noder i `fate-of-man/plan/` live.
+- [x] Flytende/skjulbar toolbar-modus fungerer friksjonsfritt side om side med `Rex.app`.

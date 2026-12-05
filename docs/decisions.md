@@ -16,3 +16,22 @@
   2. **`depends_on` lister sanne direkte avhengigheter.** Transitiv reduksjon til Hasse-kanter gjøres av motoren, ikke for hånd.
   3. **Ansvarsdeling:** [`begreper.md`](./begreper.md) eier begrepene, og skjemaet (FOM-02) eier felt, typestate og de formelle predikatene.
 - **Konsekvens:** `FateCore` blir en implementasjon av en skrevet spesifikasjon, og skjemaets fixtures er fasiten for testene. Fasen før det finnes kode er lengre, men poolen og skjemaet kan brukes manuelt før CLI-en finnes.
+
+## ADR-003 · FateMonitor: flytende panel uten fokus, global hurtigtast uten Accessibility og atomisk menneskeskriving (2026-12-05)
+- **Kontekst:** FateMonitor (FOM-05) skal ligge åpen ved siden av Rex uten å stjele fokus. Monitoren skal vises og skjules fra hvor som helst og la mennesket utføre overganger med ett klikk. Det er den første flaten som *skriver* til `plan/`, mens skanneren og `RepoReader` er skrivebeskyttet per konstruksjon.
+- **Beslutning:**
+  1. **Eget SwiftPM-executable (`FateMonitor`)** som importerer `FateCore` direkte. Bare systemrammeverk (SwiftUI, AppKit, Carbon, CoreServices, CryptoKit), ingen eksterne pakker.
+  2. **`MenuBarExtra` + flytende `NSPanel`:** `.nonactivatingPanel`, `.floating`, `.canJoinAllSpaces` og `hidesOnDeactivate = false`. Appen kjører som `.accessory`, så Rex forblir den aktive appen. Bare repo-dialogen aktiverer appen (`NSApp.activate` før `NSOpenPanel`).
+  3. **Global hurtigtast ⌃⌥⌘F via Carbon `RegisterEventHotKey`.** Den krever ikke Accessibility-tillatelse, fordi appen bare får sin egen tast og aldri ser andre tastetrykk.
+  4. **Live overvåking med FSEvents på repo-roten.** Debounce er 300 ms. Byggeprodukter og git-objekter ignoreres.
+  5. **Skrivevei i kjernen, ikke i appen:** `PlanWriter` bruker `PlanNode.applying(_:by: .human)` med witnesses fra `PlanGraph`.
+     - **Patch:** Bare `status:`/`approved:` endres, og brødtekst og kommentarer beholdes.
+     - **Re-validering:** Filen og hele grafen (G1–G5) valideres på nytt før skriving.
+     - **Atomisk skriving:** Temp-fil i samme katalog + `rename(2)`.
+     - **Stale-vern:** Et SHA-256-fingeravtrykk fra visningen avviser skriving når filen er endret siden.
+     - **Egen type:** Skrivingen har sin egen smale type (`PlanFileWriter`), atskilt fra `RepoReader`.
+  6. **Repo-valg er lokal app-tilstand** (UserDefaults) og skrives aldri til repoet. Uten et valg brukes arbeidskatalogen hvis den har `plan/`, uten at den lagres.
+- **Konsekvens:**
+  - Overgangsreglene håndheves maskinelt i den eneste flaten som skriver dem, med enhetstester i `FateCore`.
+  - Layout for Hasse-grafen (`HasseLayout`) ligger også i kjernen, så en senere TUI (FOM-06) kan gjenbruke den.
+  - `complete` (`active → done`) har bevisst ingen knapp. Leveranser godtas fortsatt eksplisitt.

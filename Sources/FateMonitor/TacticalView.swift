@@ -6,6 +6,7 @@ import SwiftUI
 struct TacticalView: View {
     let graph: PlanGraph
     let busy: Bool
+    let selected: NodeID?
     let perform: (HumanAction, NodeID) -> Void
 
     private var waiting: [NodeID] { graph.eligible.filter { !graph.executable.contains($0) } }
@@ -34,7 +35,10 @@ struct TacticalView: View {
             } else {
                 ForEach(ids, id: \.self) { id in
                     if let node = graph.node(id) {
-                        NodeRow(node: node, actions: graph.availableActions(for: id), busy: busy) { perform($0, id) }
+                        NodeRow(node: node, path: graph.path(id), actions: graph.availableActions(for: id), busy: busy) { perform($0, id) }
+                            .padding(4)
+                            .background(id == selected ? Color.accentColor.opacity(0.15) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
                     }
                 }
             }
@@ -47,6 +51,7 @@ struct TacticalView: View {
 
 struct NodeRow: View {
     let node: PlanNode
+    let path: String?
     let actions: [HumanAction]
     let busy: Bool
     let perform: (HumanAction) -> Void
@@ -57,21 +62,34 @@ struct NodeRow: View {
                 Text(node.id.rawValue).font(.callout.monospaced().bold())
                 StatusBadge(state: node.state)
                 Spacer()
+                if let path { PathLink(path: path, font: .caption2.monospaced()).foregroundStyle(.secondary) }
             }
             Text(node.title.rawValue).font(.callout).lineLimit(2).foregroundStyle(.primary.opacity(0.85))
-            if !actions.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(actions, id: \.self) { action in
-                        Button(action.label) { perform(action) }
-                            .controlSize(.small)
-                            .buttonStyle(.bordered)
-                            .tint(action == .revoke ? .red : action == .approve ? .green : nil)
-                    }
-                }
-                .disabled(busy)
-            }
+                .textSelection(.enabled)
+            ActionButtons(actions: actions, busy: busy, perform: perform)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// De lovlige menneskehandlingene for en node, brukt i Front og i detaljkortet i Graf.
+struct ActionButtons: View {
+    let actions: [HumanAction]
+    let busy: Bool
+    let perform: (HumanAction) -> Void
+
+    var body: some View {
+        if !actions.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(actions, id: \.self) { action in
+                    Button(action.label) { perform(action) }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        .tint(action == .revoke ? .red : action == .approve ? .green : nil)
+                }
+            }
+            .disabled(busy)
+        }
     }
 }
 
