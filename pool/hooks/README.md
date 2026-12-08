@@ -55,6 +55,7 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 | `fate-guard-copilot.sh` | GitHub Copilot CLI | [`copilot-hooks.example.json`](./copilot-hooks.example.json) i `.github/hooks/`. Wrapperen kopieres til samme katalog, og kommandoen bruker `$COPILOT_HOOK_DIR` |
 
 - **Fail-closed i Claude Code:** mangler `fate` (`FATE_BIN`, ellers `fate` i `PATH`), eller avslutter den med noe annet enn 0 eller 2, blokkerer wrapperen med exit 2.
+  - **Matcher og etterkontroll (FOM-12):** `settings.fate-guard.example.json` kobler `fate-guard-claude.sh` på både `PreToolUse` (`Edit|Write|MultiEdit|NotebookEdit|Bash`) og `PostToolUse` (`Bash`). Uten Executable node slipper bare hvitlistede lesekommandoer (`ShellAllowlist.swift`) gjennom; kommandotekst-sjekken i `PreToolUse` er en heuristikk, mens `PostToolUse`-etterkontrollen tar fullt øyeblikksbilde av `plan/*.md` (rulles tilbake ved brudd) og SHA-256-sjekksummer for resten av arbeidstreet (nektes og rapporteres uten tilbakerulling).
 - **Fail-closed i `agy`:** wrapperen svarer alltid med JSON og exit 0. Ved feil svarer den `{"decision":"deny",…}`.
   - **Tillat:** `{"decision":"ask"}`, slik at `agy` sin egen tillatelseshåndtering gjelder. `allow` ville hoppet over den.
   - **Tomt svar** ville sluppet kallet gjennom i `agy`, så wrapperen gjør det om til `deny`.
@@ -78,6 +79,10 @@ Profilene `solo-ux` og `fler-agent` installerer wrapperne (`fate init`). `.sh`-h
 - **`pool/ci/fate.yml`** er en CI-mal med `fate check` og `fate guard --git tracked`. Den bygger `fate` fra repo-variabelen `FATE_REPO`.
 
 ## Grenser
-- **`Bash` er ikke dekket.** Kommandoer som `sed -i` eller `>` kan omgå alle tre hookene. Hookene gjør utilsiktede brudd vanskelige, men stopper ikke en agent som bevisst omgår dem.
-- **Grov sjekk i `require-executable-node.sh`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
+- **Skalldekning per harness:** Claude Code dekker `Bash` via `PreToolUse` og `PostToolUse` på `fate-guard-claude.sh`. De eldre `.sh`-hookene, `agy` (`run_command`) og Copilot CLI (`bash`) dekker ennå ikke skallet; `fate scan` rapporterer derfor `myk_regel` med `matcher_incomplete` til de er koblet.
+- **Parallelle skallkall og bakgrunnsprosesser:** Samtidige skallkommandoer eller bakgrunnsprosesser kan blande seg inn i sjekksum-differansen i `PostToolUse`. Derfor rulles bare brudd i `plan/*.md` tilbake; brudd i resten av arbeidstreet nektes og rapporteres uten tilbakerulling.
+- **Øyeblikksbilde i `.git/fate-guard/`:** Øyeblikksbildet ligger i `.git/fate-guard/` i repoet og kan i prinsippet endres av en prosess mellom `PreToolUse` og `PostToolUse`.
+- **Hooks lastes ved øktstart:** Harnessen laster hook-oppsettet ved oppstart av økten, så en endret `settings.json` gjelder først i neste økt.
+- **Andre verktøy og filer utenfor repoet:** Verktøy utenfor fil- og skall-matcherne (for eksempel `run_workflow` eller skrivende MCP-verktøy) og filer utenfor repo-roten dekkes ikke her.
+- **Grov sjekk i `executable-node`:** Den sjekker at *en eller annen* node er Executable, ikke at endringen hører til den noden.
 - **`.sh`-hookene er bare verifisert i Claude Code.** For `agy`, bruk `fate-guard-agy.sh`. For Copilot CLI, bruk `fate-guard-copilot.sh`.

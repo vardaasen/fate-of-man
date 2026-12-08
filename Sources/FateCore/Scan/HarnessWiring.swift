@@ -23,8 +23,8 @@ func hookLayers(_ name: String) -> [ControlLayer] {
 /// tom stdout. Hooken kjører i katalogen med `hooks.json`.
 enum AgyWiring {
     static let directories = [".agents", ".agent", "_agents", "_agent"]
-    /// Verktøyene i agy som skriver filer.
-    static let fileTools = ["edit_file", "write_file"]
+    /// Verktøyene i agy som kan endre filer (filverktøy + skall).
+    static let requiredTools = ["edit_file", "write_file", "run_command"]
 
     static func scan(_ repo: some RepoReader) -> WiringResult {
         var result = WiringResult()
@@ -62,12 +62,7 @@ enum AgyWiring {
             result.findings.append((layers[0], Finding(code: .hookDisabled, path: file, message: "agy-hook \(name) (\(hookName)) er slått av med \"enabled\": false")))
             return
         }
-        let missingTools = fileTools.filter { !matches(matcher, $0) }
-        guard missingTools.isEmpty else {
-            result.findings.append((layers[0], Finding(code: .matcherIncomplete, path: file,
-                message: "agy-hook \(name) (\(hookName)): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")))
-            return
-        }
+        let missingTools = requiredTools.filter { !matches(matcher, $0) }
         if let script {
             guard repo.kind(of: script) == .file else {
                 result.findings.append((layers[0], Finding(code: .hookMissing, path: script, message: "\(hookName) er koblet i \(file), men finnes ikke")))
@@ -78,13 +73,21 @@ enum AgyWiring {
                 return
             }
         }
-        let shell = matches(matcher, "run_command") ? "" : "; run_command ikke dekket"
         let how = direct
             ? "direkte `fate guard --harness agy` (agy blokkerer ved exit ≠ 0; wrapperen fate-guard-agy.sh er anbefalt mal)"
             : "PreToolUse-hook \(hookName)"
+        guard missingTools.isEmpty else {
+            result.findings.append((layers[0], Finding(code: .matcherIncomplete, path: file,
+                message: "agy-hook \(name) (\(hookName)): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")))
+            for layer in layers {
+                result.evidence.append((layer, Evidence(enforcement: .mykRegel, path: file,
+                                                        detail: "\(how) (matcher \(matcher); dekker ikke \(missingTools.joined(separator: ", ")))", harness: .agy)))
+            }
+            return
+        }
         for layer in layers {
             result.evidence.append((layer, Evidence(enforcement: .hardPort, path: file,
-                                                    detail: "\(how) (matcher \(matcher)\(shell))", harness: .agy)))
+                                                    detail: "\(how) (matcher \(matcher))", harness: .agy)))
         }
     }
 
@@ -135,7 +138,7 @@ enum CopilotWiring {
     static let settingsFiles = [".github/copilot/settings.json", ".github/copilot/settings.local.json"]
     /// Copilot leser også `disableAllHooks` og `disabledHooks` herfra.
     static let claudeSettingsFiles = [".claude/settings.json", ".claude/settings.local.json"]
-    static let fileTools = ["create", "edit", "apply_patch"]
+    static let requiredTools = ["create", "edit", "apply_patch", "bash"]
 
     static func scan(_ repo: some RepoReader) -> (result: WiringResult, notes: [String]) {
         var result = WiringResult()
@@ -192,10 +195,6 @@ enum CopilotWiring {
         if let disableAll {
             return fail(.hookDisabled, source, "Copilot-hook \(hookName) er slått av med disableAllHooks i \(disableAll)")
         }
-        let missingTools = fileTools.filter { !AgyWiring.matches(matcher, $0) }
-        guard missingTools.isEmpty else {
-            return fail(.matcherIncomplete, source, "Copilot-hook \(hookName): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")
-        }
         if !direct {
             guard let script else {
                 return fail(.hookMissing, source, "Copilot-hook \(command): skriptstien kan ikke løses i repoet")
@@ -210,8 +209,16 @@ enum CopilotWiring {
         let how = direct
             ? "direkte `fate guard --harness copilot` (wrapperen fate-guard-copilot.sh er anbefalt mal)"
             : "preToolUse-hook \(hookName)"
-        let shell = AgyWiring.matches(matcher, "bash") ? "" : "; bash ikke dekket"
-        let detail = "\(how) (matcher \(matcher.isEmpty ? "<alle>" : matcher)\(shell); bare i klarert mappe; tidsavbrudd slipper kallet gjennom)"
+        let missingTools = requiredTools.filter { !AgyWiring.matches(matcher, $0) }
+        guard missingTools.isEmpty else {
+            fail(.matcherIncomplete, source, "Copilot-hook \(hookName): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")
+            let detail = "\(how) (matcher \(matcher.isEmpty ? "<alle>" : matcher); dekker ikke \(missingTools.joined(separator: ", ")); bare i klarert mappe; tidsavbrudd slipper kallet gjennom)"
+            for l in hookLayers(hookName) {
+                result.evidence.append((l, Evidence(enforcement: .mykRegel, path: source, detail: detail, harness: .copilot)))
+            }
+            return
+        }
+        let detail = "\(how) (matcher \(matcher.isEmpty ? "<alle>" : matcher); bare i klarert mappe; tidsavbrudd slipper kallet gjennom)"
         if let disabledList {
             fail(.hookDisabled, disabledList, "disabledHooks i \(disabledList) er ikke tom. Innholds-hashen er udokumentert, så det kan ikke avgjøres om \(hookName) er slått av")
             result.evidence.append((layer, Evidence(enforcement: .mykRegel, path: source, detail: detail + "; kan stå i disabledHooks", harness: .copilot)))

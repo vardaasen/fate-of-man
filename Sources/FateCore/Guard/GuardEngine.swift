@@ -7,7 +7,17 @@ public enum GuardEngine {
 
     public static func evaluate(_ request: GuardRequest, rules: [GuardRule] = order,
                                 reader: some RepoReader = FileSystemReader()) -> GuardDecision {
-        switch request.target {
+        switch request.action {
+        case .file(let target, let operation):
+            return evaluateFile(target: target, operation: operation, rules: rules, reader: reader)
+        case .shell(let shell):
+            return evaluateShell(shell, rules: rules, reader: reader)
+        }
+    }
+
+    private static func evaluateFile(target: GuardTarget, operation: FileOperation, rules: [GuardRule],
+                                     reader: some RepoReader) -> GuardDecision {
+        switch target {
         case .outside:
             return .allow
         case .unresolvable(let why):
@@ -15,12 +25,29 @@ public enum GuardEngine {
         case .inside(let root, let rel):
             let repo = RootedReader(root: root, base: reader)
             for rule in order where rules.contains(rule) {
-                if let reason = check(rule, rel: rel, request: request, repo: repo) {
+                if let reason = check(rule, rel: rel, operation: operation, repo: repo) {
                     return .deny(rule: rule, reason: reason)
                 }
             }
             return .allow
         }
+    }
+
+    /// Evaluerer en skallkommando før kjøring (`PreToolUse`).
+    /// Hvitlistede lesekommandoer tillates alltid. Alt annet krever Executable node og sjekkes
+    /// også mot den raske forhåndssjekken (heuristikk); det deterministiske vernet er `ShellAudit` i `PostToolUse`.
+    private static func evaluateShell(_ shell: ShellCommand, rules: [GuardRule], reader: some RepoReader) -> GuardDecision {
+        guard ShellPolicy.classify(shell.command) == .mutating else {
+            return .allow
+        }
+        let repo = RootedReader(root: shell.root, base: reader)
+        if rules.contains(.executableNode), let reason = executableNode("skallkommando", repo) {
+            return .deny(rule: .executableNode, reason: reason)
+        }
+        if let hit = ShellPolicy.heuristicPreCheck(shell.command), rules.contains(hit.rule) {
+            return .deny(rule: hit.rule, reason: hit.reason)
+        }
+        return .allow
     }
 
     /// Regler som gjelder `scope` (git-gulvet bruker bare `.everyone`).
@@ -34,11 +61,11 @@ public enum GuardEngine {
     }
 
     /// `nil` betyr at regelen tillater; ellers grunnen til nekt.
-    static func check(_ rule: GuardRule, rel: String, request: GuardRequest, repo: some RepoReader) -> String? {
+    static func check(_ rule: GuardRule, rel: String, operation: FileOperation, repo: some RepoReader) -> String? {
         switch rule {
         case .executableNode: executableNode(rel, repo)
-        case .protectApproved: protectApproved(rel, request.operation, repo)
-        case .noMachinePaths: noMachinePaths(rel, request.operation)
+        case .protectApproved: protectApproved(rel, operation, repo)
+        case .noMachinePaths: noMachinePaths(rel, operation)
         }
     }
 

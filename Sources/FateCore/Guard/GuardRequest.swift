@@ -79,24 +79,61 @@ public enum GuardTarget: Sendable, Hashable {
     case unresolvable(String)
 }
 
+/// Om forespørselen kommer før eller etter at verktøyet har kjørt.
+public enum GuardPhase: String, Sendable, Hashable {
+    case preToolUse = "pre"
+    case postToolUse = "post"
+}
+
+/// En skallkommando som kjøres i eller mot et repo.
+public struct ShellCommand: Sendable, Hashable {
+    public let command: String
+    public let cwd: String?
+    /// Fysisk repo-rot.
+    public let root: String
+    /// Verktøykallets id (f.eks. `tool_use_id`), brukt til å koble `PreToolUse` og `PostToolUse`.
+    public let callID: String?
+
+    public init(command: String, cwd: String? = nil, root: String, callID: String? = nil) {
+        self.command = command
+        self.cwd = cwd
+        self.root = root
+        self.callID = callID
+    }
+}
+
+/// Hva verktøykallet gjør: enten en kjent filoperasjon, eller en skallkommando.
+public enum GuardAction: Sendable, Hashable {
+    case file(target: GuardTarget, operation: FileOperation)
+    case shell(ShellCommand)
+}
+
 public struct GuardRequest: Sendable, Hashable {
     public let harness: HarnessID
     /// Rått verktøynavn fra harnessen, til meldinger.
     public let tool: String
-    public let target: GuardTarget
-    public let operation: FileOperation
+    public let phase: GuardPhase
+    public let action: GuardAction
 
+    public init(harness: HarnessID, tool: String, phase: GuardPhase = .preToolUse, action: GuardAction) {
+        self.harness = harness
+        self.tool = tool
+        self.phase = phase
+        self.action = action
+    }
+
+    /// Bekvemmelighets-init for filverktøy (beholder eksisterende API for adaptere og git-gulv).
     public init(harness: HarnessID, tool: String, target: GuardTarget, operation: FileOperation) {
         self.harness = harness
         self.tool = tool
-        self.target = target
-        self.operation = operation
+        self.phase = .preToolUse
+        self.action = .file(target: target, operation: operation)
     }
 }
 
 /// Hvem en regel gjelder for.
 public enum RuleScope: Sendable, Hashable {
-    /// Bare agenter (PreToolUse-hooks). Aldri i git-gulvet, så mennesket kan committe `approved: true`.
+    /// Bare agenter (PreToolUse/PostToolUse-hooks). Aldri i git-gulvet, så mennesket kan committe `approved: true`.
     case agentsOnly
     /// Alle, også mennesker (git-gulvet).
     case everyone
@@ -117,7 +154,7 @@ public enum GuardRule: String, CaseIterable, Sendable, Hashable, Codable {
 
 public enum GuardDecision: Sendable, Hashable {
     case allow
-    /// `rule` er `nil` når stien ikke kan normaliseres (ingen enkeltregel kan vurdere den).
+    /// `rule` er `nil` når stien eller øyeblikksbildet ikke kan vurderes sikkert.
     case deny(rule: GuardRule?, reason: String)
 }
 

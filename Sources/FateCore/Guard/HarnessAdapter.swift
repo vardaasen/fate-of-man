@@ -42,8 +42,21 @@ public enum Guard {
             let requests = try adapter.requests(stdin: stdin, environment: environment, repoOverride: repoOverride)
             guard !requests.isEmpty else { throw GuardFailure("verktøykallet endrer ingen filer") }
             for request in requests {
-                let decision = GuardEngine.evaluate(request, reader: reader)
-                if case .deny = decision { return adapter.render(decision) }
+                switch request.action {
+                case .file:
+                    let decision = GuardEngine.evaluate(request, reader: reader)
+                    if case .deny = decision { return adapter.render(decision) }
+                case .shell(let shell):
+                    switch request.phase {
+                    case .preToolUse:
+                        let decision = GuardEngine.evaluate(request, reader: reader)
+                        if case .deny = decision { return adapter.render(decision) }
+                        try ShellAudit.capture(root: shell.root, callID: shell.callID, reader: reader)
+                    case .postToolUse:
+                        let result = ShellAudit.verify(root: shell.root, callID: shell.callID)
+                        if case .deny = result.decision { return adapter.render(result.decision) }
+                    }
+                }
             }
             return adapter.render(.allow)
         } catch {

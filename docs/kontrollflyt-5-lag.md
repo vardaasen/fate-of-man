@@ -44,7 +44,25 @@ Harde porter på L2–L4 sitter i én harness av gangen. `fate guard` gir hver h
 - **C. Flere paneler styrt av mennesket**, for eksempel i Rex.
   - Mennesket sitter mellom harnessene og er porten på L2 for alt skrivende arbeid.
 
-**Grunnregel:** én harness uten egne harde porter i repoet undergraver de harde portene i alle de andre. Det samme gjør et stille matcher-hull. Eksempel: GitHub Copilot CLI kjører også hookene i `.claude/settings.json`, men med sine egne argumentfelt, så de virker ikke som port der. `fate scan` viser derfor håndhevingen per harness (`data.harnesses`), og en harness gir bare hard port med sin egen gyldige kobling.
+**Grunnregel:** én harness uten egne harde porter i repoet undergraver de harde portene i alle de andre. Det samme gjør et stille matcher-hull. Eksempel: GitHub Copilot CLI kjører også hookene i `.claude/settings.json`, men med sine egne argumentfelt, så de virker ikke som port der. `fate scan` viser derfor håndhevingen per harness (`data.harnesses`), og en harness gir bare hard port med sin egen gyldige kobling som dekker både filverktøy og skallverktøy.
+
+## Skallendringer og kjente grenser (FOM-12)
+Filverktøy-matchere alene er ikke nok til å gi hard port: en agent kan ellers endre `plan/*.md` (`approved: true`) eller kodefiler gjennom skallet uten at vakten ser det. `fate scan` rapporterer derfor `myk_regel` med `matcher_incomplete` (aldri `hard_port`) for enhver harness-kobling som ikke dekker skallverktøyet.
+
+I **Claude Code** dekkes `Bash` med to koblinger på samme wrapper (`fate-guard-claude.sh`):
+- **`PreToolUse` på `Bash`:** En fail-closed hvitliste av lesende eller ufarlige kommandoer (`ShellAllowlist.swift`, uten `swift test` fordi den kjører vilkårlig kode) slipper gjennom uten Executable node. Alt annet krever en Executable node før det får kjøre. En rask forhåndssjekk i `PreToolUse` blokkerer åpenbare brudd på kommandoteksten (`plan/`, maskinstier, `--no-verify`, hook-oppsett), men denne tekstsjekken er eksplisitt en **heuristikk**, ikke hovedvernet (`cd plan`, variabler og eksisterende skript går forbi den).
+- **`PostToolUse` på `Bash` (etterkontroll — hovedvernet):** `PreToolUse` tar et fullt øyeblikksbilde av `plan/*.md` og SHA-256-sjekksummer for resten av arbeidstreet (utenfor git-sporing). I `PostToolUse` sammenlignes faktisk tilstand på disk:
+  - Brudd i **`plan/*.md`** (endret `approved`, ny node uten `approved: false`, slettet plan-fil, I1-brudd eller maskinsti) **rulles tilbake** til øyeblikksbildet og rapporteres som blokkerende feil.
+  - Brudd i **resten av arbeidstreet** (`no-machine-paths` eller endring uten Executable node) **nektes og rapporteres**, men **rulles ikke tilbake**.
+
+**Kjente grenser som ikke dekkes av vakten:**
+- **`agy` (`run_command`) og Copilot CLI (`bash`):** Skalldekning kommer i egne snitt. Frem til de er koblet, rapporterer `fate scan` dem som `myk_regel` med `matcher_incomplete`.
+- **Parallelle skallkall og bakgrunnsprosesser:** Flere samtidige `Bash`-kall eller bakgrunnsprosesser kan endre filer i arbeidstreet samtidig og blande seg inn i sjekksum-differansen i `PostToolUse`. Derfor rulles aldri filer utenfor `plan/*.md` tilbake.
+- **Øyeblikksbilde i `.git/fate-guard/`:** Øyeblikksbildet ligger i `.git/fate-guard/` og kan i prinsippet endres mellom `PreToolUse` og `PostToolUse`.
+- **Hooks lastes ved øktstart:** En endret `settings.json` gjelder først i neste økt.
+- **Verktøy utenfor fil- og skall-matcherne:** For eksempel `run_workflow` i `agy` eller skrivende MCP-verktøy.
+- **Filer utenfor repo-roten:** Slippes gjennom i dag (egen node: FOM-14).
+- **Harness- og git-grenser utenfor `fate guard`:** Tidsavbrudd i Copilot CLI feiler åpent, Copilot-hooks krever klarert mappe, `git commit --no-verify` utenfor agent-hook overstyrer git-gulvet, og et globalt `core.hooksPath` overstyrer `.git/hooks`.
 
 ## Videre lesning
 - Kildegrunnlag, situasjonsmatrise og de seks miljøene står i [`research/`](./research/).

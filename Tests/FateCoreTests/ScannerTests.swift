@@ -43,10 +43,8 @@ final class TempRepo {
         try repo.write(".github/copilot-instructions.md", "# Copilot — Demo\n\nLes og følg [`AGENTS.md`](../AGENTS.md).\n")
         try repo.write("docs/begreper.md", readText(repoRoot.appending(path: "docs/begreper.md")))
         try repo.write("plan/01-start.md", planFile("DEMO-1", approved: true))
-        try repo.write(".claude/settings.json", readText(repoRoot.appending(path: "pool/hooks/settings.example.json")))
-        for hook in ["require-executable-node.sh", "protect-approved.sh", "no-machine-paths.sh"] {
-            try repo.write(".claude/hooks/\(hook)", "#!/bin/sh\nexit 0\n", executable: true)
-        }
+        try repo.write(".claude/settings.json", readText(repoRoot.appending(path: "pool/hooks/settings.fate-guard.example.json")))
+        try repo.write(".claude/hooks/fate-guard-claude.sh", "#!/bin/sh\nexit 0\n", executable: true)
         return repo
     }
 
@@ -89,15 +87,17 @@ struct ScannerTests {
 
     @Test func hookSomManglerEllerIkkeErKjørbarErIngenPort() throws {
         let repo = try TempRepo.healthy()
-        try repo.remove(".claude/hooks/no-machine-paths.sh")
-        try repo.write(".claude/hooks/protect-approved.sh", "#!/bin/sh\nexit 0\n", executable: false)
-        let r = try repo.scan()
-        #expect(layer(r, .l4).enforcement == .mangler)
-        #expect(layer(r, .l4).findings.map(\.code) == [.hookMissing])
-        #expect(layer(r, .l2).findings.map(\.code) == [.hookNotExecutable])
-        // require-executable-node.sh står fortsatt, så L2 er hard port.
-        #expect(layer(r, .l2).evidence.filter { $0.enforcement == .hardPort }.count == 1)
-        #expect(!r.ok)
+        try repo.remove(".claude/hooks/fate-guard-claude.sh")
+        let missing = try repo.scan()
+        #expect(layer(missing, .l4).enforcement == .mangler)
+        #expect(layer(missing, .l2).findings.contains { $0.code == .hookMissing })
+        #expect(!missing.ok)
+
+        try repo.write(".claude/hooks/fate-guard-claude.sh", "#!/bin/sh\nexit 0\n", executable: false)
+        let notExec = try repo.scan()
+        #expect(layer(notExec, .l4).enforcement == .mangler)
+        #expect(layer(notExec, .l2).findings.contains { $0.code == .hookNotExecutable })
+        #expect(!notExec.ok)
     }
 
     @Test func ugyldigSettingsJSON() throws {
@@ -108,10 +108,32 @@ struct ScannerTests {
         #expect(layer(r, .l2).evidence.allSatisfy { $0.enforcement == .mykRegel })
     }
 
-    @Test func bashDekningOppgisÆrlig() throws {
-        let repo = try TempRepo.healthy()
-        let detail = try #require(layer(try repo.scan(), .l4).evidence.first).detail
-        #expect(detail.contains("Bash ikke dekket"))
+    @Test func manglendeBashEllerPostToolUseGirIkkeHardPort() throws {
+        // Bare filverktøy (uten Bash): ikke hard_port, gir matcherIncomplete og myk_regel.
+        let noBash = try TempRepo.healthy()
+        try noBash.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        """)
+        let r1 = try noBash.scan()
+        #expect(!r1.ok)
+        let c1 = harness(r1, .claudeCode)
+        #expect(!c1.wired)
+        #expect(!c1.layers.contains { $0.enforcement == .hardPort })
+        #expect(c1.findings.map(\.code) == [.matcherIncomplete])
+        #expect(c1.findings.first?.message.contains("Bash") == true)
+
+        // Bash i PreToolUse, men uten PostToolUse for Bash: heller ikke hard_port.
+        let noPost = try TempRepo.healthy()
+        try noPost.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        """)
+        let r2 = try noPost.scan()
+        #expect(!r2.ok)
+        let c2 = harness(r2, .claudeCode)
+        #expect(!c2.wired)
+        #expect(!c2.layers.contains { $0.enforcement == .hardPort })
+        #expect(c2.findings.map(\.code) == [.matcherIncomplete])
+        #expect(c2.findings.first?.message.contains("PostToolUse") == true)
     }
 
     @Test func skills() throws {

@@ -29,10 +29,13 @@ struct InstalledSkill: Sendable, Hashable {
 enum Harness {
     static let settingsFiles = [".claude/settings.json", ".claude/settings.local.json"]
     static let skillDirectories = [".claude/skills", ".agents/skills"]
+    /// Verktøyene Claude Code kan bruke til å endre filer (filverktøy + skall).
+    static let requiredPreTools = ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"]
 
-    /// Leser hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
-    static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], findings: [Finding]) {
-        var hooks: [WiredHook] = []
+    /// Leser `PreToolUse`- og `PostToolUse`-hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
+    static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], postHooks: [WiredHook], findings: [Finding]) {
+        var preHooks: [WiredHook] = []
+        var postHooks: [WiredHook] = []
         var findings: [Finding] = []
         for file in settingsFiles {
             guard let text = repo.text(file) else { continue }
@@ -40,17 +43,21 @@ enum Harness {
                 findings.append(Finding(code: .settingsInvalid, path: file, message: "ugyldig JSON, så ingen hooks herfra er aktive"))
                 continue
             }
-            let groups = (json["hooks"] as? [String: Any])?["PreToolUse"] as? [[String: Any]] ?? []
-            for group in groups {
-                let matcher = group["matcher"] as? String ?? "*"
-                for hook in group["hooks"] as? [[String: Any]] ?? [] where hook["type"] as? String == "command" {
-                    guard let command = hook["command"] as? String else { continue }
-                    hooks.append(WiredHook(settingsFile: file, matcher: matcher, command: command,
-                                           scriptPath: scriptPath(command)))
+            let hooksObj = json["hooks"] as? [String: Any]
+            for (event, isPost) in [("PreToolUse", false), ("PostToolUse", true)] {
+                let groups = hooksObj?[event] as? [[String: Any]] ?? []
+                for group in groups {
+                    let matcher = group["matcher"] as? String ?? "*"
+                    for hook in group["hooks"] as? [[String: Any]] ?? [] where hook["type"] as? String == "command" {
+                        guard let command = hook["command"] as? String else { continue }
+                        let wired = WiredHook(settingsFile: file, matcher: matcher, command: command,
+                                              scriptPath: scriptPath(command))
+                        if isPost { postHooks.append(wired) } else { preHooks.append(wired) }
+                    }
                 }
             }
         }
-        return (hooks, findings)
+        return (preHooks, postHooks, findings)
     }
 
     /// `"$CLAUDE_PROJECT_DIR"/x/y.sh arg` → `x/y.sh`. Relative stier godtas også.

@@ -13,7 +13,7 @@ func copilotRepo(_ hooksJSON: String?, script: Bool = true, executable: Bool = t
     return repo
 }
 
-func copilotHooks(matcher: String? = "create|edit|apply_patch",
+func copilotHooks(matcher: String? = "create|edit|apply_patch|bash",
                   bash: String = "\\\"$COPILOT_HOOK_DIR/fate-guard-copilot.sh\\\"", cwd: String? = nil) -> String {
     let m = matcher.map { ", \"matcher\": \"\($0)\"" } ?? ""
     let c = cwd.map { ", \"cwd\": \"\($0)\"" } ?? ""
@@ -24,13 +24,25 @@ func copilotHooks(matcher: String? = "create|edit|apply_patch",
 
 @Suite("Skanner: Copilot CLI")
 struct CopilotScanTests {
-    @Test func eksempelkoblingenFraPoolenErHardPort() throws {
+    @Test func copilotUtenBashErMykRegelMedFunn() throws {
+        // Pool-malen dekker ennå ikke bash (snitt 3), så skanneren gir ærlig matcherIncomplete og myk_regel.
         let r = try copilotRepo(readText(repoRoot.appending(path: "pool/hooks/copilot-hooks.example.json"))).scan()
+        #expect(!r.ok)
+        let copilot = harness(r, .copilot)
+        #expect(!copilot.wired)
+        #expect(!copilot.layers.contains { $0.enforcement == .hardPort })
+        #expect(copilot.findings.map(\.code) == [.matcherIncomplete])
+        #expect(copilot.findings.first?.message.contains("bash") == true)
+        #expect(copilot.evidence.allSatisfy { $0.enforcement == .mykRegel })
+    }
+
+    @Test func copilotMedSkallDekningErHardPort() throws {
+        let r = try copilotRepo(copilotHooks()).scan()
         #expect(r.ok, "\(r.findings)")
         let copilot = harness(r, .copilot)
         #expect(copilot.wired && copilot.findings.isEmpty)
         #expect(enforcement(copilot) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
-        #expect(copilot.evidence.allSatisfy { $0.detail.contains("bash ikke dekket") && $0.detail.contains("tidsavbrudd") })
+        #expect(copilot.evidence.allSatisfy { $0.detail.contains("tidsavbrudd") })
         #expect(!harness(r, .claudeCode).wired && !harness(r, .agy).wired)
     }
 
@@ -52,21 +64,19 @@ struct CopilotScanTests {
         #expect(harness(r, .claudeCode).wired)
     }
 
-    @Test(arguments: ["create|edit", "edit|apply_patch", "bash", "Edit|Write"])
-    func matcherSomIkkeDekkerFilverktøyene(_ matcher: String) throws {
+    @Test(arguments: ["create|edit", "edit|apply_patch", "create|edit|apply_patch", "bash", "Edit|Write"])
+    func matcherSomIkkeDekkerAlleVerktøyene(_ matcher: String) throws {
         let r = try copilotRepo(copilotHooks(matcher: matcher)).scan()
         #expect(!r.ok)
         let copilot = harness(r, .copilot)
         #expect(!copilot.wired && copilot.findings.map(\.code) == [.matcherIncomplete])
+        #expect(!copilot.layers.contains { $0.enforcement == .hardPort })
     }
 
     @Test(arguments: [nil, "", ".*", "create|edit|apply_patch|bash"] as [String?])
     func matcherSomDekkerAlle(_ matcher: String?) throws {
         let copilot = harness(try copilotRepo(copilotHooks(matcher: matcher)).scan(), .copilot)
         #expect(copilot.wired && copilot.findings.isEmpty)
-        if matcher != "create|edit|apply_patch" {
-            #expect(copilot.evidence.allSatisfy { !$0.detail.contains("bash ikke dekket") })
-        }
     }
 
     @Test func skriptSomManglerEllerIkkeErKjørbart() throws {

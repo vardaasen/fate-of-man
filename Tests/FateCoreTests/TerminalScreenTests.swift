@@ -205,7 +205,8 @@ struct TerminalScreenTests {
 
     /// Helse ruller med j/k og stopper i begge ender, så det som var under kanten blir synlig.
     @Test func helseRuller() throws {
-        let snapshot = try RepoSnapshot.load(root: repoRoot).get()
+        let repo = try TempRepo.healthy()
+        let snapshot = try RepoSnapshot.load(root: repo.root).get()
         var state = TerminalScreenState(view: .helse, repoName: "r")
         func screen() -> [String] { texts(TerminalScreen.render(snapshot: snapshot, loadError: nil, state: state, width: 30, height: 10)) }
         func clamp(_ n: Int) -> Int { TerminalScreen.clampScroll(n, snapshot: snapshot, loadError: nil, state: state, width: 30, height: 10) }

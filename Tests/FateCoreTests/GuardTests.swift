@@ -221,7 +221,7 @@ struct GuardRuleTests {
         let env = ["CLAUDE_PROJECT_DIR": repo.path]
         let bad = Guard.run(ClaudeCodeAdapter(), stdin: Data("ikke json".utf8), environment: env)
         #expect(bad.exitCode == 2 && bad.stderr?.contains("ugyldig JSON") == true)
-        let unknown = Guard.run(ClaudeCodeAdapter(), stdin: claudePayload("Bash", ["command": "ls"], cwd: repo.path), environment: env)
+        let unknown = Guard.run(ClaudeCodeAdapter(), stdin: claudePayload("WebFetch", ["url": "https://example.com"], cwd: repo.path), environment: env)
         #expect(unknown.exitCode == 2)
         let noPath = Guard.run(ClaudeCodeAdapter(), stdin: claudePayload("Write", ["content": "x"], cwd: repo.path), environment: env)
         #expect(noPath.exitCode == 2 && noPath.stderr?.contains("file_path") == true)

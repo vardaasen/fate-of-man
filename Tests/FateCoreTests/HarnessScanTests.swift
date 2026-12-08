@@ -11,7 +11,7 @@ func agyRepo(_ hooksJSON: String?, dir: String = ".agents", script: Bool = true,
     return repo
 }
 
-func agyHooks(matcher: String = "edit_file|write_file", command: String = "./hooks/fate-guard-agy.sh", enabled: Bool? = nil) -> String {
+func agyHooks(matcher: String = "edit_file|write_file|run_command", command: String = "./hooks/fate-guard-agy.sh", enabled: Bool? = nil) -> String {
     let en = enabled.map { "\"enabled\": \($0), " } ?? ""
     return """
     { "fate-guard": { \(en)"PreToolUse": [ { "matcher": "\(matcher)", "hooks": [ { "type": "command", "command": "\(command)" } ] } ] } }
@@ -23,14 +23,26 @@ func enforcement(_ h: HarnessReport) -> [String] { h.layers.map { "\($0.layer.ra
 
 @Suite("Skanner: enforcement per harness")
 struct HarnessScanTests {
-    @Test func eksempelkoblingenFraPoolenErHardPortForAgy() throws {
+    @Test func agyUtenRunCommandErMykRegelMedFunn() throws {
+        // Pool-malen dekker ennå ikke run_command (snitt 2), så skanneren gir ærlig matcherIncomplete og myk_regel.
         let repo = try agyRepo(readText(repoRoot.appending(path: "pool/hooks/hooks.example.json")))
+        let r = try repo.scan()
+        #expect(!r.ok)
+        let agy = harness(r, .agy)
+        #expect(!agy.wired)
+        #expect(!agy.layers.contains { $0.enforcement == .hardPort })
+        #expect(agy.findings.map(\.code) == [.matcherIncomplete])
+        #expect(agy.findings.first?.message.contains("run_command") == true)
+        #expect(agy.evidence.allSatisfy { $0.enforcement == .mykRegel })
+    }
+
+    @Test func agyMedSkallDekningErHardPort() throws {
+        let repo = try agyRepo(agyHooks())
         let r = try repo.scan()
         #expect(r.ok, "\(r.findings)")
         let agy = harness(r, .agy)
         #expect(agy.wired)
         #expect(enforcement(agy) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
-        #expect(agy.evidence.allSatisfy { $0.detail.contains("run_command ikke dekket") })
         // Bare agy er koblet: Claude Code og git-gulvet er ikke hard port.
         #expect(!harness(r, .claudeCode).wired)
         #expect(enforcement(harness(r, .claudeCode)) == ["L2 myk_regel", "L3 myk_regel", "L4 mangler"])
@@ -52,20 +64,18 @@ struct HarnessScanTests {
         #expect(!agy.wired && agy.findings.map(\.code) == [.hookDisabled])
     }
 
-    @Test(arguments: ["edit_file", "write_file", "run_command", "edit_.*x"])
-    func matcherSomIkkeDekkerBeggeFilverktøyene(_ matcher: String) throws {
+    @Test(arguments: ["edit_file", "write_file", "run_command", "edit_file|write_file", "edit_.*x"])
+    func matcherSomIkkeDekkerAlleVerktøyene(_ matcher: String) throws {
         let r = try agyRepo(agyHooks(matcher: matcher)).scan()
         let agy = harness(r, .agy)
         #expect(!agy.wired && agy.findings.map(\.code) == [.matcherIncomplete])
+        #expect(!agy.layers.contains { $0.enforcement == .hardPort })
     }
 
-    @Test(arguments: ["*", "", ".*_file", "write_file|edit_file|run_command"])
-    func matcherSomDekkerBegge(_ matcher: String) throws {
+    @Test(arguments: ["*", "", "write_file|edit_file|run_command"])
+    func matcherSomDekkerAlle(_ matcher: String) throws {
         let agy = harness(try agyRepo(agyHooks(matcher: matcher)).scan(), .agy)
         #expect(agy.wired && agy.findings.isEmpty)
-        if matcher == "*" || matcher.isEmpty || matcher.contains("run_command") {
-            #expect(agy.evidence.allSatisfy { !$0.detail.contains("run_command ikke dekket") })
-        }
     }
 
     @Test func manglendeEllerIkkeKjørbartSkript() throws {
