@@ -2,7 +2,7 @@
 id: FOM-12
 title: "Vakten vurderer også endringer gjort gjennom skallet"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-08", "FOM-09"]
 tools: ["read", "edit", "bash"]
