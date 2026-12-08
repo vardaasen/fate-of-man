@@ -10,7 +10,7 @@ tools: ["read", "edit", "bash"]
 
 # FOM-15 · Isolasjon og kontroll ved git-grensen
 
-> Fra issue vardaasen/fate-of-man#7. Noden er strategisk: den skal avgjøre retningen og svare på de åpne spørsmålene før videre arbeid på skalldekning (Snitt 2–3 av FOM-12) og tilstøtende porter (FOM-14).
+> Fra issue vardaasen/fate-of-man#7. Noden er strategisk: den skal avgjøre retningen og svare på de åpne spørsmålene før videre arbeid på skalldekning for `agy` og Copilot og tilstøtende porter (FOM-14).
 
 ## Mål
 Snitt 1 av FOM-12 viser at vern mot skallendringer mens agenten skriver rett i det ekte arbeidstreet har strukturelle svakheter: en hvitliste over skallkommandoer blir aldri ferdig (hvert verktøy har flagg som kjører kode eller skriver filer), tilbakerulling reparerer etter at skaden har skjedd og kan kollidere med parallelle kall eller feile, øyeblikksbildet ligger i `.git/fate-guard/`, hver harness krever sin egen skall-adapter, og hooks lastes først ved øktstart.
@@ -27,5 +27,5 @@ Målet med denne strategiske noden er å velge retning og svare på de fem åpne
 ## Definition of Done
 - [ ] Alle fem åpne spørsmålene fra issue vardaasen/fate-of-man#7 er besvart og begrunnet.
 - [ ] Beslutningen er logget som en ADR i `docs/decisions.md`, og eventuelle nye begreper står i `docs/begreper.md`.
-- [ ] Eventuelle taktiske oppfølgingsnoder for valgt retning er opprettet i `plan/` med `approved: false`, og konsekvensene for FOM-12 (Snitt 2–3), FOM-13 og FOM-14 er tydeliggjort.
+- [ ] Eventuelle taktiske oppfølgingsnoder for valgt retning er opprettet i `plan/` med `approved: false`, og konsekvensene for skalldekning for `agy` og Copilot, FOM-13 og FOM-14 er tydeliggjort.
 - [ ] `fate check plan` og `swift test` er grønne, og `fate scan` har ingen nye `_Avoid_`-treff.

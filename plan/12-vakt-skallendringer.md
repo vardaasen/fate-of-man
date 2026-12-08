@@ -17,18 +17,16 @@ tools: ["read", "edit", "bash"]
 
 Målet er at endringer gjort gjennom skallet blir vurdert etter de samme reglene, eller at det står tydelig dokumentert hva vakten ikke dekker. Uansett skal ikke en agent kunne endre `approved` gjennom en vei vakten ikke ser.
 
-Gjelder alle tre harnessene (Claude Code, `agy` og Copilot) og alle prosjekter, ikke bare skriveprosjekter.
+Gjelder Claude Code i alle prosjekter, ikke bare skriveprosjekter. `agy` og Copilot avgjøres av FOM-15.
 
 **Merk til PR-en:** `GuardRequest` beskriver i dag én fil og en kjent `FileOperation`. En skallkommando oppgir verken sti eller innhold på en form som kan leses sikkert. PR-en må derfor avgjøre hvordan en slik endring blir til noe reglene kan vurdere. Det valget former også FOM-14.
 
 ## Snitt
 - [x] **1 (Claude Code + felles kjerne + ærlig skanner):** Empiri for `Bash` (`PreToolUse`/`PostToolUse`), `GuardAction`, `ShellAllowlist`, `ShellPolicy`, `ShellAudit` (fullt øyeblikksbilde av `plan/*.md` med tilbakerulling + SHA-256-sjekksummer for resten uten tilbakerulling), `ClaudeCodeAdapter`, pool-mal og `.claude/settings.json`, ærlig `fate scan` for alle tre harnesser, dokumentasjon og ende-til-ende mot `claude`.
-- [ ] **2 (`agy`):** Egen empiri for `run_command`, `AgyAdapter`, `pool/hooks/hooks.example.json`, `.agents/hooks.json` og ende-til-ende mot `agy`.
-- [ ] **3 (Copilot CLI):** Egen empiri for `bash`, `CopilotAdapter`, `pool/hooks/copilot-hooks.example.json`, `.github/hooks/fate-guard.json` og ende-til-ende mot `copilot`.
 
 ## Definition of Done
-- [ ] For hver harness: et forsøk på å sette `approved: true` gjennom skallet stoppes, eller blir oppdaget og avvist før det kan committes. Det er verifisert i et midlertidig test-repo, og loggen står i `## Notat` uten maskinstier.
-- [ ] Det samme gjelder en skallendring av en kodefil uten Executable node, og en skallendring som skriver en maskinsti. Det er vist med tester eller dokumentert kjøring.
+- [x] For Claude Code: et forsøk på å sette `approved: true` gjennom skallet stoppes, eller blir oppdaget og avvist før det kan committes. Det er verifisert i et midlertidig test-repo, og loggen står i `## Notat` uten maskinstier.
+- [x] Det samme gjelder en skallendring av en kodefil uten Executable node, og en skallendring som skriver en maskinsti. Det er vist med tester eller dokumentert kjøring.
 - [x] Det som fortsatt ikke dekkes, står i `docs/kontrollflyt-5-lag.md`, og `fate scan` sier ikke `hard_port` om en kobling som ikke dekker skallet.
 - [x] Mennesket kan fortsatt committe `approved: true`.
 - [x] `swift test` er grønn.
@@ -62,5 +60,5 @@ Kjørt med `claude -p … --permission-mode bypassPermissions --no-session-persi
 - **Øyeblikksbilde i `.git/fate-guard/`:** Ligger i repoets `.git/`-katalog og kan i prinsippet endres mellom `PreToolUse` og `PostToolUse`.
 - **Hooks lastes ved øktstart:** En endret `settings.json` gjelder først i neste økt.
 
-### Forslag til avslutning (2026-12-08)
-Foreslår at FOM-12 avsluttes etter Snitt 1, og at Snitt 2 (`agy`) og Snitt 3 (Copilot CLI) settes på vent til den strategiske noden **FOM-15** (`plan/15-isolasjon-og-git-grense.md`, issue #7) har avgjort retningen for isolasjon og kontroll ved git-grensen. Å bygge skall-adaptere og tilbakerulling for `agy` og Copilot nå risikerer å gjenta arbeid som en grensekontroll på tvers av harnesser kan gjøre overflødig. Status for FOM-12 er ikke endret og avventer menneskets beslutning.
+### Avgrensning (2026-12-08)
+FOM-12 leverer Snitt 1 for Claude Code. Skalldekning for `agy` og Copilot bygges ikke her. Den avgjøres av den strategiske noden FOM-15 (issue #7), som velger mellom isolasjon med kontroll ved git-grensen og egne skall-adaptere per harness.
