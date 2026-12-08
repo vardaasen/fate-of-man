@@ -2,7 +2,7 @@
 id: FOM-10
 title: "fate hasse --mermaid tegner nedenfra og opp, som fate tui"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-04"]
 tools: ["read", "edit", "bash"]
