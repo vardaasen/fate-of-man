@@ -2,7 +2,7 @@
 id: FOM-15
 title: "Isolasjon og kontroll ved git-grensen i stedet for tilbakerulling"
 level: strategic
-status: active
+status: done
 approved: true
 depends_on: ["FOM-12"]
 tools: ["read", "edit", "bash"]
