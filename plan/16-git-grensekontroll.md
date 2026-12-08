@@ -3,7 +3,7 @@ id: FOM-16
 title: "Grensekontroll på git-diff (fate gate og fate merge) i FateCore"
 level: tactical
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-15"]
 tools: ["read", "edit", "bash"]
 ---
