@@ -186,16 +186,25 @@ struct HasseTests {
             "1-a.md": planFile("M-1", status: "done", approved: true),
             "2-b.md": planFile("M-2", approved: true, deps: ["M-1"]),
             "3-c.md": planFile("M-3", deps: ["M-1"]),
-            "4-d.md": planFile("M-4", deps: ["M-2", "M-3"]),
+            "4-d.md": planFile("M-4", deps: ["M-1", "M-2", "M-3"]),
         ])
         let out = Mermaid.render(g)
-        #expect(out.hasPrefix("graph TD\n"))
-        #expect(out.contains("  M_1[\"M-1 · M-1\"]"))
-        #expect(out.contains("  M_1 --> M_2"))
-        #expect(out.contains("  class M_1 done"))
-        #expect(out.contains("  class M_2 executable"))
-        #expect(out.contains("  class M_3 eligible"))
-        #expect(out.contains("  class M_4 venter"))
+        let lines = out.split(separator: "\n").map(String.init)
+        // `graph BT` + `avhengighet --> avhengig` tegner avhengigheten under noden som bygger på den.
+        #expect(lines.first == "graph BT")
+        #expect(lines.contains("  M_1[\"M-1 · M-1\"]"))
+        let edges = lines.filter { $0.contains(" --> ") }
+        #expect(edges == [
+            "  M_1 --> M_2",
+            "  M_1 --> M_3",
+            "  M_2 --> M_4",
+            "  M_3 --> M_4",
+        ])
+        #expect(!out.contains("M_1 --> M_4"))
+        #expect(lines.contains("  class M_1 done"))
+        #expect(lines.contains("  class M_2 executable"))
+        #expect(lines.contains("  class M_3 eligible"))
+        #expect(lines.contains("  class M_4 venter"))
     }
 }
 

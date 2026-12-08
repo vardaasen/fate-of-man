@@ -2,7 +2,7 @@
 id: FOM-10
 title: "fate hasse --mermaid tegner nedenfra og opp, som fate tui"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-04"]
 tools: ["read", "edit", "bash"]
@@ -18,6 +18,6 @@ Et Hasse-diagram leses nedenfra og opp: avhengigheten står nederst, og det som 
 Berørt kode slik den står i dag: `Sources/FateCore/Graph/Mermaid.swift` (utlegg og doc-kommentar) og `Tests/FateCoreTests/GraphTests.swift` (prefiks-testen).
 
 ## Definition of Done
-- [ ] `fate hasse plan --mermaid` gir et diagram der en avhengighet tegnes under noden som avhenger av den. Det er vist med en test som sjekker retningen og kantene, ikke bare prefikset.
-- [ ] Doc-kommentaren i `Mermaid.swift` og eventuell dokumentasjon som nevner `graph TD`, beskriver den nye retningen.
-- [ ] `swift test` er grønn.
+- [x] `fate hasse plan --mermaid` gir et diagram der en avhengighet tegnes under noden som avhenger av den. Det er vist med en test som sjekker retningen og kantene, ikke bare prefikset.
+- [x] Doc-kommentaren i `Mermaid.swift` og eventuell dokumentasjon som nevner `graph TD`, beskriver den nye retningen.
+- [x] `swift test` er grønn.

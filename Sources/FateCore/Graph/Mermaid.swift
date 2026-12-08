@@ -1,8 +1,9 @@
-/// Mermaid-diagram (`graph TD`) av Hasse-kantene. Hver node får én klasse:
-/// `done`, `executable`, `eligible` eller `venter` (ikke Eligible ennå).
+/// Mermaid-diagram (`graph BT`, nedenfra og opp) av Hasse-kantene: avhengigheten står nederst
+/// og det som bygger på den, over. Hver node får én klasse: `done`, `executable`, `eligible`
+/// eller `venter` (ikke Eligible ennå).
 public enum Mermaid {
     public static func render(_ graph: PlanGraph) -> String {
-        var lines = ["graph TD"]
+        var lines = ["graph BT"]
         for id in graph.order {
             let title = graph.node(id)!.title.rawValue
             lines.append("  \(key(id))[\"\(escape("\(id) · \(title)"))\"]")
