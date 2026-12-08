@@ -4,7 +4,7 @@ title: "Vakten skiller arbeid på en node fra endringer i forfatterens tekst"
 level: tactical
 status: backlog
 approved: false
-depends_on: ["FOM-12", "FOM-13"]
+depends_on: ["FOM-13", "FOM-16"]
 tools: ["read", "edit", "bash"]
 ---
 
@@ -22,11 +22,11 @@ I et skriveprosjekt eier forfatteren teksten, og agenten endrer den aldri uten a
 Målet er at endringer i forfatterens tekst krever at forfatteren har bedt om nettopp den endringen, også når en node er Executable. Felt agenten har lov til å sette, skal fortsatt kunne endres, også i samme fil. Det skal også finnes et svar på hvordan tekst utenfor plan-repoet behandles.
 
 **Avhengigheter:**
-- **FOM-12:** Et vern om forfatterens tekst er tomt hvis agenten kan gå rundt det gjennom skallet. Regelen må også virke på den formen for endring som FOM-12 innfører.
+- **FOM-16:** Etter ADR-005 (FOM-15) bygges vernet mot skallendringer og verktøyuavhengige filendringer på grensekontrollen (`fate gate`) i stedet for skall-hvitlister og tilbakerulling. Regelen for forfatterens tekst må derfor bygge på diff-motoren i FOM-16, i tillegg til `PreToolUse`-porten for filverktøyene.
 - **FOM-13:** FOM-14 avhenger av kontrakten fra FOM-13 (skjema og deklarasjon av hvor innholdet ligger og hva som er forfatterens tekst), ikke av de taktiske oppfølgingsnodene for ruter, Hasse-utlegg og plan-kobling. Slik deklareres innholdet på ett sted uten at prosjektet får to oppsett som kan gli fra hverandre.
 
 ## Definition of Done
-- [ ] Med en Executable node som gjelder noe annet, blir en endring i forfatterens tekst avvist. Det gjelder både filverktøy og skall, og er vist med tester for hver harness.
+- [ ] Med en Executable node som gjelder noe annet, blir en endring i forfatterens tekst avvist i grensekontrollen (`fate gate`), uavhengig av om endringen ble gjort med filverktøy eller gjennom skallet, og i `PreToolUse`-porten for filverktøyene i Claude Code, `agy` og Copilot. Det er vist med tester for grensekontrollen og for alle tre filverktøy-adapterne.
 - [ ] En endring av et felt agenten har lov til å sette, i samme fil som forfatterens tekst, slipper gjennom. Det er vist med en test.
 - [ ] En endring som forfatteren har bedt om, slipper gjennom, og måten forfatteren ber om den på, er dokumentert.
 - [ ] Tekst utenfor plan-repoet er enten vernet eller dokumentert som ikke dekket, og `fate scan` rapporterer det ærlig.

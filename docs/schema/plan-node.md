@@ -30,10 +30,11 @@ Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
 | `backlog → active` | Noden er Executable | agent |
 | `active → paused` | – | menneske |
 | `paused → active` | Noden er Eligible og `approved == true` | menneske |
-| `active → done` | Mennesket har godtatt leveransen | menneske, eller agent på menneskets uttrykkelige beskjed |
+| `active → done` | Mennesket har godtatt leveransen; gjøres på hovedgrenen som egen commit (se issue #8) | menneske |
 | `done → *` | Ikke tillatt. Arbeid som må gjøres om, blir en ny node | – |
 
 - **Om `approved`:** Bare mennesket endrer `approved`, både `false → true` og tilbakekalling.
+- **Om `done`:** Bare mennesket setter `status: done`, på hovedgrenen som egen commit (se issue vardaasen/fate-of-man#8). Grensekontrollen (`fate gate`) avviser `status: done` på en agent-gren.
 - **Tilbakekalling på en `active`-node:** Statusen må endres til `paused` eller `backlog` i samme endring, ellers brytes I1.
 - **Håndheving:** Overgangene kan ikke sjekkes fra ett øyeblikksbilde. De håndheves av den som skriver filen (FOM-04/FOM-05) og testes med enhetstester der.
 

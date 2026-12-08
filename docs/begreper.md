@@ -39,6 +39,12 @@ Kontroll som håndheves utenfor modellens skjønn, av harnessen, en hook, typesy
 ### Menneske-godkjenning
 En eksplisitt beslutning som bare mennesket kan ta, og som gir en agent lov til å utføre arbeid. Det er ikke en godkjenning når en annen agent sier ja, eller når en observasjon, kritikk eller idé blir tolket som en ordre.
 
+### Agent-gren
+En git-gren reservert for agentens commits, slik at hele diffen mot hovedgrenen (`merge-base..agent-gren`) per definisjon er agentens arbeid og kan vurderes etter agent-reglene.
+
+### Grensekontroll
+Maskinell kontroll av hele diffen mellom hovedgrenen og en agent-gren før sammenslåing (`base..head`), som avviser regelbrudd før de kommer inn i hovedgrenen i stedet for å rulle tilbake etterpå.
+
 ## Kontrakt og pool
 
 ### Pekerfil
