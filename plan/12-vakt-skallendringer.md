@@ -61,3 +61,6 @@ Kjørt med `claude -p … --permission-mode bypassPermissions --no-session-persi
 - **Parallelle skallkall og bakgrunnsprosesser:** Kan endre filer samtidig og blande seg inn i sjekksum-differansen i `PostToolUse`. Derfor rulles bare `plan/*.md` tilbake, mens brudd i resten av arbeidstreet bare nektes og rapporteres.
 - **Øyeblikksbilde i `.git/fate-guard/`:** Ligger i repoets `.git/`-katalog og kan i prinsippet endres mellom `PreToolUse` og `PostToolUse`.
 - **Hooks lastes ved øktstart:** En endret `settings.json` gjelder først i neste økt.
+
+### Forslag til avslutning (2026-12-08)
+Foreslår at FOM-12 avsluttes etter Snitt 1, og at Snitt 2 (`agy`) og Snitt 3 (Copilot CLI) settes på vent til den strategiske noden **FOM-15** (`plan/15-isolasjon-og-git-grense.md`, issue #7) har avgjort retningen for isolasjon og kontroll ved git-grensen. Å bygge skall-adaptere og tilbakerulling for `agy` og Copilot nå risikerer å gjenta arbeid som en grensekontroll på tvers av harnesser kan gjøre overflødig. Status for FOM-12 er ikke endret og avventer menneskets beslutning.
