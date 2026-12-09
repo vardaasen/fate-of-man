@@ -38,9 +38,8 @@ struct TransitionTests {
         t[Key(from: .active, kind: .pause, actor: .human)] = .paused(.approved)
         // paused → active: Eligible og approved, menneske.
         t[Key(from: .paused(.approved), kind: .resume, actor: .human)] = .active
-        // active → done: menneske, eller agent på menneskets uttrykkelige beskjed.
+        // active → done: bare mennesket.
         t[Key(from: .active, kind: .complete, actor: .human)] = .done
-        t[Key(from: .active, kind: .complete, actor: .agentOnHumanInstruction)] = .done
         // approved false → true: bare mennesket.
         t[Key(from: .backlog(.unapproved), kind: .approve, actor: .human)] = .backlog(.approved)
         t[Key(from: .paused(.unapproved), kind: .approve, actor: .human)] = .paused(.approved)
@@ -76,7 +75,7 @@ struct TransitionTests {
             }
         }
         #expect(checked == NodeState.allCases.count * Kind.allCases.count * Actor.allCases.count)
-        #expect(checked == 6 * 9 * 3)
+        #expect(checked == 6 * 9 * 2)
     }
 
     @Test func doneErTerminal() {

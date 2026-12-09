@@ -16,8 +16,6 @@ public struct ExecutableWitness: Sendable, Hashable {
 /// Hvem som utfører overgangen.
 public enum Actor: Sendable, Hashable, CaseIterable {
     case human
-    /// Agent som handler på menneskets uttrykkelige beskjed.
-    case agentOnHumanInstruction
     case agent
 }
 
@@ -84,7 +82,7 @@ extension NodeState {
             return .active
 
         case .complete:
-            guard actor != .agent else { throw .actorNotAllowed(actor) }
+            guard actor == .human else { throw .actorNotAllowed(actor) }
             guard self == .active else { throw .invalidSource(status) }
             return .done
 

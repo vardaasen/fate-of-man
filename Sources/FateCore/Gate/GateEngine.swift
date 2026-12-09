@@ -1,0 +1,410 @@
+// Ren diff-motor for grensekontroll i git (`fate gate` og `fate merge`, ADR-005 / FOM-16).
+// Samler alle brudd i stedet for å stoppe på første nekt.
+
+public enum GateEngine {
+    /// Evaluerer hele `base..head` som rent agentarbeid mot gjeldende hovedgren (`mainPlan`).
+    ///
+    /// - `protect-approved`, `no-machine-paths` og statusoverganger (`protect-done` /
+    ///   `illegal-agent-transition`) sjekkes på hver enkelt commit i `input.commits` mot `basePlan`
+    ///   (pluss nettodiff som sikkerhetsnett dersom en sti ikke allerede ble fanget).
+    /// - `plan-deleted`, `plan-invalid` og `executable-node` sjekkes på nettodiffen og øyeblikksbildene.
+    public static func evaluate(_ input: GateInput) -> GateReport {
+        var violations: [GateViolation] = []
+        var flaggedApprovedPaths: Set<String> = []
+        var flaggedMachinePaths: Set<String> = []
+        var flaggedTransitionPaths: Set<String> = []
+
+        let baseGraph = loadGraph(input.basePlan)
+        let mainGraph = loadGraph(input.mainPlan)
+
+        // 1. Per-commit-kontroll: protect-approved, no-machine-paths og statusoverganger mot base.
+        for commit in input.commits {
+            for change in commit.changes.sorted(by: { $0.path < $1.path }) {
+                if let v = checkProtectApproved(change, basePlan: input.basePlan, commit: commit.oid) {
+                    violations.append(v)
+                    flaggedApprovedPaths.insert(change.path)
+                }
+                if let v = checkNoMachinePaths(change, commit: commit.oid) {
+                    violations.append(v)
+                    flaggedMachinePaths.insert(change.path)
+                }
+                if GuardEngine.isPlanFile(change.path) {
+                    let transitionViolations = checkPlanTransition(
+                        change,
+                        basePlan: input.basePlan,
+                        baseGraph: baseGraph,
+                        mainGraph: mainGraph,
+                        baseOID: input.baseOID,
+                        mainOID: input.mainOID,
+                        commit: commit.oid
+                    )
+                    if !transitionViolations.isEmpty {
+                        violations.append(contentsOf: transitionViolations)
+                        flaggedTransitionPaths.insert(change.path)
+                    }
+                }
+            }
+        }
+
+        // 2. Nettodiff: sikkerhetsnett for per-commit-reglene, pluss sletting av plan-filer.
+        let sortedChanges = input.changes.sorted(by: { $0.path < $1.path })
+        var deletedPlanPaths: Set<String> = []
+
+        for change in sortedChanges {
+            if !flaggedApprovedPaths.contains(change.path),
+               let v = checkProtectApproved(change, basePlan: input.basePlan, commit: nil) {
+                violations.append(v)
+                flaggedApprovedPaths.insert(change.path)
+            }
+            if !flaggedMachinePaths.contains(change.path),
+               let v = checkNoMachinePaths(change, commit: nil) {
+                violations.append(v)
+                flaggedMachinePaths.insert(change.path)
+            }
+            if GuardEngine.isPlanFile(change.path), !flaggedTransitionPaths.contains(change.path) {
+                let transitionViolations = checkPlanTransition(
+                    change,
+                    basePlan: input.basePlan,
+                    baseGraph: baseGraph,
+                    mainGraph: mainGraph,
+                    baseOID: input.baseOID,
+                    mainOID: input.mainOID,
+                    commit: nil
+                )
+                if !transitionViolations.isEmpty {
+                    violations.append(contentsOf: transitionViolations)
+                    flaggedTransitionPaths.insert(change.path)
+                }
+            }
+            if GuardEngine.isPlanFile(change.path), case .deleted = change.kind {
+                deletedPlanPaths.insert(change.path)
+                violations.append(GateViolation(
+                    rule: .planDeleted,
+                    path: change.path,
+                    message: "\(change.path): agenten kan ikke slette plan-filer."
+                ))
+            }
+        }
+
+        // Konsistenssjekk: filer i basePlan som mangler i headPlan telles også som slettet.
+        for path in input.basePlan.files.keys.sorted() where GuardEngine.isPlanFile(path) {
+            if input.headPlan.files[path] == nil, !deletedPlanPaths.contains(path) {
+                deletedPlanPaths.insert(path)
+                violations.append(GateViolation(
+                    rule: .planDeleted,
+                    path: path,
+                    message: "\(path): agenten kan ikke slette plan-filer."
+                ))
+            }
+        }
+
+        // 3. plan-invalid ved head (via PlanChecker).
+        violations.append(contentsOf: checkHeadPlan(input.headPlan))
+
+        // 4. executable-node som snittet av base og main ved endringer utenfor plan/*.md.
+        let hasNonPlanChanges = sortedChanges.contains { !GuardEngine.isPlanFile($0.path) }
+        if hasNonPlanChanges {
+            if let v = checkExecutableIntersection(
+                baseGraph: baseGraph,
+                mainGraph: mainGraph,
+                baseOID: input.baseOID,
+                mainOID: input.mainOID
+            ) {
+                violations.append(v)
+            }
+        }
+
+        let decision: GateDecision = violations.isEmpty
+            ? .pass(GatePassWitness(baseOID: input.baseOID, headOID: input.headOID, mainOID: input.mainOID))
+            : .reject(violations)
+
+        return GateReport(
+            baseOID: input.baseOID,
+            headOID: input.headOID,
+            mainOID: input.mainOID,
+            commitsChecked: input.commits.count,
+            filesChanged: input.changes.count,
+            decision: decision
+        )
+    }
+
+    // MARK: - Enkeltregler
+
+    private static func checkProtectApproved(
+        _ change: FileChange,
+        basePlan: PlanSnapshot,
+        commit: CommitOID?
+    ) -> GateViolation? {
+        guard GuardEngine.isPlanFile(change.path) else { return nil }
+        switch change.kind {
+        case .deleted:
+            return nil
+        case .added(.binary), .modified(.binary):
+            return GateViolation(
+                rule: .protectApproved,
+                path: change.path,
+                commit: commit,
+                message: "\(change.path): binær plan-fil kan ikke verifiseres – feiler lukket."
+            )
+        case .added(.text(let content)), .modified(.text(let content)):
+            let op = FileOperation.write(content: content, append: false)
+            guard let reason = GuardEngine.protectApproved(change.path, op, basePlan.reader) else {
+                return nil
+            }
+            return GateViolation(
+                rule: .protectApproved,
+                path: change.path,
+                commit: commit,
+                message: reason
+            )
+        }
+    }
+
+    private static func checkNoMachinePaths(
+        _ change: FileChange,
+        commit: CommitOID?
+    ) -> GateViolation? {
+        switch change.kind {
+        case .added(.text(let content)), .modified(.text(let content)):
+            guard let hit = GuardEngine.firstMachinePath(in: content) else { return nil }
+            return GateViolation(
+                rule: .noMachinePaths,
+                path: change.path,
+                commit: commit,
+                message: "\(change.path): inneholder maskinsti (\(hit)). Bruk en plassholder i stedet."
+            )
+        case .added(.binary), .modified(.binary), .deleted:
+            return nil
+        }
+    }
+
+    private static func checkHeadPlan(_ snapshot: PlanSnapshot) -> [GateViolation] {
+        do throws(ReadError) {
+            let report = try PlanChecker.check(at: "plan", reader: snapshot.reader)
+            guard !report.ok else { return [] }
+            return report.diagnostics.map { diag in
+                GateViolation(rule: .planInvalid, path: diag.file, message: diag.message)
+            }
+        } catch {
+            return [GateViolation(
+                rule: .planInvalid,
+                path: error.path,
+                message: "plan/ ved head kunne ikke kontrolleres (\(error.path): \(error.message)) – feiler lukket."
+            )]
+        }
+    }
+
+    private enum GraphLoad: Sendable {
+        case valid(PlanGraph)
+        case invalid(String)
+    }
+
+    private static func loadGraph(_ snapshot: PlanSnapshot) -> GraphLoad {
+        do throws(ReadError) {
+            let report = try PlanChecker.check(at: "plan", reader: snapshot.reader)
+            if let graph = report.graph {
+                return .valid(graph)
+            }
+            return .invalid("plan/ har \(report.diagnostics.count) regelbrudd")
+        } catch {
+            return .invalid("\(error.path): \(error.message)")
+        }
+    }
+
+    private static func checkExecutableIntersection(
+        baseGraph: GraphLoad,
+        mainGraph: GraphLoad,
+        baseOID: CommitOID,
+        mainOID: CommitOID
+    ) -> GateViolation? {
+        let base: PlanGraph
+        switch baseGraph {
+        case .valid(let g):
+            base = g
+        case .invalid(let why):
+            return GateViolation(
+                rule: .executableNode,
+                message: "kan ikke verifisere Executable node ved base (\(baseOID.short)): \(why) – feiler lukket."
+            )
+        }
+
+        let main: PlanGraph
+        switch mainGraph {
+        case .valid(let g):
+            main = g
+        case .invalid(let why):
+            return GateViolation(
+                rule: .executableNode,
+                message: "kan ikke verifisere Executable node på hovedgrenen (\(mainOID.short)): \(why) – feiler lukket."
+            )
+        }
+
+        let baseExec = Set(base.executable)
+        if baseExec.isEmpty {
+            return GateViolation(
+                rule: .executableNode,
+                message: "ingen Executable node ved base (\(baseOID.short))."
+            )
+        }
+
+        let mainExec = Set(main.executable)
+        if mainExec.isEmpty {
+            return GateViolation(
+                rule: .executableNode,
+                message: "ingen Executable node på hovedgrenen (\(mainOID.short))."
+            )
+        }
+
+        if baseExec.intersection(mainExec).isEmpty {
+            return GateViolation(
+                rule: .executableNode,
+                message: "ingen felles Executable node ved base (\(baseOID.short)) og hovedgrenen (\(mainOID.short)); menneske-godkjenning er endret eller tilbakekalt."
+            )
+        }
+
+        return nil
+    }
+
+    private static func checkPlanTransition(
+        _ change: FileChange,
+        basePlan: PlanSnapshot,
+        baseGraph: GraphLoad,
+        mainGraph: GraphLoad,
+        baseOID: CommitOID,
+        mainOID: CommitOID,
+        commit: CommitOID?
+    ) -> [GateViolation] {
+        let afterText: String
+        switch change.kind {
+        case .added(.text(let text)), .modified(.text(let text)):
+            afterText = text
+        case .added(.binary), .modified(.binary), .deleted:
+            return []
+        }
+
+        guard let afterFront = try? FrontmatterParser.parse(afterText),
+              case .string(let rawAfterStatus)? = afterFront["status"]?.value,
+              let afterStatus = NodeStatus(rawValue: rawAfterStatus) else {
+            // Ugyldig frontmatter eller ukjent status fanges allerede av protect-approved / plan-invalid.
+            return []
+        }
+
+        // Ny plan-fil (fantes ikke ved base).
+        guard let beforeText = basePlan.files[change.path] else {
+            if afterStatus == .done {
+                return [GateViolation(
+                    rule: .protectDone,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): ny node på agent-grenen kan ikke ha status: done (bare mennesket setter done)."
+                )]
+            }
+            if afterStatus != .backlog {
+                return [GateViolation(
+                    rule: .illegalAgentTransition,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): ny node på agent-grenen må starte med status: backlog (fikk \(afterStatus.rawValue))."
+                )]
+            }
+            return []
+        }
+
+        // Eksisterende plan-fil: sammenlign status før og etter.
+        guard let beforeFront = try? FrontmatterParser.parse(beforeText),
+              case .string(let rawBeforeStatus)? = beforeFront["status"]?.value,
+              let beforeStatus = NodeStatus(rawValue: rawBeforeStatus) else {
+            return [GateViolation(
+                rule: .illegalAgentTransition,
+                path: change.path,
+                commit: commit,
+                message: "\(change.path): status ved base kan ikke leses – feiler lukket."
+            )]
+        }
+
+        guard beforeStatus != afterStatus else { return [] }
+
+        if afterStatus == .done {
+            return [GateViolation(
+                rule: .protectDone,
+                path: change.path,
+                commit: commit,
+                message: "\(change.path): status: done kan bare settes av mennesket på hovedgrenen."
+            )]
+        }
+
+        if beforeStatus == .done {
+            return [GateViolation(
+                rule: .illegalAgentTransition,
+                path: change.path,
+                commit: commit,
+                message: "\(change.path): status done er terminal og kan ikke endres til \(afterStatus.rawValue)."
+            )]
+        }
+
+        // Eneste tillatte agent-overgang er backlog → active for en node som er Executable både ved base og på main.
+        if beforeStatus == .backlog, afterStatus == .active {
+            guard case .string(let rawID)? = beforeFront["id"]?.value,
+                  let nodeID = NodeID(rawID) else {
+                return [GateViolation(
+                    rule: .illegalAgentTransition,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): kan ikke avgjøre node-id for backlog → active – feiler lukket."
+                )]
+            }
+
+            let base: PlanGraph
+            switch baseGraph {
+            case .valid(let g):
+                base = g
+            case .invalid(let why):
+                return [GateViolation(
+                    rule: .illegalAgentTransition,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): backlog → active krever gyldig plan/ ved base (\(baseOID.short)): \(why)."
+                )]
+            }
+
+            guard let baseNode = base.node(nodeID),
+                  let witness = base.executableWitness(for: nodeID),
+                  (try? baseNode.applying(.start(witness), by: .agent)) != nil else {
+                return [GateViolation(
+                    rule: .illegalAgentTransition,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): backlog → active krever at \(nodeID) er Executable ved base (\(baseOID.short))."
+                )]
+            }
+
+            switch mainGraph {
+            case .valid(let main):
+                guard main.executable.contains(nodeID) else {
+                    return [GateViolation(
+                        rule: .illegalAgentTransition,
+                        path: change.path,
+                        commit: commit,
+                        message: "\(change.path): backlog → active krever at \(nodeID) fortsatt er Executable på hovedgrenen (\(mainOID.short))."
+                    )]
+                }
+            case .invalid(let why):
+                return [GateViolation(
+                    rule: .illegalAgentTransition,
+                    path: change.path,
+                    commit: commit,
+                    message: "\(change.path): backlog → active krever gyldig plan/ på hovedgrenen (\(mainOID.short)): \(why)."
+                )]
+            }
+
+            return []
+        }
+
+        return [GateViolation(
+            rule: .illegalAgentTransition,
+            path: change.path,
+            commit: commit,
+            message: "\(change.path): agenten kan ikke endre status fra \(beforeStatus.rawValue) til \(afterStatus.rawValue)."
+        )]
+    }
+}

@@ -1,0 +1,224 @@
+// Typemodell for grensekontroll på git-diff (`fate gate` og `fate merge`, ADR-005 / FOM-16).
+// Ingen prosesskall her; `FateCore` vurderer rene dataøyeblikksbilder og differ.
+
+/// En oppløst git commit-OID: nøyaktig 40 (SHA-1) eller 64 (SHA-256) små heksadesimale tegn.
+/// Ref-navn (f.eks. `main` eller `feat/x`) avvises her og må oppløses i CLI-et før `GateInput` bygges.
+public struct CommitOID: RawRepresentable, Sendable, Hashable, Codable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init?(rawValue: String) {
+        let count = rawValue.count
+        guard count == 40 || count == 64 else { return nil }
+        guard rawValue.utf8.allSatisfy({ b in
+            (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66)
+        }) else {
+            return nil
+        }
+        self.rawValue = rawValue
+    }
+
+    public init?(_ rawValue: String) {
+        self.init(rawValue: rawValue)
+    }
+
+    public var short: String { String(rawValue.prefix(7)) }
+    public var description: String { rawValue }
+}
+
+/// Reglene `GateEngine` håndhever på en agent-gren.
+public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
+    case executableNode = "executable-node"
+    case protectApproved = "protect-approved"
+    case protectDone = "protect-done"
+    case illegalAgentTransition = "illegal-agent-transition"
+    case planDeleted = "plan-deleted"
+    case planInvalid = "plan-invalid"
+    case noMachinePaths = "no-machine-paths"
+}
+
+/// Innholdet i en ny eller endret fil. Binærfiler skannes ikke for maskinstier.
+public enum FileContent: Sendable, Hashable {
+    case text(String)
+    case binary
+}
+
+/// Én filendring i en diff (nettodiff eller enkeltcommit), uten rename-gjetting (`--no-renames`).
+public struct FileChange: Sendable, Hashable {
+    public enum Kind: Sendable, Hashable {
+        case added(FileContent)
+        case modified(FileContent)
+        case deleted
+    }
+
+    /// Relativ sti fra repo-roten (f.eks. `plan/16-git-grensekontroll.md` eller `Sources/A.swift`).
+    public let path: String
+    public let kind: Kind
+
+    public init(path: String, kind: Kind) {
+        self.path = path
+        self.kind = kind
+    }
+}
+
+/// Endringene innført av én enkelt commit i `base..head`.
+public struct CommitDiff: Sendable, Hashable {
+    public let oid: CommitOID
+    public let changes: [FileChange]
+
+    public init(oid: CommitOID, changes: [FileChange]) {
+        self.oid = oid
+        self.changes = changes
+    }
+}
+
+/// Øyeblikksbilde av `plan/*.md`-filene ved én git-revisjon.
+/// Nøklene er relative stier på formen `plan/<filnavn>.md`.
+public struct PlanSnapshot: Sendable, Hashable {
+    public let files: [String: String]
+
+    public init(files: [String: String]) {
+        self.files = files
+    }
+
+    /// Skrivebeskyttet `RepoReader` over dette øyeblikksbildet for `PlanChecker` og `GuardEngine`.
+    public var reader: some RepoReader {
+        PlanSnapshotReader(files: files)
+    }
+}
+
+/// Intern `RepoReader` som bare eksponerer `plan/` fra et `PlanSnapshot`.
+struct PlanSnapshotReader: RepoReader {
+    let files: [String: String]
+
+    private func normalize(_ path: String) -> String {
+        path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    func kind(of path: String) -> PathKind {
+        let p = normalize(path)
+        if p == "plan" {
+            return files.isEmpty ? .missing : .directory
+        }
+        return files[p] != nil ? .file : .missing
+    }
+
+    func read(_ path: String) throws(ReadError) -> String {
+        let p = normalize(path)
+        guard let content = files[p] else {
+            throw ReadError(path: path, message: "finnes ikke i øyeblikksbildet")
+        }
+        return content
+    }
+
+    func list(_ directory: String) throws(ReadError) -> [String] {
+        let d = normalize(directory)
+        guard d == "plan", !files.isEmpty else {
+            throw ReadError(path: directory, message: "katalogen finnes ikke i øyeblikksbildet")
+        }
+        return files.keys
+            .compactMap { $0.hasPrefix("plan/") ? String($0.dropFirst(5)) : nil }
+            .filter { !$0.contains("/") }
+            .sorted()
+    }
+
+    func isExecutable(_ path: String) -> Bool {
+        false
+    }
+}
+
+/// Samlet inndata til `GateEngine.evaluate(_:)`. Alle revisjoner er oppløste commit-OID-er.
+public struct GateInput: Sendable, Hashable {
+    public let baseOID: CommitOID
+    public let headOID: CommitOID
+    public let mainOID: CommitOID
+    public let basePlan: PlanSnapshot
+    public let headPlan: PlanSnapshot
+    public let mainPlan: PlanSnapshot
+    /// Nettodiff fra `baseOID` til `headOID`.
+    public let changes: [FileChange]
+    /// Hver commit i `baseOID..headOID` (for per-commit-kontroll av `no-machine-paths`,
+    /// `protect-approved` og statusoverganger).
+    public let commits: [CommitDiff]
+
+    public init(
+        baseOID: CommitOID,
+        headOID: CommitOID,
+        mainOID: CommitOID,
+        basePlan: PlanSnapshot,
+        headPlan: PlanSnapshot,
+        mainPlan: PlanSnapshot,
+        changes: [FileChange],
+        commits: [CommitDiff]
+    ) {
+        self.baseOID = baseOID
+        self.headOID = headOID
+        self.mainOID = mainOID
+        self.basePlan = basePlan
+        self.headPlan = headPlan
+        self.mainPlan = mainPlan
+        self.changes = changes
+        self.commits = commits
+    }
+}
+
+/// Ett konkret regelbrudd funnet av `GateEngine`.
+public struct GateViolation: Sendable, Hashable, Codable {
+    public let rule: GateRule
+    public let path: String?
+    /// Satt når bruddet ble funnet på en enkelt commit i historikken.
+    public let commit: CommitOID?
+    public let message: String
+
+    public init(rule: GateRule, path: String? = nil, commit: CommitOID? = nil, message: String) {
+        self.rule = rule
+        self.path = path
+        self.commit = commit
+        self.message = message
+    }
+}
+
+/// Typestate-bevis utstedt bare av `GateEngine.evaluate(_:)` når diffen består alle reglene.
+/// Bundet til eksakte oppløste commit-OID-er; `fate merge` krever dette beviset før fast-forward.
+public struct GatePassWitness: Sendable, Hashable {
+    public let baseOID: CommitOID
+    public let headOID: CommitOID
+    public let mainOID: CommitOID
+
+    init(baseOID: CommitOID, headOID: CommitOID, mainOID: CommitOID) {
+        self.baseOID = baseOID
+        self.headOID = headOID
+        self.mainOID = mainOID
+    }
+}
+
+/// Utfallet av grensekontrollen: enten bestått med typestate-bevis, eller avvist med alle brudd.
+public enum GateDecision: Sendable, Hashable {
+    case pass(GatePassWitness)
+    case reject([GateViolation])
+
+    public var passed: Bool {
+        if case .pass = self { true } else { false }
+    }
+
+    public var witness: GatePassWitness? {
+        if case .pass(let witness) = self { witness } else { nil }
+    }
+
+    public var violations: [GateViolation] {
+        if case .reject(let violations) = self { violations } else { [] }
+    }
+}
+
+/// Komplett rapport fra `GateEngine.evaluate(_:)`.
+public struct GateReport: Sendable, Hashable {
+    public let baseOID: CommitOID
+    public let headOID: CommitOID
+    public let mainOID: CommitOID
+    public let commitsChecked: Int
+    public let filesChanged: Int
+    public let decision: GateDecision
+
+    public var passed: Bool { decision.passed }
+    public var witness: GatePassWitness? { decision.witness }
+    public var violations: [GateViolation] { decision.violations }
+}

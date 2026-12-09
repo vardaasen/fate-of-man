@@ -2,7 +2,7 @@
 id: FOM-16
 title: "Grensekontroll på git-diff (fate gate og fate merge) i FateCore"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-15"]
 tools: ["read", "edit", "bash"]
@@ -27,9 +27,9 @@ Flytt håndhevingen av agent-invariantene til én felles, harness-nøytral diff-
 3. **Innstramming av `Actor`/`Transition` i `FateCore`:** Oppdater `Sources/FateCore/Model/Transition.swift` og `Tests/FateCoreTests/TransitionTests.swift` så `Actor.agentOnHumanInstruction` og unntaket i `case .complete` fjernes i samsvar med oppdatert `docs/schema/plan-node.md`.
 
 ## Definition of Done
-- [ ] `FateCore` har en ren diff-motor som vurderer `base..head` på de samme reglene som `GuardEngine`, pluss forbud mot `status: done` på agent-grenen og `executable-node` mot både `base` og gjeldende hovedgren.
+- [x] `FateCore` har en ren diff-motor som vurderer `base..head` på de samme reglene som `GuardEngine`, pluss forbud mot `status: done` på agent-grenen og `executable-node` mot både `base` og gjeldende hovedgren.
 - [ ] `fate gate` og `fate merge` er implementert i `fate` CLI med `--json` og tekstutdata, og `fate merge` nekter ikke-fast-forward og avviser ved regelbrudd uten å røre hovedgrenen.
 - [ ] Tester dekker alle reglene: `approved`-endring, ny node med `approved: true`, slettet plan-fil, `status: done` fra agent, `backlog → active` fra agent (tillatt), maskinsti, ugyldig `plan/`, samt tilfellene der hovedgrenen har gått videre med ny godkjenning, ny `done` eller tilbakekalt godkjenning.
-- [ ] `Transition.swift` og `TransitionTests.swift` avviser `complete` for alt annet enn `.human` i samsvar med `docs/schema/plan-node.md`.
+- [x] `Transition.swift` og `TransitionTests.swift` avviser `complete` for alt annet enn `.human` i samsvar med `docs/schema/plan-node.md`.
 - [ ] Verifisert ende-til-ende i et midlertidig git-repo med separat agent-klone (`git fetch` + `fate merge`); logg står i `## Notat` uten maskinstier.
 - [ ] `swift test` og `fate check plan` er grønne.
