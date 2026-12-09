@@ -97,6 +97,9 @@ func run(_ args: [String]) -> Int32 {
     case .guardGit(let mode, let repo):
         return GitFloorCommand.run(mode: mode, repo: repo)
 
+    case .gate(let options):
+        return GateCommand.run(options)
+
     case .scan(let repo, let format, let pool, let profile):
         let options = ScanOptions(pool: pool ?? ProcessInfo.processInfo.environment["FATE_POOL"], profile: profile)
         let report: ScanReport

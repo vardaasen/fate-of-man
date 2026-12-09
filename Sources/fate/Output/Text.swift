@@ -86,6 +86,19 @@ enum TextOutput {
         return lines.joined(separator: "\n")
     }
 
+    static func gate(_ report: GateReport) -> String {
+        let range = "\(report.baseOID.short)..\(report.headOID.short)"
+        if report.passed {
+            return "OK  \(range) (main: \(report.mainOID.short), \(report.commitsChecked) commits, \(report.filesChanged) filer)"
+        }
+        var lines = ["AVVIST  \(range) (main: \(report.mainOID.short), \(report.violations.count) brudd)"]
+        for v in report.violations {
+            let commitPart = v.commit.map { " (\($0.short))" } ?? ""
+            lines.append("  [\(v.rule.rawValue)]\(commitPart) \(v.message)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     private static func diagnosticLine(_ d: Diagnostic) -> String {
         let at = d.line.map { " (linje \($0))" } ?? ""
         let file = d.file.map { "\($0): " } ?? ""

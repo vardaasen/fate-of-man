@@ -26,8 +26,9 @@ enum InitCommand {
             printError("fate init: \(error.message)")
             return 2
         }
-        let current = GitFloorCommand.git(["-C", root, "config", "--local", "--get", "core.hooksPath"])
-            .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let runner = GitRunner(repo: root)
+        let current = (try? runner.run(["config", "--local", "--get", "core.hooksPath"]))
+            .map { $0.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) }
         let hooksPath = HooksPathStep.decide(plan: plan, current: current)
 
         if !options.dryRun {
@@ -40,7 +41,7 @@ enum InitCommand {
                 }
             }
             if case .set(let dir) = hooksPath,
-               GitFloorCommand.git(["-C", root, "config", "--local", "core.hooksPath", dir]) == nil {
+               (try? runner.run(["config", "--local", "core.hooksPath", dir])) == nil {
                 printError("fate init: kunne ikke sette lokal core.hooksPath til \(dir)")
                 return 2
             }
@@ -62,8 +63,7 @@ enum InitCommand {
             printError("fate init: `\(repo)` er ikke en katalog")
             return nil
         }
-        guard let top = GitFloorCommand.git(["-C", physical, "rev-parse", "--show-toplevel"])
-            .flatMap({ try? PathResolution.physical(String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .newlines)) }) else {
+        guard let top = try? GitRunner.repoRoot(from: physical) else {
             printError("fate init: `\(repo)` er ikke et git-repo (kjør `git init` først)")
             return nil
         }

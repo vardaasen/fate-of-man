@@ -6,24 +6,30 @@ import Foundation
 enum GitFloorCommand {
     static func run(mode: GitMode, repo: String?) -> Int32 {
         let start = repo ?? FileManager.default.currentDirectoryPath
-        guard let top = git(["-C", start, "rev-parse", "--show-toplevel"]).flatMap({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .newlines) }),
-              let root = try? PathResolution.physical(top) else {
-            printError("fate guard --git: fant ikke git-repo fra \(start)")
+        let root: String
+        do throws(GitError) {
+            root = try GitRunner.repoRoot(from: start)
+        } catch {
+            printError("fate guard --git: \(error.message)")
             return 2
         }
+        let runner = GitRunner(repo: root)
         let listArgs = mode == .staged
             ? ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]
             : ["ls-files", "-z"]
-        guard let list = git(["-C", root] + listArgs) else {
-            printError("fate guard --git: kunne ikke liste filer")
+        let list: Data
+        do throws(GitError) {
+            list = try runner.run(listArgs).stdout
+        } catch {
+            printError("fate guard --git: kunne ikke liste filer (\(error.message))")
             return 2
         }
         let paths = list.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
         let rules = GuardEngine.rules(for: .everyone)
         var denied = 0
         for rel in paths {
-            let data = mode == .staged
-                ? git(["-C", root, "show", ":\(rel)"])
+            let data: Data? = mode == .staged
+                ? (try? runner.run(["show", ":\(rel)"]).stdout)
                 : FileManager.default.contents(atPath: root + "/" + rel)
             // Binærfiler og filer som ikke kan leses (for eksempel slettede undermoduler) hoppes over.
             guard let data, !data.contains(0), let text = String(data: data, encoding: .utf8) else { continue }
@@ -39,19 +45,5 @@ enum GitFloorCommand {
             return 1
         }
         return 0
-    }
-
-    /// Kjører git og gir stdout, eller `nil` ved feil.
-    static func git(_ args: [String]) -> Data? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["git"] + args
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return p.terminationStatus == 0 ? data : nil
     }
 }

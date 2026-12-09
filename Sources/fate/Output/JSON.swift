@@ -141,6 +141,33 @@ struct ScanData: Encodable {
     }
 }
 
+struct GateData: Encodable {
+    let baseOID: CommitOID
+    let headOID: CommitOID
+    let mainOID: CommitOID
+    let commitsChecked: Int
+    let filesChanged: Int
+    let violations: [GateViolation]
+
+    private enum CodingKeys: String, CodingKey {
+        case baseOID = "base_oid"
+        case headOID = "head_oid"
+        case mainOID = "main_oid"
+        case commitsChecked = "commits_checked"
+        case filesChanged = "files_changed"
+        case violations
+    }
+
+    init(_ r: GateReport) {
+        baseOID = r.baseOID
+        headOID = r.headOID
+        mainOID = r.mainOID
+        commitsChecked = r.commitsChecked
+        filesChanged = r.filesChanged
+        violations = r.violations
+    }
+}
+
 enum JSONOutput {
     static func render(_ value: some Encodable) -> String {
         let encoder = JSONEncoder()

@@ -27,6 +27,7 @@ enum Command: Equatable {
     case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
     case guardHook(harness: String, repo: String?)
     case guardGit(mode: GitMode, repo: String?)
+    case gate(GateOptions)
     case initRepo(InitOptions)
     case tui(repo: String, ascii: Bool)
     case detect(dir: String, format: OutputFormat)
@@ -58,6 +59,11 @@ enum Arguments {
       fate guard --git <staged|tracked> [--repo <katalog>]
                                                     Git-gulv (pre-commit og CI): bare regler som gjelder
                                                     alle (no-machine-paths), aldri approved-vern.
+      fate gate <base>..<head>|<gren> --main <ref> [--repo <katalog>] [--json]
+                                                    Grensekontroll på en agent-gren eller et commit-spenn:
+                                                    no-machine-paths, protect-approved og statusoverganger
+                                                    per commit; sletting, plan-sjekk og executable-node
+                                                    mot snittet av base og --main på nettodiffen.
       fate init --profile <navn> [--repo <katalog>] [--pool <katalog>] [--name <prosjekt>]
                 [--dry-run] [--force] [--json]
                                                     Setter opp et git-repo fra poolens profil (kopieringstabellen
@@ -117,6 +123,43 @@ enum Arguments {
             default:
                 throw UsageError(message: "`guard` krever enten --harness <navn> eller --git staged|tracked")
             }
+        case "gate":
+            var rest = rest
+            guard let main = try value(of: "--main", in: &rest) else {
+                throw UsageError(message: "`gate` krever --main <ref>")
+            }
+            let repo = try value(of: "--repo", in: &rest)
+            var positional: [String] = []
+            var jsonCount = 0
+            for a in rest {
+                if a == "--json" {
+                    jsonCount += 1
+                } else if a.hasPrefix("-") {
+                    throw UsageError(message: "ukjent flagg `\(a)` for `gate`")
+                } else {
+                    positional.append(a)
+                }
+            }
+            guard jsonCount <= 1 else {
+                throw UsageError(message: "--json er gitt flere ganger for `gate`")
+            }
+            guard positional.count == 1 else {
+                throw UsageError(message: "`gate` krever nøyaktig ett mål (<base>..<head> eller <gren>)")
+            }
+            let rawTarget = positional[0]
+            let target: GateTarget
+            if rawTarget.contains("...") {
+                throw UsageError(message: "`gate` bruker to punktum (<base>..<head>), ikke tre")
+            } else if rawTarget.contains("..") {
+                let parts = rawTarget.split(separator: "..", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+                    throw UsageError(message: "ugyldig commit-spenn `\(rawTarget)` (forventet <base>..<head>)")
+                }
+                target = .range(base: parts[0], head: parts[1])
+            } else {
+                target = .branch(name: rawTarget)
+            }
+            return .gate(GateOptions(target: target, main: main, repo: repo, format: jsonCount == 1 ? .json : .text))
         case "init":
             var rest = rest
             guard let profile = try value(of: "--profile", in: &rest) else {

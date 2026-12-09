@@ -1,0 +1,80 @@
+import FateCore
+import Foundation
+
+/// Målet som `fate gate` skal kontrollere. Ref-navn oppløses til `CommitOID` før `GateInput` bygges.
+enum GateTarget: Equatable {
+    case range(base: String, head: String)
+    case branch(name: String)
+}
+
+/// Valg for `fate gate`. `--main` er alltid påkrevd.
+struct GateOptions: Equatable {
+    var target: GateTarget
+    var main: String
+    var repo: String?
+    var format: OutputFormat = .text
+}
+
+/// `fate gate <base>..<head>|<gren> --main <ref> [--repo <katalog>] [--json]`
+enum GateCommand {
+    static func run(_ options: GateOptions) -> Int32 {
+        let start = options.repo ?? FileManager.default.currentDirectoryPath
+        let input: GateInput
+        do throws(GitError) {
+            let root = try GitRunner.repoRoot(from: start)
+            let runner = GitRunner(repo: root)
+            let mainOID = try runner.resolveCommit(options.main)
+            let baseOID: CommitOID
+            let headOID: CommitOID
+            switch options.target {
+            case .range(let baseRef, let headRef):
+                baseOID = try runner.resolveCommit(baseRef)
+                headOID = try runner.resolveCommit(headRef)
+            case .branch(let branchRef):
+                headOID = try runner.resolveCommit(branchRef)
+                baseOID = try runner.mergeBase(mainOID, headOID)
+            }
+            input = try loadInput(runner: runner, baseOID: baseOID, headOID: headOID, mainOID: mainOID)
+        } catch {
+            printError("fate gate: \(error.message)")
+            return 2
+        }
+
+        let report = GateEngine.evaluate(input)
+        if options.format == .json {
+            print(JSONOutput.render(Envelope(command: "gate", ok: report.passed, diagnostics: [], data: GateData(report))))
+        } else {
+            print(TextOutput.gate(report))
+        }
+        return report.passed ? 0 : 1
+    }
+
+    /// Bygger komplett `GateInput` fra oppløste commit-OID-er (gjenbrukes av `fate merge`).
+    static func loadInput(
+        runner: GitRunner,
+        baseOID: CommitOID,
+        headOID: CommitOID,
+        mainOID: CommitOID
+    ) throws(GitError) -> GateInput {
+        let basePlan = try runner.planSnapshot(at: baseOID)
+        let headPlan = try runner.planSnapshot(at: headOID)
+        let mainPlan = try runner.planSnapshot(at: mainOID)
+        let changes = try runner.diffChanges(base: baseOID, head: headOID)
+        let commitOIDs = try runner.revList(base: baseOID, head: headOID)
+        var commits: [CommitDiff] = []
+        commits.reserveCapacity(commitOIDs.count)
+        for oid in commitOIDs {
+            commits.append(CommitDiff(oid: oid, changes: try runner.commitChanges(at: oid)))
+        }
+        return GateInput(
+            baseOID: baseOID,
+            headOID: headOID,
+            mainOID: mainOID,
+            basePlan: basePlan,
+            headPlan: headPlan,
+            mainPlan: mainPlan,
+            changes: changes,
+            commits: commits
+        )
+    }
+}
