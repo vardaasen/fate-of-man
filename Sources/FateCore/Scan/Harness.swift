@@ -29,8 +29,8 @@ struct InstalledSkill: Sendable, Hashable {
 enum Harness {
     static let settingsFiles = [".claude/settings.json", ".claude/settings.local.json"]
     static let skillDirectories = [".claude/skills", ".agents/skills"]
-    /// Verktøyene Claude Code kan bruke til å endre filer (filverktøy + skall).
-    static let requiredPreTools = ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"]
+    /// Filverktøyene i Claude Code som kan endre filer (skall dekkes ikke statisk etter ADR-005).
+    static let requiredPreTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
 
     /// Leser `PreToolUse`- og `PostToolUse`-hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
     static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], postHooks: [WiredHook], findings: [Finding]) {

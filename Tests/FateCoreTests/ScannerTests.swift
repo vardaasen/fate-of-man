@@ -61,7 +61,9 @@ struct ScannerTests {
         let repo = try TempRepo.healthy()
         let r = try repo.scan()
         #expect(r.ok, "\(r.findings) \(r.contractDrift) \(r.avoidTerms)")
-        #expect(r.layers.map(\.enforcement) == [.mykRegel, .hardPort, .hardPort, .hardPort, .mangler])
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
+        #expect(harness(r, .claudeCode).wired)
+        #expect(enforcement(harness(r, .claudeCode)) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
         #expect(r.planDiagnostics == [])
         #expect(r.notes.contains { $0.contains("profilsjekk hoppet over") })
         #expect(r.profile == nil)
@@ -109,20 +111,21 @@ struct ScannerTests {
     }
 
     @Test func manglendeBashEllerPostToolUseGirIkkeHardPort() throws {
-        // Bare filverktøy (uten Bash): ikke hard_port, gir matcherIncomplete og myk_regel.
-        let noBash = try TempRepo.healthy()
-        try noBash.write(".claude/settings.json", """
-        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        // Bare filverktøy i PreToolUse (uten Bash) pluss PostToolUse: gyldig filverktøy-port for Claude Code,
+        // men samlet kontroll-lag på L2–L4 forblir myk_regel (ADR-005).
+        let fileToolsOnly = try TempRepo.healthy()
+        try fileToolsOnly.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
         """)
-        let r1 = try noBash.scan()
-        #expect(!r1.ok)
+        let r1 = try fileToolsOnly.scan()
+        #expect(r1.ok, "\(r1.findings)")
         let c1 = harness(r1, .claudeCode)
-        #expect(!c1.wired)
-        #expect(!c1.layers.contains { $0.enforcement == .hardPort })
-        #expect(c1.findings.map(\.code) == [.matcherIncomplete])
-        #expect(c1.findings.first?.message.contains("Bash") == true)
+        #expect(c1.wired)
+        #expect(enforcement(c1) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+        #expect(c1.evidence.allSatisfy { $0.coverage == .harness(.claudeCode, .fileTools) })
+        #expect(r1.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
 
-        // Bash i PreToolUse, men uten PostToolUse for Bash: heller ikke hard_port.
+        // PostToolUse for Bash mangler: fortsatt avvist til FOM-18.
         let noPost = try TempRepo.healthy()
         try noPost.write(".claude/settings.json", """
         {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
@@ -134,6 +137,40 @@ struct ScannerTests {
         #expect(!c2.layers.contains { $0.enforcement == .hardPort })
         #expect(c2.findings.map(\.code) == [.matcherIncomplete])
         #expect(c2.findings.first?.message.contains("PostToolUse") == true)
+    }
+
+    @Test func bareEnHarnessKobletLofterIkkeKontrollLagene() throws {
+        let repo = try TempRepo.healthy()
+        let r = try repo.scan()
+        #expect(harness(r, .claudeCode).wired)
+        #expect(enforcement(harness(r, .claudeCode)) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+        #expect(!harness(r, .agy).wired)
+        #expect(!harness(r, .copilot).wired)
+        #expect(!harness(r, .git).wired)
+        #expect(layer(r, .l2).enforcement == .mykRegel)
+        #expect(layer(r, .l3).enforcement == .mykRegel)
+        #expect(layer(r, .l4).enforcement == .mykRegel)
+    }
+
+    @Test func alleHarnesserOgGitHooksGirFortsattMykRegelPaKontrollLagene() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".agents/hooks.json", readText(repoRoot.appending(path: "pool/hooks/hooks.example.json")))
+        try repo.write(".agents/hooks/fate-guard-agy.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        try repo.write(".github/hooks/fate-guard.json", readText(repoRoot.appending(path: "pool/hooks/copilot-hooks.example.json")))
+        try repo.write(".github/hooks/fate-guard-copilot.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        try repo.write(".git/HEAD", "ref: refs/heads/main\n")
+        try repo.write(".git/hooks/pre-commit", readText(repoRoot.appending(path: "pool/git-hooks/pre-commit")), executable: true)
+        try repo.write(".git/hooks/pre-merge-commit", readText(repoRoot.appending(path: "pool/git-hooks/pre-merge-commit")), executable: true)
+
+        let r = try repo.scan()
+        #expect(r.ok, "\(r.findings)")
+        #expect(harness(r, .claudeCode).wired)
+        #expect(harness(r, .agy).wired)
+        #expect(harness(r, .copilot).wired)
+        #expect(harness(r, .git).wired)
+        #expect(enforcement(harness(r, .git)) == ["L2 myk_regel", "L3 myk_regel", "L4 myk_regel"])
+        // Uten verifiserbar OS-isolasjon forblir L2–L4 myk_regel i sammendraget.
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
     }
 
     @Test func skills() throws {

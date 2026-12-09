@@ -193,13 +193,14 @@ struct AgentPorts: View {
     static func name(_ id: HarnessID) -> String { id.displayName }
 }
 
-/// Git-gulvet (`pre-commit`) gjelder alle, også mennesker. Det dekker bare L3 og L4.
+/// Git-gulvet (`pre-commit` og `pre-merge-commit`) gjelder alle, også mennesker.
 struct GitFloor: View {
     let report: HarnessReport
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Git-gulv (`pre-commit`)").font(.subheadline.bold())
+            Text("Git-gulv (`pre-commit` / `pre-merge-commit`)").font(.subheadline.bold())
+            row(.l2, check: "`fate gate`")
             row(.l3, check: "`fate check`")
             row(.l4, check: "`no-machine-paths`")
             ForEach(Array(report.findings.enumerated()), id: \.offset) { _, finding in

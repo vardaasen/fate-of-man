@@ -32,8 +32,8 @@ public enum Scanner {
 
         var evidence: [ControlLayer: [Evidence]] = [:]
         var findings: [ControlLayer: [Finding]] = [:]
-        func add(_ layer: ControlLayer, _ e: Enforcement, _ path: String, _ detail: String, _ harness: HarnessID? = nil) {
-            evidence[layer, default: []].append(Evidence(enforcement: e, path: path, detail: detail, harness: harness))
+        func add(_ layer: ControlLayer, _ e: Enforcement, _ path: String, _ detail: String, _ coverage: EvidenceCoverage = .allActors) {
+            evidence[layer, default: []].append(Evidence(enforcement: e, path: path, detail: detail, coverage: coverage))
         }
         func fail(_ layer: ControlLayer, _ code: FindingCode, _ path: String?, _ message: String) {
             findings[layer, default: []].append(Finding(code: code, path: path, message: message))
@@ -138,13 +138,13 @@ public enum Scanner {
                 fail(hook.layers[0], .matcherIncomplete, hook.settingsFile, msg)
                 claudeFindings.append(Finding(code: .matcherIncomplete, path: hook.settingsFile, message: msg))
                 let detail = "PreToolUse-hook \(hook.name) (\(gaps.joined(separator: "; ")))"
-                for layer in hook.layers { add(layer, .mykRegel, hook.settingsFile, detail, .claudeCode) }
+                for layer in hook.layers { add(layer, .mykRegel, hook.settingsFile, detail, .harness(.claudeCode, .fileTools)) }
                 continue
             }
             let detail = isFateGuard
                 ? "PreToolUse- og PostToolUse-hook \(hook.name) (matcher \(hook.matcher))"
                 : "PreToolUse-hook \(hook.name) (matcher \(hook.matcher))"
-            for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail, .claudeCode) }
+            for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail, .harness(.claudeCode, .fileTools)) }
         }
 
         // agy-hooks (.agents/hooks.json), Copilot-hooks (.github/hooks/) og git-gulvet (pre-commit).
@@ -160,7 +160,7 @@ public enum Scanner {
             let layer = skill.layer ?? (skill.humanOnly ? .l2 : nil)
             guard let layer else { continue }
             if skill.humanOnly && skill.claudeCode {
-                add(layer, .hardPort, skill.path, "skill \(skill.name): bare mennesket kan starte den (Claude Code)", .claudeCode)
+                add(layer, .hardPort, skill.path, "skill \(skill.name): bare mennesket kan starte den (Claude Code)", .harness(.claudeCode, .skillInvocation))
             } else {
                 add(layer, .mykRegel, skill.path, "skill \(skill.name)")
             }
@@ -213,13 +213,13 @@ public enum Scanner {
 
         let layers = ControlLayer.allCases.map { layer in
             let ev = evidence[layer] ?? []
-            return LayerReport(layer: layer, enforcement: ev.map(\.enforcement).max() ?? .mangler,
+            return LayerReport(layer: layer, enforcement: Self.layerEnforcement(ev),
                                evidence: ev, findings: findings[layer] ?? [])
         }
-        // Per harness: hard port bare der harnessen selv har en gyldig port; ellers det som gjelder alle.
+        // Per harness: egen kobling viser sitt reelle nivå; uten eget bevis faller raden tilbake.
         let stopPort = agents?.localizedCaseInsensitiveContains("stopp-port") ?? false
         func fallback(_ layer: ControlLayer, _ harness: HarnessID) -> Enforcement {
-            // Git-gulvet har ingen myk regel å falle tilbake på: uten pre-commit skjer ingenting ved commit.
+            // Git-gulvet har ingen myk regel å falle tilbake på: uten hook skjer ingenting ved commit/merge.
             if harness == .git { return .mangler }
             switch layer {
             case .l2: return stopPort ? .mykRegel : .mangler
@@ -233,17 +233,31 @@ public enum Scanner {
             .copilot: copilot.findings.map(\.1),
             .git: git.findings.map(\.1),
         ]
-        let harnesses = [(HarnessID.claudeCode, [ControlLayer.l2, .l3, .l4]), (.agy, [.l2, .l3, .l4]), (.copilot, [.l2, .l3, .l4]), (.git, [.l3, .l4])].map { id, covered in
+        let harnesses = [(HarnessID.claudeCode, [ControlLayer.l2, .l3, .l4]), (.agy, [.l2, .l3, .l4]), (.copilot, [.l2, .l3, .l4]), (.git, [.l2, .l3, .l4])].map { id, covered in
             let own = ControlLayer.allCases.flatMap { evidence[$0] ?? [] }.filter { $0.harness == id }
-            let hard = Set(ControlLayer.allCases.filter { layer in (evidence[layer] ?? []).contains { $0.harness == id && $0.enforcement == .hardPort } })
-            let layers = covered.map { HarnessLayer(layer: $0, enforcement: hard.contains($0) ? .hardPort : fallback($0, id)) }
+            let layers = covered.map { layer in
+                let ownOnLayer = (evidence[layer] ?? []).filter { $0.harness == id }
+                let enforcement = ownOnLayer.map(\.enforcement).max() ?? fallback(layer, id)
+                return HarnessLayer(layer: layer, enforcement: enforcement)
+            }
+            let wired = id == .git ? !own.isEmpty : own.contains { $0.enforcement == .hardPort }
             var seen = Set<Evidence>()
-            return HarnessReport(harness: id, wired: !hard.isEmpty, layers: layers,
+            return HarnessReport(harness: id, wired: wired, layers: layers,
                                  evidence: own.filter { seen.insert($0).inserted }, findings: harnessFindings[id] ?? [])
         }
 
         return ScanReport(layers: layers, harnesses: harnesses, contractDrift: drift, avoidTerms: avoidHits, avoidUnchecked: unchecked,
                           profile: profile, planDiagnostics: planDiagnostics, notes: notes)
+    }
+
+    /// Samlet håndheving for ett kontroll-lag: `hard_port` bare når et bevis med `hard_port` dekker
+    /// alle aktører (`.allActors`). Bevis bundet til én harness eller git-hooks alene gir `myk_regel`.
+    static func layerEnforcement(_ evidence: [Evidence]) -> Enforcement {
+        guard !evidence.isEmpty else { return .mangler }
+        if evidence.contains(where: { $0.enforcement == .hardPort && $0.coverage == .allActors }) {
+            return .hardPort
+        }
+        return .mykRegel
     }
 
     private static func hasHeading(_ text: String, containing word: String) -> Bool {

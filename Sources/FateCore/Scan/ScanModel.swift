@@ -18,29 +18,103 @@ public enum Enforcement: String, Sendable, Hashable, Codable, Comparable {
     public static func < (a: Enforcement, b: Enforcement) -> Bool { a.rank < b.rank }
 }
 
-/// Bevis for at et kontroll-lag håndheves, med stien som beviser det.
+/// Hvilke verktøy eller mekanismer en harness-kobling dekker.
+public enum HarnessScope: String, Sendable, Hashable, Codable {
+    case fileTools = "file_tools"
+    case skillInvocation = "skill_invocation"
+}
+
+/// Hvilken git-hendelse en git-hook dekker.
+public enum GitHookScope: String, Sendable, Hashable, Codable {
+    case commit
+    case mergeCommit = "merge_commit"
+}
+
+/// Hvilke aktører og skriveveier et bevis dekker. Et kontroll-lag blir `hard_port` bare når
+/// dekningen gjelder `allActors` med `hard_port`.
+public enum EvidenceCoverage: Sendable, Hashable, Codable {
+    case allActors
+    case harness(HarnessID, HarnessScope)
+    case gitHook(GitHookScope)
+
+    public var harnessID: HarnessID? {
+        switch self {
+        case .allActors: nil
+        case .harness(let id, _): id
+        case .gitHook: .git
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, harness, scope }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .allActors:
+            try c.encode("all_actors", forKey: .kind)
+        case .harness(let id, let scope):
+            try c.encode("harness", forKey: .kind)
+            try c.encode(id, forKey: .harness)
+            try c.encode(scope, forKey: .scope)
+        case .gitHook(let scope):
+            try c.encode("git_hook", forKey: .kind)
+            try c.encode(scope, forKey: .scope)
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(String.self, forKey: .kind)
+        switch kind {
+        case "all_actors":
+            self = .allActors
+        case "harness":
+            let id = try c.decode(HarnessID.self, forKey: .harness)
+            let scope = try c.decode(HarnessScope.self, forKey: .scope)
+            self = .harness(id, scope)
+        case "git_hook":
+            let scope = try c.decode(GitHookScope.self, forKey: .scope)
+            self = .gitHook(scope)
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "ukjent coverage kind: \(kind)")
+        }
+    }
+}
+
+/// Bevis for at et kontroll-lag håndheves, med stien og dekningen som beviser det.
 public struct Evidence: Sendable, Hashable, Codable {
     public let enforcement: Enforcement
     public let path: String
     public let detail: String
-    /// Harnessen beviset gjelder, eller `nil` når det gjelder alle (for eksempel AGENTS.md).
-    public let harness: HarnessID?
+    public let coverage: EvidenceCoverage
 
-    init(enforcement: Enforcement, path: String, detail: String, harness: HarnessID? = nil) {
+    /// Avledet fra `coverage`: harnessen beviset gjelder, eller `nil` når det gjelder alle aktører.
+    public var harness: HarnessID? { coverage.harnessID }
+
+    init(enforcement: Enforcement, path: String, detail: String, coverage: EvidenceCoverage = .allActors) {
         self.enforcement = enforcement
         self.path = path
         self.detail = detail
-        self.harness = harness
+        self.coverage = coverage
     }
 
-    private enum CodingKeys: String, CodingKey { case enforcement, path, detail, harness }
+    private enum CodingKeys: String, CodingKey { case enforcement, path, detail, coverage, harness }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(enforcement, forKey: .enforcement)
         try c.encode(path, forKey: .path)
         try c.encode(detail, forKey: .detail)
-        try c.encode(harness, forKey: .harness) // null når beviset gjelder alle
+        try c.encode(coverage, forKey: .coverage)
+        try c.encode(harness, forKey: .harness) // avledet felt: null når beviset gjelder alle aktører
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enforcement = try c.decode(Enforcement.self, forKey: .enforcement)
+        path = try c.decode(String.self, forKey: .path)
+        detail = try c.decode(String.self, forKey: .detail)
+        coverage = try c.decode(EvidenceCoverage.self, forKey: .coverage)
     }
 }
 

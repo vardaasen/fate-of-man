@@ -29,7 +29,7 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 ## Snitt
 - [ ] **Snitt 1: Valg av isolasjonsmekanisme og mal i `pool/`** (venter på resultatene fra Prøve B og Prøve M i issue #10).
 - [x] **Snitt 2: Miljørensing i `GitRunner`, `pool/git-hooks/pre-merge-commit` og kopieringstabeller** (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` fjernes i barneprosessene; fail-closed `pre-merge-commit` i `pool/git-hooks/` og i `solo-ux`/`fler-agent`; tester med ekte `git merge --no-ff` og satt `GIT_DIR`).
-- [ ] **Snitt 3: Worktree-støtte i `GitFloor.scan` og ærlig `fate scan`** (behold streng repo-grense i `RootedReader` med merknad for worktree, sjekk `pre-merge-commit`, og innfør dekningsfelt som sum-type per `Evidence` som erstatter `max()` i `Scanner.swift`).
+- [x] **Snitt 3: Worktree-støtte i `GitFloor.scan` og ærlig `fate scan`** (behold streng repo-grense i `RootedReader` med merknad for worktree, sjekk `pre-merge-commit`, og innfør dekningsfelt som sum-type per `Evidence` som erstatter `max()` i `Scanner.swift`).
 - [ ] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
 
 ## Definition of Done
@@ -39,3 +39,8 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 - [ ] `GitFloor.scan` støtter `.git` som fil, og `fate scan` rapporterer ærlig (`myk_regel` når OS-isolasjon ikke kan kontrolleres statisk, aldri `hard_port` for ren `git worktree`). Det er dekket av enhetstester.
 - [ ] `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` er oppdatert uten nye `_Avoid_`-treff.
 - [ ] `swift test` og `fate check plan` er grønne.
+
+## Notat
+
+### Ærlig `fate scan` (Snitt 3)
+Kontroll-lagenes samlede `enforcement` krever dekning for alle aktører (`allActors`). L2–L4 blir derfor `myk_regel` inntil OS-isolasjonen kan verifiseres. Git-raden dekker nå også L2 via `pre-merge-commit`.

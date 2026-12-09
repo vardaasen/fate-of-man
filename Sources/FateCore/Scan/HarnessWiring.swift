@@ -23,8 +23,8 @@ func hookLayers(_ name: String) -> [ControlLayer] {
 /// tom stdout. Hooken kjører i katalogen med `hooks.json`.
 enum AgyWiring {
     static let directories = [".agents", ".agent", "_agents", "_agent"]
-    /// Verktøyene i agy som kan endre filer (filverktøy + skall).
-    static let requiredTools = ["edit_file", "write_file", "run_command"]
+    /// Filverktøyene i agy som kan endre filer (skall dekkes ikke statisk etter ADR-005).
+    static let requiredTools = ["edit_file", "write_file"]
 
     static func scan(_ repo: some RepoReader) -> WiringResult {
         var result = WiringResult()
@@ -81,13 +81,15 @@ enum AgyWiring {
                 message: "agy-hook \(name) (\(hookName)): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")))
             for layer in layers {
                 result.evidence.append((layer, Evidence(enforcement: .mykRegel, path: file,
-                                                        detail: "\(how) (matcher \(matcher); dekker ikke \(missingTools.joined(separator: ", ")))", harness: .agy)))
+                                                        detail: "\(how) (matcher \(matcher); dekker ikke \(missingTools.joined(separator: ", ")))",
+                                                        coverage: .harness(.agy, .fileTools))))
             }
             return
         }
         for layer in layers {
             result.evidence.append((layer, Evidence(enforcement: .hardPort, path: file,
-                                                    detail: "\(how) (matcher \(matcher))", harness: .agy)))
+                                                    detail: "\(how) (matcher \(matcher))",
+                                                    coverage: .harness(.agy, .fileTools))))
         }
     }
 
@@ -138,7 +140,7 @@ enum CopilotWiring {
     static let settingsFiles = [".github/copilot/settings.json", ".github/copilot/settings.local.json"]
     /// Copilot leser også `disableAllHooks` og `disabledHooks` herfra.
     static let claudeSettingsFiles = [".claude/settings.json", ".claude/settings.local.json"]
-    static let requiredTools = ["create", "edit", "apply_patch", "bash"]
+    static let requiredTools = ["create", "edit", "apply_patch"]
 
     static func scan(_ repo: some RepoReader) -> (result: WiringResult, notes: [String]) {
         var result = WiringResult()
@@ -214,18 +216,21 @@ enum CopilotWiring {
             fail(.matcherIncomplete, source, "Copilot-hook \(hookName): matcher \"\(matcher)\" dekker ikke \(missingTools.joined(separator: ", "))")
             let detail = "\(how) (matcher \(matcher.isEmpty ? "<alle>" : matcher); dekker ikke \(missingTools.joined(separator: ", ")); bare i klarert mappe; tidsavbrudd slipper kallet gjennom)"
             for l in hookLayers(hookName) {
-                result.evidence.append((l, Evidence(enforcement: .mykRegel, path: source, detail: detail, harness: .copilot)))
+                result.evidence.append((l, Evidence(enforcement: .mykRegel, path: source, detail: detail,
+                                                    coverage: .harness(.copilot, .fileTools))))
             }
             return
         }
         let detail = "\(how) (matcher \(matcher.isEmpty ? "<alle>" : matcher); bare i klarert mappe; tidsavbrudd slipper kallet gjennom)"
         if let disabledList {
             fail(.hookDisabled, disabledList, "disabledHooks i \(disabledList) er ikke tom. Innholds-hashen er udokumentert, så det kan ikke avgjøres om \(hookName) er slått av")
-            result.evidence.append((layer, Evidence(enforcement: .mykRegel, path: source, detail: detail + "; kan stå i disabledHooks", harness: .copilot)))
+            result.evidence.append((layer, Evidence(enforcement: .mykRegel, path: source, detail: detail + "; kan stå i disabledHooks",
+                                                    coverage: .harness(.copilot, .fileTools))))
             return
         }
         for l in hookLayers(hookName) {
-            result.evidence.append((l, Evidence(enforcement: .hardPort, path: source, detail: detail, harness: .copilot)))
+            result.evidence.append((l, Evidence(enforcement: .hardPort, path: source, detail: detail,
+                                                coverage: .harness(.copilot, .fileTools))))
         }
     }
 
@@ -250,33 +255,78 @@ enum CopilotWiring {
     }
 }
 
-/// Git-gulvet: en `pre-commit`-hook som kjører `fate`. Gjelder alle, også mennesker.
+/// Git-gulvet (`pre-commit` og `pre-merge-commit`) gjelder alle, også mennesker.
+/// Etter ADR-005 kan git-hooks omgås med `--no-verify` og uten OS-isolasjon, og gir derfor `myk_regel`.
 enum GitFloor {
     static func scan(_ repo: some RepoReader) -> (result: WiringResult, notes: [String]) {
         var result = WiringResult()
-        // `.git` som fil (worktree) eller manglende: ikke noe å lese her.
-        guard repo.kind(of: ".git") == .directory else { return (result, []) }
+        var notes: [String] = []
+        switch repo.kind(of: ".git") {
+        case .missing:
+            return (result, [])
+        case .file:
+            return (result, [
+                "`.git` er en fil (git worktree): worktree er en bekvemmelighet, ikke isolasjon, og git-hooks og core.hooksPath er ukjente fordi konfigurasjonen ligger utenfor repo-roten",
+            ])
+        case .directory:
+            break
+        }
+
         var hooksDir = ".git/hooks"
         var caveat = "; et globalt core.hooksPath ville overstyrt .git/hooks og er ikke sjekket"
         if let path = hooksPath(repo.text(".git/config") ?? "") {
-            guard !path.hasPrefix("/"), !path.hasPrefix("~") else {
-                return (result, ["core.hooksPath peker utenfor repoet (\(path.hasPrefix("~") ? "~/…" : "absolutt sti")); git-gulvet er ikke sjekket"])
+            let segments = path.split(separator: "/")
+            guard !path.hasPrefix("/"), !path.hasPrefix("~"), !segments.contains("..") else {
+                return (result, ["core.hooksPath peker utenfor repoet (\(path.hasPrefix("~") ? "~/…" : "ekstern sti")); git-gulvet er ikke sjekket"])
             }
             hooksDir = path.hasPrefix("./") ? String(path.dropFirst(2)) : path
             caveat = ""
             while hooksDir.hasSuffix("/") { hooksDir.removeLast() }
         }
-        let hook = "\(hooksDir)/pre-commit"
-        guard let text = repo.text(hook), text.contains("fate") else { return (result, []) }
-        guard repo.isExecutable(hook) else {
-            result.findings.append((.l3, Finding(code: .hookNotExecutable, path: hook, message: "pre-commit er ikke kjørbar, så git hopper over den (chmod +x)")))
-            return (result, [])
+
+        var preCommitWired = false
+        let preCommit = "\(hooksDir)/pre-commit"
+        if let text = repo.text(preCommit), text.contains("fate") {
+            if repo.isExecutable(preCommit) {
+                preCommitWired = true
+                for layer in [ControlLayer.l3, .l4] {
+                    result.evidence.append((layer, Evidence(
+                        enforcement: .mykRegel,
+                        path: preCommit,
+                        detail: "git pre-commit med fate (ved commit, for alle; --no-verify overstyrer og OS-isolasjon kan ikke kontrolleres statisk\(caveat))",
+                        coverage: .gitHook(.commit)
+                    )))
+                }
+            } else {
+                result.findings.append((.l3, Finding(code: .hookNotExecutable, path: preCommit,
+                                                     message: "pre-commit er ikke kjørbar, så git hopper over den (chmod +x)")))
+            }
         }
-        for layer in [ControlLayer.l3, .l4] {
-            result.evidence.append((layer, Evidence(enforcement: .hardPort, path: hook,
-                detail: "git pre-commit med fate (ved commit, for alle; --no-verify overstyrer\(caveat))", harness: .git)))
+
+        var preMergePresent = false
+        let preMerge = "\(hooksDir)/pre-merge-commit"
+        if let text = repo.text(preMerge), text.contains("fate"), text.contains("gate") {
+            preMergePresent = true
+            if repo.isExecutable(preMerge) {
+                for layer in [ControlLayer.l2, .l3, .l4] {
+                    result.evidence.append((layer, Evidence(
+                        enforcement: .mykRegel,
+                        path: preMerge,
+                        detail: "git pre-merge-commit med fate gate (sikkerhetsnett ved merge-commits; fate merge dekker --ff-only, --no-verify overstyrer\(caveat))",
+                        coverage: .gitHook(.mergeCommit)
+                    )))
+                }
+            } else {
+                result.findings.append((.l2, Finding(code: .hookNotExecutable, path: preMerge,
+                                                     message: "pre-merge-commit er ikke kjørbar, så git hopper over den (chmod +x)")))
+            }
         }
-        return (result, [])
+
+        if preCommitWired && !preMergePresent {
+            notes.append("pre-merge-commit mangler i \(hooksDir); bruk `fate merge` for fast-forward og legg inn pre-merge-commit som sikkerhetsnett ved merge-commits")
+        }
+
+        return (result, notes)
     }
 
     /// `hooksPath` under `[core]` i `.git/config`.

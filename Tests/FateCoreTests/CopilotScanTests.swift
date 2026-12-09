@@ -13,7 +13,7 @@ func copilotRepo(_ hooksJSON: String?, script: Bool = true, executable: Bool = t
     return repo
 }
 
-func copilotHooks(matcher: String? = "create|edit|apply_patch|bash",
+func copilotHooks(matcher: String? = "create|edit|apply_patch",
                   bash: String = "\\\"$COPILOT_HOOK_DIR/fate-guard-copilot.sh\\\"", cwd: String? = nil) -> String {
     let m = matcher.map { ", \"matcher\": \"\($0)\"" } ?? ""
     let c = cwd.map { ", \"cwd\": \"\($0)\"" } ?? ""
@@ -24,26 +24,27 @@ func copilotHooks(matcher: String? = "create|edit|apply_patch|bash",
 
 @Suite("Skanner: Copilot CLI")
 struct CopilotScanTests {
-    @Test func copilotUtenBashErMykRegelMedFunn() throws {
-        // Pool-malen dekker ennå ikke bash (snitt 3), så skanneren gir ærlig matcherIncomplete og myk_regel.
+    @Test func copilotFilverktoyErHardPortForHarnessMenMykRegelPaKontrollLagene() throws {
+        // Pool-malen dekker create|edit|apply_patch: gyldig filverktøy-port for Copilot, men samlet L2–L4 er myk_regel (ADR-005).
         let r = try copilotRepo(readText(repoRoot.appending(path: "pool/hooks/copilot-hooks.example.json"))).scan()
-        #expect(!r.ok)
+        #expect(r.ok, "\(r.findings)")
         let copilot = harness(r, .copilot)
-        #expect(!copilot.wired)
-        #expect(!copilot.layers.contains { $0.enforcement == .hardPort })
-        #expect(copilot.findings.map(\.code) == [.matcherIncomplete])
-        #expect(copilot.findings.first?.message.contains("bash") == true)
-        #expect(copilot.evidence.allSatisfy { $0.enforcement == .mykRegel })
+        #expect(copilot.wired)
+        #expect(enforcement(copilot) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+        #expect(copilot.findings.isEmpty)
+        #expect(copilot.evidence.allSatisfy { $0.enforcement == .hardPort && $0.coverage == .harness(.copilot, .fileTools) })
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
     }
 
     @Test func copilotMedSkallDekningErHardPort() throws {
-        let r = try copilotRepo(copilotHooks()).scan()
+        let r = try copilotRepo(copilotHooks(matcher: "create|edit|apply_patch|bash")).scan()
         #expect(r.ok, "\(r.findings)")
         let copilot = harness(r, .copilot)
         #expect(copilot.wired && copilot.findings.isEmpty)
         #expect(enforcement(copilot) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
         #expect(copilot.evidence.allSatisfy { $0.detail.contains("tidsavbrudd") })
         #expect(!harness(r, .claudeCode).wired && !harness(r, .agy).wired)
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
     }
 
     @Test func utenKoblingErCopilotAldriHardPort() throws {
@@ -64,7 +65,7 @@ struct CopilotScanTests {
         #expect(harness(r, .claudeCode).wired)
     }
 
-    @Test(arguments: ["create|edit", "edit|apply_patch", "create|edit|apply_patch", "bash", "Edit|Write"])
+    @Test(arguments: ["create|edit", "edit|apply_patch", "bash", "Edit|Write"])
     func matcherSomIkkeDekkerAlleVerktøyene(_ matcher: String) throws {
         let r = try copilotRepo(copilotHooks(matcher: matcher)).scan()
         #expect(!r.ok)
@@ -73,7 +74,7 @@ struct CopilotScanTests {
         #expect(!copilot.layers.contains { $0.enforcement == .hardPort })
     }
 
-    @Test(arguments: [nil, "", ".*", "create|edit|apply_patch|bash"] as [String?])
+    @Test(arguments: [nil, "", ".*", "create|edit|apply_patch", "create|edit|apply_patch|bash"] as [String?])
     func matcherSomDekkerAlle(_ matcher: String?) throws {
         let copilot = harness(try copilotRepo(copilotHooks(matcher: matcher)).scan(), .copilot)
         #expect(copilot.wired && copilot.findings.isEmpty)
