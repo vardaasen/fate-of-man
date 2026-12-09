@@ -17,8 +17,17 @@ public enum GateEngine {
         let baseGraph = loadGraph(input.basePlan)
         let mainGraph = loadGraph(input.mainPlan)
 
-        // 1. Per-commit-kontroll: protect-approved, no-machine-paths og statusoverganger mot base.
+        // 1. Per-commit-kontroll: lineær historikk, protect-approved, no-machine-paths og statusoverganger mot base.
         for commit in input.commits {
+            if commit.isMerge {
+                violations.append(GateViolation(
+                    rule: .linearHistory,
+                    path: nil,
+                    commit: commit.oid,
+                    message: "agentgrenen må være lineær; rebase på hovedgrenen"
+                ))
+                continue
+            }
             for change in commit.changes.sorted(by: { $0.path < $1.path }) {
                 if let v = checkProtectApproved(change, basePlan: input.basePlan, commit: commit.oid) {
                     violations.append(v)

@@ -649,4 +649,31 @@ struct GateTests {
         #expect(rules.contains(.protectDone))
         #expect(rules.contains(.planDeleted))
     }
+
+    @Test func mergeCommitPaAgentgrenAvvisesMedLinearHistory() {
+        let plan = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "active", approved: true),
+        ])
+        let change = FileChange(path: "Sources/A.swift", kind: .added(.text("let a = 1\n")))
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.mainOID,
+            basePlan: plan,
+            headPlan: plan,
+            mainPlan: plan,
+            changes: [change],
+            commits: [
+                CommitDiff(oid: Self.c1OID, parentCount: 1, changes: [change]),
+                CommitDiff(oid: Self.headOID, parentCount: 2, changes: []),
+            ]
+        )
+
+        let report = GateEngine.evaluate(input)
+        #expect(!report.passed)
+        #expect(report.violations.count == 1)
+        #expect(report.violations[0].rule == .linearHistory)
+        #expect(report.violations[0].commit == Self.headOID)
+        #expect(report.violations[0].message == "agentgrenen må være lineær; rebase på hovedgrenen")
+    }
 }

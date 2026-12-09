@@ -27,6 +27,7 @@ public struct CommitOID: RawRepresentable, Sendable, Hashable, Codable, CustomSt
 
 /// Reglene `GateEngine` håndhever på en agent-gren.
 public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
+    case linearHistory = "linear-history"
     case executableNode = "executable-node"
     case protectApproved = "protect-approved"
     case protectDone = "protect-done"
@@ -63,10 +64,15 @@ public struct FileChange: Sendable, Hashable {
 /// Endringene innført av én enkelt commit i `base..head`.
 public struct CommitDiff: Sendable, Hashable {
     public let oid: CommitOID
+    /// Antall foreldre (mer enn 1 betyr en merge-commit, som avvises av `linear-history`).
+    public let parentCount: Int
     public let changes: [FileChange]
 
-    public init(oid: CommitOID, changes: [FileChange]) {
+    public var isMerge: Bool { parentCount > 1 }
+
+    public init(oid: CommitOID, parentCount: Int = 1, changes: [FileChange]) {
         self.oid = oid
+        self.parentCount = parentCount
         self.changes = changes
     }
 }

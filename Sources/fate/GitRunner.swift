@@ -51,6 +51,12 @@ private final class DataBox: @unchecked Sendable {
     var data = Data()
 }
 
+/// Én commit fra `git rev-list --parents` med antall foreldre.
+struct CommitEntry: Sendable, Equatable {
+    let oid: CommitOID
+    let parentCount: Int
+}
+
 /// Felles git-prosesskaller for CLI-målet (`Foundation.Process`, ingen eksterne pakker).
 /// `FateCore` starter aldri prosesser.
 struct GitRunner: Sendable {
@@ -67,6 +73,7 @@ struct GitRunner: Sendable {
         p.arguments = ["git"] + args
         let outPipe = Pipe()
         let errPipe = Pipe()
+        p.standardInput = FileHandle.nullDevice
         p.standardOutput = outPipe
         p.standardError = errPipe
         do {
@@ -136,21 +143,73 @@ struct GitRunner: Sendable {
         return oid
     }
 
-    /// Alle commits i `base..head` i kronologisk rekkefølge (`--reverse`).
-    func revList(base: CommitOID, head: CommitOID) throws(GitError) -> [CommitOID] {
-        let result = try run(["rev-list", "--reverse", "\(base.rawValue)..\(head.rawValue)"])
+    /// Alle commits i `base..head` i kronologisk rekkefølge (`--reverse`), med antall foreldre.
+    func revListWithParents(base: CommitOID, head: CommitOID) throws(GitError) -> [CommitEntry] {
+        let result = try run(["rev-list", "--reverse", "--parents", "\(base.rawValue)..\(head.rawValue)"])
         let lines = result.stdoutText.split(whereSeparator: \.isNewline)
-        var out: [CommitOID] = []
+        var out: [CommitEntry] = []
         out.reserveCapacity(lines.count)
         for line in lines {
-            let s = String(line).trimmingCharacters(in: .whitespaces)
-            guard !s.isEmpty else { continue }
-            guard let oid = CommitOID(s) else {
-                throw .invalidOID(ref: "\(base.short)..\(head.short)", output: s)
+            let parts = line.split(whereSeparator: \.isWhitespace)
+            guard let first = parts.first else { continue }
+            let raw = String(first)
+            guard let oid = CommitOID(raw) else {
+                throw .invalidOID(ref: "\(base.short)..\(head.short)", output: raw)
             }
-            out.append(oid)
+            out.append(CommitEntry(oid: oid, parentCount: max(0, parts.count - 1)))
         }
         return out
+    }
+
+    /// Nåværende sjekket-ut gren (kort navn), eller `nil` ved detached HEAD.
+    func currentBranch() throws(GitError) -> String? {
+        let result = try runAllowingFailure(["symbolic-ref", "--quiet", "HEAD"])
+        if result.exitCode == 1 {
+            return nil
+        }
+        guard result.exitCode == 0 else {
+            throw .commandFailed(args: ["symbolic-ref", "--quiet", "HEAD"], exitCode: result.exitCode, stderr: result.stderrText)
+        }
+        let ref = result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = "refs/heads/"
+        guard ref.hasPrefix(prefix) else {
+            return nil
+        }
+        return String(ref.dropFirst(prefix.count))
+    }
+
+    /// Sann når index og arbeidstre ikke har ucommittete eller usporede endringer.
+    func isWorkingTreeClean() throws(GitError) -> Bool {
+        try run(["status", "--porcelain"]).stdout.isEmpty
+    }
+
+    /// Henter `branch` fra `source` (lokal klone eller remote) til `refs/fate/incoming/<branch>`
+    /// uten tagger, og returnerer den oppløste commit-OID-en.
+    func fetchBranch(from source: String, branch: String) throws(GitError) -> CommitOID {
+        _ = try run(["check-ref-format", "--branch", branch])
+        let incomingRef = "refs/fate/incoming/\(branch)"
+        _ = try run(["fetch", "--no-tags", "--", source, "+refs/heads/\(branch):\(incomingRef)"])
+        return try resolveCommit(incomingRef)
+    }
+
+    /// Sann når `ancestor` er en forfar til `descendant` (dvs. fast-forward er mulig).
+    func isAncestor(_ ancestor: CommitOID, of descendant: CommitOID) throws(GitError) -> Bool {
+        let result = try runAllowingFailure(["merge-base", "--is-ancestor", ancestor.rawValue, descendant.rawValue])
+        switch result.exitCode {
+        case 0: return true
+        case 1: return false
+        default:
+            throw .commandFailed(
+                args: ["merge-base", "--is-ancestor", ancestor.short, descendant.short],
+                exitCode: result.exitCode,
+                stderr: result.stderrText
+            )
+        }
+    }
+
+    /// Utfører `git merge --ff-only <targetOID>`.
+    func mergeFastForward(_ targetOID: CommitOID) throws(GitError) {
+        _ = try run(["merge", "--ff-only", targetOID.rawValue])
     }
 
     /// Leser rå blob-bytes for `<oid>:<path>`.
@@ -196,11 +255,11 @@ struct GitRunner: Sendable {
         return try parseNameStatus(result.stdout, at: head)
     }
 
-    /// Filendringer innført av én enkelt commit `oid`.
+    /// Filendringer innført av én enkelt (ikke-merge) commit `oid`.
     func commitChanges(at oid: CommitOID) throws(GitError) -> [FileChange] {
         let result = try run([
             "diff-tree", "--no-commit-id", "-r", "--no-renames",
-            "-m", "--first-parent", "--root", "-z", "--name-status", oid.rawValue,
+            "--root", "-z", "--name-status", oid.rawValue,
         ])
         return try parseNameStatus(result.stdout, at: oid)
     }

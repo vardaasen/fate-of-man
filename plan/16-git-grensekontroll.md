@@ -28,8 +28,21 @@ Flytt håndhevingen av agent-invariantene til én felles, harness-nøytral diff-
 
 ## Definition of Done
 - [x] `FateCore` har en ren diff-motor som vurderer `base..head` på de samme reglene som `GuardEngine`, pluss forbud mot `status: done` på agent-grenen og `executable-node` mot både `base` og gjeldende hovedgren.
-- [ ] `fate gate` og `fate merge` er implementert i `fate` CLI med `--json` og tekstutdata, og `fate merge` nekter ikke-fast-forward og avviser ved regelbrudd uten å røre hovedgrenen.
-- [ ] Tester dekker alle reglene: `approved`-endring, ny node med `approved: true`, slettet plan-fil, `status: done` fra agent, `backlog → active` fra agent (tillatt), maskinsti, ugyldig `plan/`, samt tilfellene der hovedgrenen har gått videre med ny godkjenning, ny `done` eller tilbakekalt godkjenning.
+- [x] `fate gate` og `fate merge` er implementert i `fate` CLI med `--json` og tekstutdata, og `fate merge` nekter ikke-fast-forward og avviser ved regelbrudd uten å røre hovedgrenen.
+- [x] Tester dekker alle reglene: `approved`-endring, ny node med `approved: true`, slettet plan-fil, `status: done` fra agent, `backlog → active` fra agent (tillatt), maskinsti, ugyldig `plan/`, samt tilfellene der hovedgrenen har gått videre med ny godkjenning, ny `done` eller tilbakekalt godkjenning.
 - [x] `Transition.swift` og `TransitionTests.swift` avviser `complete` for alt annet enn `.human` i samsvar med `docs/schema/plan-node.md`.
-- [ ] Verifisert ende-til-ende i et midlertidig git-repo med separat agent-klone (`git fetch` + `fate merge`); logg står i `## Notat` uten maskinstier.
-- [ ] `swift test` og `fate check plan` er grønne.
+- [x] Verifisert ende-til-ende i et midlertidig git-repo med separat agent-klone (`git fetch` + `fate merge`); logg står i `## Notat` uten maskinstier.
+- [x] `swift test` og `fate check plan` er grønne.
+
+## Notat
+
+### Til FOM-17 (git-hooks og miljøvariabler)
+Når `fate gate` kjøres fra en git-hook, kan `GIT_DIR` og `GIT_INDEX_FILE` overstyre `-C`. `GitRunner` må fjerne dem da.
+
+### E2E-verifisering med separat klone (Snitt 3)
+Automatisert i `Tests/FateCoreTests/GateCLITests.swift` med to adskilte lokale git-repoer (hovedrepo og separat `git clone`):
+- Lovlig `fate merge <gren> --from <klone>`: henter til `refs/fate/incoming/<gren>`, består `GateEngine` og fast-forwarder hovedgrenen.
+- Regelbrudd (`approved`-endring, `status: done`, slettet plan-fil, maskinsti): avvist med exit `1`, hovedgrenen forblir på opprinnelig OID.
+- Merge-commit fra hovedgrenen inn i agentgrenen: avvist med `linear-history` (exit `1`), uten falskt treff på menneskets godkjenning.
+- Hovedgren som har gått videre: avvist før rebase (`not-fast-forward`); etter rebase i klonen består ny godkjenning og ny `done` på hovedgrenen, mens tilbakekalt godkjenning avvises med `executable-node` uten at hovedgrenen røres.
+- Skittent arbeidstre og detached `HEAD`: blokkert med exit `1`, hovedgrenen urørt.

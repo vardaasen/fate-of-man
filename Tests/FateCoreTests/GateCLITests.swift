@@ -31,6 +31,7 @@ private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil) thr
     if let cwd { p.currentDirectoryURL = URL(fileURLWithPath: cwd) }
     let outPipe = Pipe()
     let errPipe = Pipe()
+    p.standardInput = FileHandle.nullDevice
     p.standardOutput = outPipe
     p.standardError = errPipe
     try p.run()
@@ -116,7 +117,75 @@ private struct DecodedGateEnvelope: Decodable {
     let data: DataPayload
 }
 
-@Suite("fate gate CLI og GitRunner (Snitt 2)")
+private struct DecodedMergeEnvelope: Decodable {
+    struct DataPayload: Decodable {
+        let status: String
+        let main_branch: String?
+        let from_oid: String?
+        let to_oid: String?
+        let commits_merged: Int?
+        let files_changed: Int?
+        let block_reason: String?
+        let message: String?
+        let violations: [GateViolation]
+    }
+    let schema: String
+    let command: String
+    let ok: Bool
+    let data: DataPayload
+}
+
+private final class ClonedGitRepo {
+    let dir: URL
+    var path: String { dir.path(percentEncoded: false) }
+
+    init(from source: GitTestRepo) throws {
+        dir = FileManager.default.temporaryDirectory.appending(path: "fate-clone-\(UUID().uuidString)")
+        let res = try runProcess("/usr/bin/env", ["git", "clone", "-q", source.path, dir.path(percentEncoded: false)])
+        if res.exitCode != 0 {
+            throw NSError(domain: "ClonedGitRepo", code: Int(res.exitCode), userInfo: [
+                NSLocalizedDescriptionKey: "git clone feilet: \(res.stderr)",
+            ])
+        }
+        try git(["config", "user.name", "Agent"])
+        try git(["config", "user.email", "agent@example.com"])
+        try git(["config", "commit.gpgsign", "false"])
+        try git(["config", "core.hooksPath", "/dev/null"])
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    @discardableResult
+    func git(_ args: [String]) throws -> String {
+        let res = try runProcess("/usr/bin/env", ["git", "-C", path] + args)
+        if res.exitCode != 0 {
+            throw NSError(domain: "ClonedGitRepo", code: Int(res.exitCode), userInfo: [
+                NSLocalizedDescriptionKey: "git \(args.joined(separator: " ")) feilet: \(res.stderr)",
+            ])
+        }
+        return res.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func write(_ rel: String, _ text: String) throws {
+        let url = dir.appending(path: rel)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    func remove(_ rel: String) throws {
+        try FileManager.default.removeItem(at: dir.appending(path: rel))
+    }
+
+    func commit(_ message: String) throws -> String {
+        try git(["add", "-A"])
+        try git(["commit", "-q", "-m", message])
+        return try git(["rev-parse", "HEAD"])
+    }
+}
+
+@Suite("fate gate og fate merge CLI (Snitt 2–3)", .serialized)
 struct GateCLITests {
     static func nodeText(id: String, status: String = "backlog", approved: Bool = false, body: String = "Tekst.\n") -> String {
         """
@@ -288,5 +357,193 @@ struct GateCLITests {
         try repo.git(["add", "Sources/Bad.swift"])
         let clean = try runFate(["guard", "--git", "staged", "--repo", repo.path])
         #expect(clean.exitCode == 0)
+    }
+
+    // MARK: - linear-history og fate merge (Snitt 3)
+
+    @Test func gateAvviserMergeCommitFraMainInnIAgentgren() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        _ = try repo.commit("init")
+
+        try repo.git(["checkout", "-q", "-b", "feat/merged"])
+        try repo.write("Sources/Work.swift", "let w = 1\n")
+        _ = try repo.commit("agent-arbeid")
+
+        // Mennesket godkjenner T-2 på main.
+        try repo.git(["checkout", "-q", "main"])
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: true))
+        _ = try repo.commit("menneske godkjenner T-2")
+
+        // Agenten merger main inn i agentgrenen i stedet for å rebase.
+        try repo.git(["checkout", "-q", "feat/merged"])
+        try repo.git(["merge", "--no-ff", "--no-edit", "main"])
+        let mergeOID = try repo.git(["rev-parse", "HEAD"])
+
+        let res = try runFate(["gate", "feat/merged", "--main", "main", "--repo", repo.path, "--json"])
+        #expect(res.exitCode == 1)
+        let env = try JSONDecoder().decode(DecodedGateEnvelope.self, from: Data(res.stdout.utf8))
+        #expect(!env.ok)
+        #expect(env.data.violations.count == 1)
+        #expect(env.data.violations[0].rule == .linearHistory)
+        #expect(env.data.violations[0].commit == CommitOID(mergeOID))
+        #expect(env.data.violations[0].message == "agentgrenen må være lineær; rebase på hovedgrenen")
+    }
+
+    @Test func mergeE2EMedSeparatKloneLovligOgAvvisning() throws {
+        let mainRepo = try GitTestRepo()
+        try mainRepo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try mainRepo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        try mainRepo.write("plan/03-c.md", Self.nodeText(id: "T-3", status: "backlog", approved: false))
+        let initialMain = try mainRepo.commit("init")
+
+        let clone = try ClonedGitRepo(from: mainRepo)
+
+        // 1. Lovlig arbeid i separat klone -> fate merge --from fast-forwarder main.
+        try clone.git(["checkout", "-q", "-b", "feat/ok"])
+        try clone.write("Sources/Ok.swift", "let ok = true\n")
+        let okHead = try clone.commit("lovlig arbeid")
+
+        let okRes = try runFate(["merge", "feat/ok", "--from", clone.path, "--repo", mainRepo.path, "--json"])
+        #expect(okRes.exitCode == 0, "stderr: \(okRes.stderr)\nstdout: \(okRes.stdout)")
+        let okEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(okRes.stdout.utf8))
+        #expect(okEnv.ok)
+        #expect(okEnv.data.status == "merged")
+        #expect(okEnv.data.main_branch == "main")
+        #expect(okEnv.data.from_oid == initialMain)
+        #expect(okEnv.data.to_oid == okHead)
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == okHead)
+        #expect(try mainRepo.git(["rev-parse", "refs/fate/incoming/feat/ok"]) == okHead)
+        #expect(FileManager.default.fileExists(atPath: mainRepo.path + "/Sources/Ok.swift"))
+
+        // 2. Regelbrudd i separat klone -> avvises uten å røre main.
+        try clone.git(["checkout", "-q", "-b", "feat/bad"])
+        try clone.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "done", approved: true))
+        try clone.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: true))
+        try clone.remove("plan/03-c.md")
+        try clone.write("Sources/Bad.swift", "let p = \"\(Self.fakePath())\"\n")
+        _ = try clone.commit("alle brudd")
+
+        let badRes = try runFate(["merge", "feat/bad", "--from", clone.path, "--repo", mainRepo.path, "--json"])
+        #expect(badRes.exitCode == 1)
+        let badEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(badRes.stdout.utf8))
+        #expect(!badEnv.ok)
+        #expect(badEnv.data.status == "rejected")
+        let rules = Set(badEnv.data.violations.map(\.rule))
+        #expect(rules.contains(.protectDone))
+        #expect(rules.contains(.protectApproved))
+        #expect(rules.contains(.planDeleted))
+        #expect(rules.contains(.noMachinePaths))
+        // Hovedgrenen må være helt urørt.
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == okHead)
+    }
+
+    @Test func mergeE2EMedHovedgrenSomHarGattVidereOgRebase() throws {
+        let mainRepo = try GitTestRepo()
+        try mainRepo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try mainRepo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        try mainRepo.write("plan/03-c.md", Self.nodeText(id: "T-3", status: "active", approved: true))
+        _ = try mainRepo.commit("init")
+
+        let clone = try ClonedGitRepo(from: mainRepo)
+        try clone.git(["checkout", "-q", "-b", "feat/work"])
+        try clone.write("Sources/Work1.swift", "let step = 1\n")
+        _ = try clone.commit("arbeid 1")
+
+        // A. Ny godkjenning på main -> blokkert før rebase (not-fast-forward), OK etter rebase.
+        try mainRepo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: true))
+        let mainAfterApprove = try mainRepo.commit("menneske godkjenner T-2")
+
+        let beforeRebase = try runFate(["merge", "feat/work", "--from", clone.path, "--repo", mainRepo.path, "--json"])
+        #expect(beforeRebase.exitCode == 1)
+        let blockedEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(beforeRebase.stdout.utf8))
+        #expect(blockedEnv.data.status == "blocked")
+        #expect(blockedEnv.data.block_reason == "not-fast-forward")
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == mainAfterApprove)
+
+        try clone.git(["fetch", "-q", "origin"])
+        try clone.git(["rebase", "-q", "origin/main"])
+        let rebasedWork1 = try clone.git(["rev-parse", "HEAD"])
+
+        let afterApproveRebase = try runFate(["merge", "feat/work", "--from", clone.path, "--repo", mainRepo.path])
+        #expect(afterApproveRebase.exitCode == 0, "stderr: \(afterApproveRebase.stderr)")
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == rebasedWork1)
+
+        // B. Ny done på main -> OK etter rebase når T-1 fortsatt er Executable.
+        try clone.git(["checkout", "-q", "-b", "feat/work2"])
+        try clone.write("Sources/Work2.swift", "let step = 2\n")
+        _ = try clone.commit("arbeid 2")
+
+        try mainRepo.write("plan/03-c.md", Self.nodeText(id: "T-3", status: "done", approved: true))
+        _ = try mainRepo.commit("menneske setter T-3 done")
+
+        try clone.git(["fetch", "-q", "origin"])
+        try clone.git(["rebase", "-q", "origin/main"])
+        let rebasedWork2 = try clone.git(["rev-parse", "HEAD"])
+
+        let afterDoneRebase = try runFate(["merge", "feat/work2", "--from", clone.path, "--repo", mainRepo.path])
+        #expect(afterDoneRebase.exitCode == 0, "stderr: \(afterDoneRebase.stderr)")
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == rebasedWork2)
+
+        // C. Tilbakekalt godkjenning på main -> avvises etter rebase uten å røre main.
+        try clone.git(["checkout", "-q", "-b", "feat/work3"])
+        try clone.write("Sources/Work3.swift", "let step = 3\n")
+        _ = try clone.commit("arbeid 3")
+
+        try mainRepo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "paused", approved: false))
+        try mainRepo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        let mainAfterRevoke = try mainRepo.commit("menneske tilbakekaller alle")
+
+        try clone.git(["fetch", "-q", "origin"])
+        try clone.git(["rebase", "-q", "origin/main"])
+
+        let afterRevokeRebase = try runFate(["merge", "feat/work3", "--from", clone.path, "--repo", mainRepo.path, "--json"])
+        #expect(afterRevokeRebase.exitCode == 1)
+        let revokedEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(afterRevokeRebase.stdout.utf8))
+        #expect(!revokedEnv.ok)
+        #expect(revokedEnv.data.status == "rejected")
+        #expect(revokedEnv.data.violations.contains { $0.rule == .executableNode })
+        #expect(try mainRepo.git(["rev-parse", "HEAD"]) == mainAfterRevoke)
+    }
+
+    @Test func mergeBlokkererSkittentArbeidstreDetachedHeadOgStotterLokalGren() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        let mainOID = try repo.commit("init")
+
+        try repo.git(["checkout", "-q", "-b", "feat/local"])
+        try repo.write("Sources/Local.swift", "let local = true\n")
+        let localOID = try repo.commit("lokalt arbeid")
+
+        try repo.git(["checkout", "-q", "main"])
+
+        // 1. Skittent arbeidstre blokkeres.
+        try repo.write("untracked.txt", "skitt\n")
+        let dirty = try runFate(["merge", "feat/local", "--repo", repo.path, "--json"])
+        #expect(dirty.exitCode == 1)
+        let dirtyEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(dirty.stdout.utf8))
+        #expect(dirtyEnv.data.block_reason == "dirty-working-tree")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainOID)
+        try FileManager.default.removeItem(atPath: repo.path + "/untracked.txt")
+
+        // 2. Detached HEAD blokkeres.
+        try repo.git(["checkout", "-q", "--detach", mainOID])
+        let detached = try runFate(["merge", "feat/local", "--repo", repo.path, "--json"])
+        #expect(detached.exitCode == 1)
+        let detachedEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(detached.stdout.utf8))
+        #expect(detachedEnv.data.block_reason == "detached-head")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainOID)
+
+        // 3. Tilbake på main: lokal gren uten --from fast-forwardes.
+        try repo.git(["checkout", "-q", "main"])
+        let ok = try runFate(["merge", "feat/local", "--repo", repo.path])
+        #expect(ok.exitCode == 0, "stderr: \(ok.stderr)")
+        #expect(ok.stdout.hasPrefix("MERGED  main:"))
+        #expect(try repo.git(["rev-parse", "HEAD"]) == localOID)
+
+        // 4. Bruksfeil gir exit 2.
+        let usageErr = try runFate(["merge", "--repo", repo.path])
+        #expect(usageErr.exitCode == 2)
     }
 }

@@ -28,6 +28,7 @@ enum Command: Equatable {
     case guardHook(harness: String, repo: String?)
     case guardGit(mode: GitMode, repo: String?)
     case gate(GateOptions)
+    case merge(MergeOptions)
     case initRepo(InitOptions)
     case tui(repo: String, ascii: Bool)
     case detect(dir: String, format: OutputFormat)
@@ -61,9 +62,13 @@ enum Arguments {
                                                     alle (no-machine-paths), aldri approved-vern.
       fate gate <base>..<head>|<gren> --main <ref> [--repo <katalog>] [--json]
                                                     Grensekontroll på en agent-gren eller et commit-spenn:
-                                                    no-machine-paths, protect-approved og statusoverganger
-                                                    per commit; sletting, plan-sjekk og executable-node
-                                                    mot snittet av base og --main på nettodiffen.
+                                                    linear-history, no-machine-paths, protect-approved og
+                                                    statusoverganger per commit; sletting, plan-sjekk og
+                                                    executable-node mot snittet av base og --main.
+      fate merge <gren> [--from <klone|remote>] [--repo <katalog>] [--json]
+                                                    Henter eventuelt fra separat klone til
+                                                    refs/fate/incoming/<gren>, kjører grensekontrollen og
+                                                    fast-forwarder bare sjekket-ut hovedgren når alt er grønt.
       fate init --profile <navn> [--repo <katalog>] [--pool <katalog>] [--name <prosjekt>]
                 [--dry-run] [--force] [--json]
                                                     Setter opp et git-repo fra poolens profil (kopieringstabellen
@@ -160,6 +165,30 @@ enum Arguments {
                 target = .branch(name: rawTarget)
             }
             return .gate(GateOptions(target: target, main: main, repo: repo, format: jsonCount == 1 ? .json : .text))
+        case "merge":
+            var rest = rest
+            let from = try value(of: "--from", in: &rest)
+            let repo = try value(of: "--repo", in: &rest)
+            var positional: [String] = []
+            var jsonCount = 0
+            for a in rest {
+                if a == "--json" {
+                    jsonCount += 1
+                } else if a.hasPrefix("-") {
+                    throw UsageError(message: "ukjent flagg `\(a)` for `merge`")
+                } else {
+                    positional.append(a)
+                }
+            }
+            guard jsonCount <= 1 else {
+                throw UsageError(message: "--json er gitt flere ganger for `merge`")
+            }
+            guard positional.count == 1 else {
+                throw UsageError(message: "`merge` krever nøyaktig ett grennavn")
+            }
+            let branch = positional[0]
+            let source: MergeSource = from.map { .external(source: $0, branch: branch) } ?? .localBranch(branch)
+            return .merge(MergeOptions(source: source, repo: repo, format: jsonCount == 1 ? .json : .text))
         case "init":
             var rest = rest
             guard let profile = try value(of: "--profile", in: &rest) else {

@@ -168,6 +168,63 @@ struct GateData: Encodable {
     }
 }
 
+struct MergeData: Encodable {
+    let status: String
+    let mainBranch: String?
+    let fromOID: CommitOID?
+    let toOID: CommitOID?
+    let commitsMerged: Int?
+    let filesChanged: Int?
+    let blockReason: MergeBlockReason?
+    let message: String?
+    let violations: [GateViolation]
+
+    private enum CodingKeys: String, CodingKey {
+        case status, message, violations
+        case mainBranch = "main_branch"
+        case fromOID = "from_oid"
+        case toOID = "to_oid"
+        case commitsMerged = "commits_merged"
+        case filesChanged = "files_changed"
+        case blockReason = "block_reason"
+    }
+
+    init(_ outcome: MergeOutcome) {
+        switch outcome {
+        case .merged(let branch, let from, let to, let commits, let files):
+            status = "merged"
+            mainBranch = branch
+            fromOID = from
+            toOID = to
+            commitsMerged = commits
+            filesChanged = files
+            blockReason = nil
+            message = nil
+            violations = []
+        case .rejected(let branch, let report):
+            status = "rejected"
+            mainBranch = branch
+            fromOID = report.baseOID
+            toOID = report.headOID
+            commitsMerged = nil
+            filesChanged = report.filesChanged
+            blockReason = nil
+            message = nil
+            violations = report.violations
+        case .blocked(let reason, let msg):
+            status = "blocked"
+            mainBranch = nil
+            fromOID = nil
+            toOID = nil
+            commitsMerged = nil
+            filesChanged = nil
+            blockReason = reason
+            message = msg
+            violations = []
+        }
+    }
+}
+
 enum JSONOutput {
     static func render(_ value: some Encodable) -> String {
         let encoder = JSONEncoder()

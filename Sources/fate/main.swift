@@ -100,6 +100,9 @@ func run(_ args: [String]) -> Int32 {
     case .gate(let options):
         return GateCommand.run(options)
 
+    case .merge(let options):
+        return MergeCommand.run(options)
+
     case .scan(let repo, let format, let pool, let profile):
         let options = ScanOptions(pool: pool ?? ProcessInfo.processInfo.environment["FATE_POOL"], profile: profile)
         let report: ScanReport

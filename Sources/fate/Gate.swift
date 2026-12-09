@@ -60,11 +60,12 @@ enum GateCommand {
         let headPlan = try runner.planSnapshot(at: headOID)
         let mainPlan = try runner.planSnapshot(at: mainOID)
         let changes = try runner.diffChanges(base: baseOID, head: headOID)
-        let commitOIDs = try runner.revList(base: baseOID, head: headOID)
+        let entries = try runner.revListWithParents(base: baseOID, head: headOID)
         var commits: [CommitDiff] = []
-        commits.reserveCapacity(commitOIDs.count)
-        for oid in commitOIDs {
-            commits.append(CommitDiff(oid: oid, changes: try runner.commitChanges(at: oid)))
+        commits.reserveCapacity(entries.count)
+        for entry in entries {
+            let commitChanges = entry.parentCount > 1 ? [] : try runner.commitChanges(at: entry.oid)
+            commits.append(CommitDiff(oid: entry.oid, parentCount: entry.parentCount, changes: commitChanges))
         }
         return GateInput(
             baseOID: baseOID,

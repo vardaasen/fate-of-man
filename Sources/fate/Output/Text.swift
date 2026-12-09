@@ -99,6 +99,22 @@ enum TextOutput {
         return lines.joined(separator: "\n")
     }
 
+    static func merge(_ outcome: MergeOutcome) -> String {
+        switch outcome {
+        case .merged(let branch, let from, let to, let commits, let files):
+            return "MERGED  \(branch): \(from.short) → \(to.short) (\(commits) commits, \(files) filer)"
+        case .rejected(let branch, let report):
+            var lines = ["AVVIST  \(branch) urørt (\(report.baseOID.short)..\(report.headOID.short), \(report.violations.count) brudd)"]
+            for v in report.violations {
+                let commitPart = v.commit.map { " (\($0.short))" } ?? ""
+                lines.append("  [\(v.rule.rawValue)]\(commitPart) \(v.message)")
+            }
+            return lines.joined(separator: "\n")
+        case .blocked(let reason, let message):
+            return "BLOKKERT [\(reason.rawValue)] \(message)"
+        }
+    }
+
     private static func diagnosticLine(_ d: Diagnostic) -> String {
         let at = d.line.map { " (linje \($0))" } ?? ""
         let file = d.file.map { "\($0): " } ?? ""
