@@ -28,13 +28,14 @@ Alle lenker i malene peker til stier som finnes i målrepoet etter kopieringen.
 | `hooks/fate-guard-copilot.sh` | `.github/hooks/fate-guard-copilot.sh` |
 | `hooks/copilot-hooks.example.json` | `.github/hooks/fate-guard.json` |
 | `git-hooks/pre-commit` | `.githooks/pre-commit` |
+| `git-hooks/pre-merge-commit` | `.githooks/pre-merge-commit` |
 
 ## Hooks
 `fate init` installerer den harde porten (`fate guard`) i alle tre harnessene og git-gulvet:
 - **Claude Code:** `.claude/settings.json` kobler `.claude/hooks/fate-guard-claude.sh`. Finnes `.claude/settings.json` fra før, hoppes den over: flett da inn `PreToolUse`-oppsettet for hånd.
 - **`agy`:** `.agents/hooks.json` kobler `.agents/hooks/fate-guard-agy.sh`.
 - **GitHub Copilot CLI:** `.github/hooks/fate-guard.json` kobler `.github/hooks/fate-guard-copilot.sh`. Repo-hooks kjører bare når mappen er klarert.
-- **Git-gulv:** `.githooks/pre-commit`. `fate init` setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før, og endrer aldri globale innstillinger.
+- **Git-gulv og grensekontroll:** `.githooks/pre-commit` og `.githooks/pre-merge-commit` (sikkerhetsnett ved merge-commits og konfliktmerger; `git merge --squash` kontrolleres ikke, og `fate merge` er veien inn på hovedgrenen). `fate init` setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før, og endrer aldri globale innstillinger.
 
 Krav: `fate` i `PATH`, eller `FATE_BIN`. Uten Executable node i `plan/` blokkerer porten all agentskriving utenfor `plan/` til mennesket godkjenner en node. Se `pool/hooks/README.md` for semantikk og grenser.
 

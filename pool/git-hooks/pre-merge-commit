@@ -1,0 +1,27 @@
+#!/bin/sh
+# git pre-merge-commit (FOM-17): sikkerhetsnett for rene merge-commits (`git merge --no-ff` uten konflikt).
+# Kjører `fate gate` på innkommende OID fra miljøvariabelen GITHEAD_<oid> mot HEAD før commiten opprettes.
+# Konfliktmerger og `git merge --no-commit` avsluttes med `git commit` og dekkes av `pre-commit` (MERGE_HEAD).
+# `git merge --ff-only` og `--squash` kjører ikke denne hooken; bruk `fate merge` for å ta inn agentgrener.
+# Mangler fate, git, HEAD eller entydig GITHEAD_<oid>, stoppes mergen (fail-closed).
+set -eu
+
+F=${FATE_BIN:-fate}
+command -v "$F" >/dev/null 2>&1 || { echo "pre-merge-commit: $F finnes ikke – merge stoppet" >&2; exit 1; }
+command -v git >/dev/null 2>&1 || { echo "pre-merge-commit: git finnes ikke – merge stoppet" >&2; exit 1; }
+
+OIDS="$(env | sed -n -E 's/^GITHEAD_([0-9a-f]{40}([0-9a-f]{24})?)=.*/\1/p')"
+HEAD_COUNT="$(printf '%s\n' "$OIDS" | grep -c -E '^[0-9a-f]{40}([0-9a-f]{24})?$' || true)"
+if [ "$HEAD_COUNT" != "1" ]; then
+  echo "pre-merge-commit: forventet nøyaktig én GITHEAD_<oid> (fant ${HEAD_COUNT:-0}) – merge stoppet" >&2
+  exit 1
+fi
+
+MERGE_OID="$(git rev-parse --verify -q "${OIDS}^{commit}" 2>/dev/null || true)"
+MAIN_OID="$(git rev-parse --verify -q "HEAD^{commit}" 2>/dev/null || true)"
+if [ -z "$MERGE_OID" ] || [ -z "$MAIN_OID" ]; then
+  echo "pre-merge-commit: kunne ikke oppløse HEAD eller innkommende commit – merge stoppet" >&2
+  exit 1
+fi
+
+exec "$F" gate "$MERGE_OID" --main "$MAIN_OID"

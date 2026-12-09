@@ -71,6 +71,11 @@ struct GitRunner: Sendable {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["git"] + args
+        var env = ProcessInfo.processInfo.environment
+        for key in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"] {
+            env.removeValue(forKey: key)
+        }
+        p.environment = env
         let outPipe = Pipe()
         let errPipe = Pipe()
         p.standardInput = FileHandle.nullDevice

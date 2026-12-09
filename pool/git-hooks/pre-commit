@@ -1,10 +1,31 @@
 #!/bin/sh
-# git pre-commit (FOM-08): git-gulvet for alle, også mennesker. Kjører bare regler som gjelder alle:
-# `fate check` på plan/ og no-machine-paths på staged filer. Aldri approved-vern: mennesket committer
-# `approved: true`. Mangler fate, stoppes commiten (`git commit --no-verify` overstyrer bevisst).
+# git pre-commit (FOM-08/FOM-17): git-gulvet for alle, også mennesker. Kjører regler som gjelder alle:
+# `fate check` på plan/ og no-machine-paths på staged filer. Aldri approved-vern ved vanlig commit, så
+# mennesket kan committe `approved: true`. Når commiten avslutter en merge (konfliktmerge eller
+# `git merge --no-commit`, der MERGE_HEAD finnes), kjører hooken i tillegg `fate gate` på MERGE_HEAD
+# mot HEAD. Mangler fate eller feiler MERGE_HEAD-oppslaget, stoppes commiten (`--no-verify` overstyrer).
 # Oppsett: kopier til .git/hooks/pre-commit (chmod +x), eller `git config core.hooksPath <katalog>`.
+set -eu
+
 F=${FATE_BIN:-fate}
 command -v "$F" >/dev/null 2>&1 || { echo "pre-commit: $F finnes ikke – commit stoppet (git commit --no-verify overstyrer)" >&2; exit 1; }
+
+MERGE_HEAD_FILE="$(git rev-parse --git-path MERGE_HEAD 2>/dev/null)" || { echo "pre-commit: kunne ikke finne MERGE_HEAD-sti – commit stoppet" >&2; exit 1; }
+if [ -f "$MERGE_HEAD_FILE" ]; then
+  MERGE_LINES="$(grep -c '[^[:space:]]' "$MERGE_HEAD_FILE" 2>/dev/null || true)"
+  if [ "$MERGE_LINES" != "1" ]; then
+    echo "pre-commit: forventet nøyaktig én MERGE_HEAD (fant ${MERGE_LINES:-0}) – commit stoppet" >&2
+    exit 1
+  fi
+  MERGE_OID="$(git rev-parse -q --verify "MERGE_HEAD^{commit}" 2>/dev/null || true)"
+  MAIN_OID="$(git rev-parse -q --verify "HEAD^{commit}" 2>/dev/null || true)"
+  if [ -z "$MERGE_OID" ] || [ -z "$MAIN_OID" ]; then
+    echo "pre-commit: kunne ikke oppløse MERGE_HEAD eller HEAD – commit stoppet" >&2
+    exit 1
+  fi
+  "$F" gate "$MERGE_OID" --main "$MAIN_OID" || exit 1
+fi
+
 if [ -d plan ]; then
   "$F" check plan >/dev/null 2>&1 || { "$F" check plan >&2; echo "pre-commit: plan/ bryter skjemaet – commit stoppet" >&2; exit 1; }
 fi

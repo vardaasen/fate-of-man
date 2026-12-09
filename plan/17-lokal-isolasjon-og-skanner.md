@@ -2,7 +2,7 @@
 id: FOM-17
 title: "Lokal OS-isolasjon, pre-merge-sikkerhetsnett og ærlig fate scan"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-16"]
 tools: ["read", "edit", "bash"]
@@ -25,6 +25,12 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
    - Fiks `GitFloor.scan` i `Sources/FateCore/Scan/HarnessWiring.swift` så den håndterer `.git` som fil (worktree) og sjekker `pre-merge-commit`.
    - Oppdater `Scanner.swift` og `HarnessWiring.swift` så `fate scan` rapporterer ærlig etter ADR-005: statiske `fate scan` kan ikke kontrollere OS-isolasjon ved kjøring og rapporterer derfor `myk_regel` (aldri `hard_port`) der isolasjonen ikke kan verifiseres, og `git worktree` står som bekvemmelighet. Filverktøy-portene i Claude Code, `agy` og Copilot krever ikke lenger skall-matchere i `fate scan`, men løfter heller ikke alene hele kontroll-laget til `hard_port` uten verifiserbar isolasjon.
 4. **Dokumentasjon:** Oppdater `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` med den valgte isolasjonsmekanismen, grensen mellom repo-isolasjon og bekvemmelighet (`git worktree`), og rollen til filverktøy-portene.
+
+## Snitt
+- [ ] **Snitt 1: Valg av isolasjonsmekanisme og mal i `pool/`** (venter på resultatene fra Prøve B og Prøve M i issue #10).
+- [x] **Snitt 2: Miljørensing i `GitRunner`, `pool/git-hooks/pre-merge-commit` og kopieringstabeller** (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` fjernes i barneprosessene; fail-closed `pre-merge-commit` i `pool/git-hooks/` og i `solo-ux`/`fler-agent`; tester med ekte `git merge --no-ff` og satt `GIT_DIR`).
+- [ ] **Snitt 3: Worktree-støtte i `GitFloor.scan` og ærlig `fate scan`** (behold streng repo-grense i `RootedReader` med merknad for worktree, sjekk `pre-merge-commit`, og innfør dekningsfelt som sum-type per `Evidence` som erstatter `max()` i `Scanner.swift`).
+- [ ] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
 
 ## Definition of Done
 - [ ] Isolasjonsmekanismen (Linux-container, egen macOS-bruker eller VM) er valgt på empirisk grunnlag og dokumentert med mal i `pool/`.

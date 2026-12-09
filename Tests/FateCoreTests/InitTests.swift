@@ -200,7 +200,8 @@ struct InitRealPoolTests {
         let p = try InitPlanner.plan(pool: realPool, repo: InMemoryReader(files: [:]), profile: profile, variables: [:])
         let executables = Set(p.writes.filter(\.executable).map(\.path))
         #expect(executables.isSuperset(of: [".claude/hooks/fate-guard-claude.sh", ".agents/hooks/fate-guard-agy.sh",
-                                            ".github/hooks/fate-guard-copilot.sh", ".githooks/pre-commit"]))
+                                            ".github/hooks/fate-guard-copilot.sh", ".githooks/pre-commit",
+                                            ".githooks/pre-merge-commit"]))
         let paths = Set(p.writes.map(\.path))
         #expect(paths.isSuperset(of: [".claude/settings.json", ".agents/hooks.json", ".github/hooks/fate-guard.json"]))
         #expect(!paths.contains { $0.hasSuffix("require-executable-node.sh") || $0.contains("/lib/") })

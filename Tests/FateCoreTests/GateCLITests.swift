@@ -24,11 +24,16 @@ private func findFateBinary() throws -> URL {
     throw NSError(domain: "GateCLITests", code: 1, userInfo: [NSLocalizedDescriptionKey: "fant ikke kompilert fate-binær"])
 }
 
-private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
+private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, extraEnv: [String: String]? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = args
     if let cwd { p.currentDirectoryURL = URL(fileURLWithPath: cwd) }
+    if let extraEnv {
+        var env = ProcessInfo.processInfo.environment
+        for (k, v) in extraEnv { env[k] = v }
+        p.environment = env
+    }
     let outPipe = Pipe()
     let errPipe = Pipe()
     p.standardInput = FileHandle.nullDevice
@@ -209,9 +214,9 @@ struct GateCLITests {
         "/" + "Us" + "ers/alice/hemmelig.txt"
     }
 
-    private func runFate(_ args: [String]) throws -> (exitCode: Int32, stdout: String, stderr: String) {
+    private func runFate(_ args: [String], extraEnv: [String: String]? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
         let bin = try findFateBinary()
-        return try runProcess(bin.path(percentEncoded: false), args)
+        return try runProcess(bin.path(percentEncoded: false), args, extraEnv: extraEnv)
     }
 
     @Test func gateGrenOgSpennBestarMedTekstOgJSONOgBinaerfil() throws {
@@ -545,5 +550,155 @@ struct GateCLITests {
         // 4. Bruksfeil gir exit 2.
         let usageErr = try runFate(["merge", "--repo", repo.path])
         #expect(usageErr.exitCode == 2)
+    }
+
+    // MARK: - pre-merge-commit og GIT_DIR-rensing (FOM-17 Snitt 2)
+
+    @Test func preMergeCommitHookGodtarLovligOgAvviserUlovligMerge() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        _ = try repo.commit("init")
+
+        // Installer den ekte pool-hooken i .githooks/pre-merge-commit.
+        let hookSrc = readText(repoRoot.appending(path: "pool/git-hooks/pre-merge-commit"))
+        try repo.write(".githooks/pre-merge-commit", hookSrc)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: repo.path + "/.githooks/pre-merge-commit"
+        )
+        try repo.git(["config", "--local", "core.hooksPath", ".githooks"])
+        let fateBin = try findFateBinary().path(percentEncoded: false)
+
+        // 1. Lovlig gren -> git merge --no-ff passerer pre-merge-commit.
+        try repo.git(["checkout", "-q", "-b", "feat/ok"])
+        try repo.write("Sources/Ok.swift", "let ok = true\n")
+        _ = try repo.commit("lovlig kode")
+
+        try repo.git(["checkout", "-q", "main"])
+        let mainBeforeOk = try repo.git(["rev-parse", "HEAD"])
+        let okMerge = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "merge", "--no-ff", "--no-edit", "feat/ok"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(okMerge.exitCode == 0, "stdout: \(okMerge.stdout)\nstderr: \(okMerge.stderr)")
+        let mainAfterOk = try repo.git(["rev-parse", "HEAD"])
+        #expect(mainAfterOk != mainBeforeOk)
+        #expect(FileManager.default.fileExists(atPath: repo.path + "/Sources/Ok.swift"))
+
+        // 2. Ulovlig gren (approved endret) -> pre-merge-commit avviser mergen.
+        try repo.git(["checkout", "-q", "-b", "feat/bad"])
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: true))
+        _ = try repo.commit("ugyldig approved")
+
+        try repo.git(["checkout", "-q", "main"])
+        let badMerge = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "merge", "--no-ff", "--no-edit", "feat/bad"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(badMerge.exitCode != 0)
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainAfterOk)
+        #expect((badMerge.stdout + badMerge.stderr).contains("protect-approved"))
+        try repo.git(["merge", "--abort"])
+
+        // 3. Manglende fate -> feiler lukket og stopper mergen.
+        try repo.git(["checkout", "-q", "-b", "feat/ok2"])
+        try repo.write("Sources/Ok2.swift", "let ok2 = true\n")
+        _ = try repo.commit("lovlig kode 2")
+        try repo.git(["checkout", "-q", "main"])
+        let failClosed = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "merge", "--no-ff", "--no-edit", "feat/ok2"],
+            extraEnv: ["FATE_BIN": "/finnes-ikke/fate"]
+        )
+        #expect(failClosed.exitCode != 0)
+        #expect(failClosed.stderr.contains("finnes ikke"))
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainAfterOk)
+        try repo.git(["merge", "--abort"])
+    }
+
+    @Test func preCommitAvviserUlovligGrenEtterKonfliktmerge() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: false))
+        try repo.write("Sources/Shared.swift", "let v = \"base\"\n")
+        _ = try repo.commit("init")
+
+        // Installer begge git-hookene fra poolen.
+        for hook in ["pre-commit", "pre-merge-commit"] {
+            let src = readText(repoRoot.appending(path: "pool/git-hooks/\(hook)"))
+            try repo.write(".githooks/\(hook)", src)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: repo.path + "/.githooks/\(hook)"
+            )
+        }
+        try repo.git(["config", "--local", "core.hooksPath", ".githooks"])
+        let fateBin = try findFateBinary().path(percentEncoded: false)
+
+        // Agentgrenen endrer Shared.swift (gir konflikt) og setter ulovlig approved: true på T-2.
+        try repo.git(["checkout", "-q", "-b", "feat/conflict-bad"])
+        try repo.write("Sources/Shared.swift", "let v = \"agent\"\n")
+        try repo.write("plan/02-b.md", Self.nodeText(id: "T-2", status: "backlog", approved: true))
+        try repo.git(["add", "-A"])
+        // Bypass pre-commit på agentgrenen for å simulere en commit laget i agentens klone.
+        try repo.git(["commit", "-q", "--no-verify", "-m", "agent med ulovlig approved"])
+
+        // Mennesket endrer Shared.swift på main for å fremprovosere en ekte merge-konflikt.
+        try repo.git(["checkout", "-q", "main"])
+        try repo.write("Sources/Shared.swift", "let v = \"main\"\n")
+        try repo.git(["add", "Sources/Shared.swift"])
+        try repo.git(["commit", "-q", "--no-verify", "-m", "main-endring"])
+        let mainBefore = try repo.git(["rev-parse", "HEAD"])
+
+        // git merge --no-ff stopper i konflikt (pre-merge-commit kjører ikke).
+        let conflicted = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "merge", "--no-ff", "--no-edit", "feat/conflict-bad"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(conflicted.exitCode != 0)
+
+        // Konflikten løses for hånd og avsluttes med git commit -> pre-commit kjører fate gate på MERGE_HEAD.
+        try repo.write("Sources/Shared.swift", "let v = \"resolved\"\n")
+        try repo.git(["add", "Sources/Shared.swift"])
+        let commitRes = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "commit", "--no-edit"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(commitRes.exitCode != 0)
+        #expect((commitRes.stdout + commitRes.stderr).contains("protect-approved"))
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainBefore)
+        try repo.git(["merge", "--abort"])
+    }
+
+    @Test func gitRunnerIgnorererSattGitDirMiljovariabel() throws {
+        let wrongRepo = try GitTestRepo()
+        try wrongRepo.write("README.md", "feil repo\n")
+        _ = try wrongRepo.commit("feil init")
+
+        let targetRepo = try GitTestRepo()
+        try targetRepo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        _ = try targetRepo.commit("init")
+        try targetRepo.git(["checkout", "-q", "-b", "feat/right"])
+        try targetRepo.write("Sources/Right.swift", "let right = true\n")
+        let rightHead = try targetRepo.commit("riktig arbeid")
+
+        let res = try runFate(
+            ["gate", "feat/right", "--main", "main", "--repo", targetRepo.path, "--json"],
+            extraEnv: [
+                "GIT_DIR": wrongRepo.path + "/.git",
+                "GIT_WORK_TREE": wrongRepo.path,
+                "GIT_INDEX_FILE": wrongRepo.path + "/.git/index",
+                "GIT_OBJECT_DIRECTORY": wrongRepo.path + "/.git/objects",
+            ]
+        )
+        #expect(res.exitCode == 0, "stdout: \(res.stdout)\nstderr: \(res.stderr)")
+        let env = try JSONDecoder().decode(DecodedGateEnvelope.self, from: Data(res.stdout.utf8))
+        #expect(env.ok)
+        #expect(env.data.head_oid == rightHead)
     }
 }
