@@ -3,7 +3,7 @@ id: FOM-17
 title: "Lokal OS-isolasjon, pre-merge-sikkerhetsnett og ærlig fate scan"
 level: tactical
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-16"]
 tools: ["read", "edit", "bash"]
 ---
