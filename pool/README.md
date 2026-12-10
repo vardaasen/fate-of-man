@@ -12,6 +12,7 @@ En kuratert og domenenøytral samling som kopieres inn i andre repoer med `fate 
 | [`ci/`](./ci/fate.yml) | CI-mal med `fate check` og `fate guard --git tracked` |
 | [`global/`](./global/README.md) | Maler for en global, skrivebeskyttet `SessionStart`-varsler (`fate detect`) i Claude Code, Copilot CLI og `agy`. Installeres aldri automatisk |
 | [`nushell/`](./nushell/README.md) | Nushell-modul (`fate.nu`) med `fate-front`, `fate-scan`, `fate-harnesses`, `fate-hasse` og `fate-avoid` over `--json` |
+| [`isolation/`](./isolation/tart/README.md) | Lokal agent-isolasjon i macOS-VM (Tart, T2-flyt): `fate-vm.sh` som holder hovedrepoet skrivebeskyttet og bare slipper ut commits til `fate merge` |
 
 ## Bruk
 1. Velg en profil i `profiles/<navn>/PROFILE.md`.

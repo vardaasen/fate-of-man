@@ -27,7 +27,7 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 4. **Dokumentasjon:** Oppdater `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` med den valgte isolasjonsmekanismen, grensen mellom repo-isolasjon og bekvemmelighet (`git worktree`), og rollen til filverktøy-portene.
 
 ## Snitt
-- [ ] **Snitt 1: Valg av isolasjonsmekanisme og mal i `pool/`** (venter på resultatene fra Prøve B og Prøve M i issue #10).
+- [x] **Snitt 1: Valg av isolasjonsmekanisme og mal i `pool/`** (foreløpig valg: T2 med Tart, der hovedrepoet deles skrivebeskyttet og agenten arbeider i egen klone på VM-ens disk; mal i `pool/isolation/tart/`).
 - [x] **Snitt 2: Miljørensing i `GitRunner`, `pool/git-hooks/pre-merge-commit` og kopieringstabeller** (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` fjernes i barneprosessene; fail-closed `pre-merge-commit` i `pool/git-hooks/` og i `solo-ux`/`fler-agent`; tester med ekte `git merge --no-ff` og satt `GIT_DIR`).
 - [x] **Snitt 3: Worktree-støtte i `GitFloor.scan` og ærlig `fate scan`** (behold streng repo-grense i `RootedReader` med merknad for worktree, sjekk `pre-merge-commit`, og innfør dekningsfelt som sum-type per `Evidence` som erstatter `max()` i `Scanner.swift`).
 - [ ] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
@@ -44,3 +44,18 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 
 ### Ærlig `fate scan` (Snitt 3)
 Kontroll-lagenes samlede `enforcement` krever dekning for alle aktører (`allActors`). L2–L4 blir derfor `myk_regel` inntil OS-isolasjonen kan verifiseres. Git-raden dekker nå også L2 via `pre-merge-commit`.
+
+### Isolasjonsmekanisme (Snitt 1)
+Foreløpig valg er **T2 (macOS-VM med Tart 2.42.0)** og image `ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2`, lagt inn som gjenbrukbar mal i `pool/isolation/tart/fate-vm.sh` og `pool/isolation/tart/README.md`. Hovedrepoet deles skrivebeskyttet (`:ro`) inn i VM-en, agenten arbeider i en egen klone på VM-ens disk (`~/work/<reponavn>`), og mennesket henter commits ut over SSH med `fate merge --from`.
+
+| Krav | Resultat for T2 |
+| :--- | :--- |
+| K1 oppstart og SSH | Bestått (23–60 s) |
+| K2 ingen skriving til hovedrepoet / `.git` | Bestått (`touch`, `update-ref` og `HEAD` avvist) |
+| K3 vertens filer utenfor delingen | Bestått (ikke synlig eller skrivbar) |
+| K4 `fetch` og `rebase` fra hovedrepoet | Bestått |
+| K5 `swift build --product FateMonitor` og `swift test` | Bestått (bygg 95–104 s, test 95–118 s) |
+| K6 Claude Code med abonnement (token via stdin) | Bestått |
+| K7 henting over SSH, `fate gate` og negativ kontroll | Bestått (`fate gate` 0, avvisning 1) |
+
+Grunnlag og forbehold (nedlastingsterskel på 77 GB / 83 GB på disk, utestet mindre image, utgående NAT-nettverk, maks to samtidige macOS-VM-er og senere vurdering av Claude Code `/sandbox`) står i issue vardaasen/fate-of-man#10 (prøve T og beslutningskommentaren). Opprydding og rester spores i issue vardaasen/fate-of-man#14.
