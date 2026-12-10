@@ -2,7 +2,7 @@
 id: FOM-17
 title: "Lokal OS-isolasjon, pre-merge-sikkerhetsnett og ærlig fate scan"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-16"]
 tools: ["read", "edit", "bash"]
@@ -33,12 +33,12 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 - [x] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
 
 ## Definition of Done
-- [ ] Isolasjonsmekanismen (Linux-container, egen macOS-bruker eller VM) er valgt på empirisk grunnlag og dokumentert med mal i `pool/`.
-- [ ] Empirisk verifisering i midlertidig test-repo viser at agentprosessen kan hente (`fetch`) og rebase fra hovedgrenen i sin egen klone, men fysisk blokkeres fra å skrive til hovedrepoets katalog og `.git/refs`. Loggen står i `## Notat` uten maskinstier.
-- [ ] `pool/git-hooks/pre-merge-commit` finnes og avviser en merge-commit som bryter `fate gate`.
-- [ ] `GitFloor.scan` støtter `.git` som fil, og `fate scan` rapporterer ærlig (`myk_regel` når OS-isolasjon ikke kan kontrolleres statisk, aldri `hard_port` for ren `git worktree`). Det er dekket av enhetstester.
-- [ ] `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` er oppdatert uten nye `_Avoid_`-treff.
-- [ ] `swift test` og `fate check plan` er grønne.
+- [x] Isolasjonsmekanismen (Linux-container, egen macOS-bruker eller VM) er valgt på empirisk grunnlag og dokumentert med mal i `pool/`.
+- [x] Empirisk verifisering i midlertidig test-repo viser at agentprosessen kan hente (`fetch`) og rebase fra hovedgrenen i sin egen klone, men fysisk blokkeres fra å skrive til hovedrepoets katalog og `.git/refs`. Loggen står i `## Notat` uten maskinstier.
+- [x] `pool/git-hooks/pre-merge-commit` finnes og avviser en merge-commit som bryter `fate gate`.
+- [x] `GitFloor.scan` støtter `.git` som fil, og `fate scan` rapporterer ærlig (`myk_regel` når OS-isolasjon ikke kan kontrolleres statisk, aldri `hard_port` for ren `git worktree`). Det er dekket av enhetstester.
+- [x] `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` er oppdatert uten nye `_Avoid_`-treff.
+- [x] `swift test` og `fate check plan` er grønne.
 
 ## Notat
 
