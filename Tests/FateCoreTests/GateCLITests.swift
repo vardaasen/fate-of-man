@@ -6,22 +6,17 @@ private final class CLIDataBox: @unchecked Sendable {
     var data = Data()
 }
 
+/// `fate` fra samme build som testene: katalogen der testbunten ligger. Ingen andre steder prøves,
+/// så en gammel binær fra en annen konfigurasjon eller en tidligere build kan ikke bli brukt.
 private func findFateBinary() throws -> URL {
-    let fm = FileManager.default
-    var candidates: [URL] = []
-    for bundle in Bundle.allBundles where bundle.bundlePath.hasSuffix(".xctest") {
-        candidates.append(bundle.bundleURL.deletingLastPathComponent().appending(path: "fate"))
+    let bundle = Bundle(for: CLIDataBox.self)
+    let url = bundle.bundleURL.deletingLastPathComponent().appending(path: "fate")
+    guard bundle.bundlePath.hasSuffix(".xctest"), FileManager.default.isExecutableFile(atPath: url.path(percentEncoded: false)) else {
+        throw NSError(domain: "GateCLITests", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "fant ikke fate ved siden av testbunten (\(bundle.bundlePath)); kjør `swift build` før `swift test`",
+        ])
     }
-    candidates.append(URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appending(path: "fate"))
-    candidates.append(repoRoot.appending(path: ".build/out/Products/Debug/fate"))
-    candidates.append(repoRoot.appending(path: ".build/debug/fate"))
-
-    for url in candidates {
-        if fm.isExecutableFile(atPath: url.path(percentEncoded: false)) {
-            return url
-        }
-    }
-    throw NSError(domain: "GateCLITests", code: 1, userInfo: [NSLocalizedDescriptionKey: "fant ikke kompilert fate-binær"])
+    return url
 }
 
 private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, extraEnv: [String: String]? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
@@ -29,11 +24,7 @@ private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, ext
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = args
     if let cwd { p.currentDirectoryURL = URL(fileURLWithPath: cwd) }
-    if let extraEnv {
-        var env = ProcessInfo.processInfo.environment
-        for (k, v) in extraEnv { env[k] = v }
-        p.environment = env
-    }
+    p.environment = isolatedTestEnvironment(extraEnv ?? [:])
     let outPipe = Pipe()
     let errPipe = Pipe()
     p.standardInput = FileHandle.nullDevice
@@ -673,6 +664,126 @@ struct GateCLITests {
         #expect((commitRes.stdout + commitRes.stderr).contains("protect-approved"))
         #expect(try repo.git(["rev-parse", "HEAD"]) == mainBefore)
         try repo.git(["merge", "--abort"])
+    }
+
+    // MARK: - pre-commit med hookens index (FOM-19 Snitt 1, F1)
+
+    /// Repo med pool-hooken `pre-commit` installert og én ren commit med `plan/` og `Sources/A.swift`.
+    private func repoMedPreCommitHook() throws -> (repo: GitTestRepo, fateBin: String, head: String) {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.write("Sources/A.swift", "let p = \"~/ok\"\n")
+        let src = readText(repoRoot.appending(path: "pool/git-hooks/pre-commit"))
+        try repo.write(".githooks/pre-commit", src)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: repo.path + "/.githooks/pre-commit"
+        )
+        try repo.git(["config", "--local", "core.hooksPath", ".githooks"])
+        let fateBin = try findFateBinary().path(percentEncoded: false)
+        try repo.git(["add", "plan/01-a.md", "Sources/A.swift", ".githooks/pre-commit"])
+        let initial = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "commit", "-q", "-m", "init"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(initial.exitCode == 0, "stderr: \(initial.stderr)")
+        return (repo, fateBin, try repo.git(["rev-parse", "HEAD"]))
+    }
+
+    @Test func preCommitStopperMaskinstiVedCommitMedDashA() throws {
+        let (repo, fateBin, head) = try repoMedPreCommitHook()
+        // Endringen er ikke staget: `git commit -a` bygger en egen index som hooken får i GIT_INDEX_FILE.
+        try repo.write("Sources/A.swift", "let p = \"\(Self.fakePath())\"\n")
+        let res = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "commit", "-a", "-q", "-m", "lekker maskinsti"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(res.exitCode != 0, "stdout: \(res.stdout)\nstderr: \(res.stderr)")
+        #expect(res.stderr.contains("no-machine-paths"), "stderr: \(res.stderr)")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == head)
+    }
+
+    @Test func preCommitStopperMaskinstiVedCommitMedSti() throws {
+        let (repo, fateBin, head) = try repoMedPreCommitHook()
+        // `git commit <sti>` bruker en midlertidig index; `.git/index` har fortsatt den rene versjonen.
+        try repo.write("Sources/A.swift", "let p = \"\(Self.fakePath())\"\n")
+        let res = try runProcess(
+            "/usr/bin/env",
+            ["git", "-C", repo.path, "commit", "-q", "-m", "lekker maskinsti", "--", "Sources/A.swift"],
+            extraEnv: ["FATE_BIN": fateBin]
+        )
+        #expect(res.exitCode != 0, "stdout: \(res.stdout)\nstderr: \(res.stderr)")
+        #expect(res.stderr.contains("no-machine-paths"), "stderr: \(res.stderr)")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == head)
+    }
+
+    // MARK: - git-gulvet feiler lukket og kjenner igjen undermoduler (FOM-19 Snitt 1, R1)
+
+    @Test func gitFloorFeilerLukketNarStagetBlobIkkeKanLeses() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.git(["add", "plan/01-a.md"])
+        try repo.git(["commit", "-q", "-m", "init"])
+        // En index-oppføring som peker på en blob som ikke finnes i objektdatabasen.
+        let missing = String(repeating: "ab", count: 20)
+        try repo.git(["update-index", "--add", "--cacheinfo", "100644,\(missing),Sources/Borte.swift"])
+        let res = try runFate(["guard", "--git", "staged", "--repo", repo.path])
+        #expect(res.exitCode == 2, "stderr: \(res.stderr)")
+        #expect(res.stderr.contains("Sources/Borte.swift"), "stderr: \(res.stderr)")
+    }
+
+    @Test func gitFloorHopperOverUndermodulMenSjekkerResten() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.git(["add", "plan/01-a.md"])
+        try repo.git(["commit", "-q", "-m", "init"])
+        // Gitlink til en commit som ikke finnes her, slik en undermodul står i indexen.
+        let submoduleCommit = String(repeating: "cd", count: 20)
+        try repo.git(["update-index", "--add", "--cacheinfo", "160000,\(submoduleCommit),vendor/lib"])
+        let onlyGitlink = try runFate(["guard", "--git", "staged", "--repo", repo.path])
+        #expect(onlyGitlink.exitCode == 0, "stderr: \(onlyGitlink.stderr)")
+
+        try repo.write("Sources/Bad.swift", "let x = \"\(Self.fakePath())\"\n")
+        try repo.git(["add", "Sources/Bad.swift"])
+        let staged = try runFate(["guard", "--git", "staged", "--repo", repo.path])
+        #expect(staged.exitCode == 1, "stderr: \(staged.stderr)")
+
+        let tracked = try runFate(["guard", "--git", "tracked", "--repo", repo.path])
+        #expect(tracked.exitCode == 1, "stderr: \(tracked.stderr)")
+        #expect(!tracked.stderr.contains("vendor/lib"), "stderr: \(tracked.stderr)")
+    }
+
+    @Test func gitFloorTrackedLeserSymlenkemaletOgHopperOverSlettetFil() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        try repo.write("Sources/Slettes.swift", "let s = 1\n")
+        try FileManager.default.createSymbolicLink(atPath: repo.path + "/lenke", withDestinationPath: "plan")
+        try repo.git(["add", "plan/01-a.md", "Sources/Slettes.swift", "lenke"])
+        try repo.git(["commit", "-q", "-m", "init"])
+        // Slettet i arbeidstreet, men fortsatt sporet: ingenting å vurdere.
+        try FileManager.default.removeItem(atPath: repo.path + "/Sources/Slettes.swift")
+        let res = try runFate(["guard", "--git", "tracked", "--repo", repo.path])
+        #expect(res.exitCode == 0, "stderr: \(res.stderr)")
+    }
+
+    // MARK: - fate init leser core.hooksPath (FOM-19 Snitt 1, R8)
+
+    @Test func initSkillerIkkeSattFraSattHooksPath() throws {
+        let repo = try GitTestRepo()
+        try repo.git(["config", "--local", "--unset", "core.hooksPath"])
+        let pool = repoRoot.appending(path: "pool").path(percentEncoded: false)
+        let args = ["init", "--profile", "fler-agent", "--pool", pool, "--repo", repo.path, "--json"]
+
+        let first = try runFate(args)
+        #expect(first.exitCode == 0, "stderr: \(first.stderr)")
+        #expect(first.stdout.contains("\"action\" : \"set\""), "stdout: \(first.stdout)")
+        #expect(try repo.git(["config", "--local", "--get", "core.hooksPath"]) == ".githooks")
+
+        let second = try runFate(args + ["--dry-run"])
+        #expect(second.exitCode == 0, "stderr: \(second.stderr)")
+        #expect(second.stdout.contains("\"action\" : \"unchanged\""), "stdout: \(second.stdout)")
     }
 
     @Test func gitRunnerIgnorererSattGitDirMiljovariabel() throws {

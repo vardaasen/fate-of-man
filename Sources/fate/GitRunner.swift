@@ -57,25 +57,59 @@ struct CommitEntry: Sendable, Equatable {
     let parentCount: Int
 }
 
+/// Hvilket git-miljø en prosess får. Repoet velges alltid med `-C <repo>`, så variabler som peker
+/// git til et annet repo, fjernes. Bare git-gulvet for staged filer trenger hookens index.
+enum GitEnvironment: Sendable, Equatable {
+    /// Fjerner `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` og `GIT_OBJECT_DIRECTORY`
+    /// (`fate gate`, `fate merge`, `fate init` og `guard --git tracked`).
+    case isolated
+    /// Som `isolated`, men `GIT_INDEX_FILE` settes til denne absolutte stien. `git commit -a` og
+    /// `git commit <sti>` gir pre-commit en egen index; uten den leser gulvet den gamle `.git/index`.
+    case hookIndex(absolutePath: String)
+
+    /// Variablene som fjernes fra arvet miljø i begge tilfeller.
+    static let repoSelectors = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]
+
+    /// Leser hookens `GIT_INDEX_FILE` fra `environment` og gjør en relativ sti absolutt mot `cwd`.
+    /// Uten variabelen gjelder `isolated`, slik at `.git/index` brukes som vanlig.
+    static func inheritingIndex(from environment: [String: String], cwd: String) -> GitEnvironment {
+        guard let raw = environment["GIT_INDEX_FILE"], !raw.isEmpty else {
+            return .isolated
+        }
+        let absolute = raw.hasPrefix("/") ? raw : URL(fileURLWithPath: cwd).appending(path: raw).standardizedFileURL.path(percentEncoded: false)
+        return .hookIndex(absolutePath: absolute)
+    }
+
+    /// Miljøet prosessen får, bygd fra `inherited`.
+    func apply(to inherited: [String: String]) -> [String: String] {
+        var env = inherited
+        for key in Self.repoSelectors {
+            env.removeValue(forKey: key)
+        }
+        if case .hookIndex(let path) = self {
+            env["GIT_INDEX_FILE"] = path
+        }
+        return env
+    }
+}
+
 /// Felles git-prosesskaller for CLI-målet (`Foundation.Process`, ingen eksterne pakker).
 /// `FateCore` starter aldri prosesser.
 struct GitRunner: Sendable {
     let repo: String
+    let environment: GitEnvironment
 
-    init(repo: String) {
+    init(repo: String, environment: GitEnvironment) {
         self.repo = repo
+        self.environment = environment
     }
 
     /// Kjører `git` med vilkårlige argumenter og returnerer hele resultatet.
-    static func execute(_ args: [String]) throws(GitError) -> GitResult {
+    static func execute(_ args: [String], environment: GitEnvironment) throws(GitError) -> GitResult {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["git"] + args
-        var env = ProcessInfo.processInfo.environment
-        for key in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"] {
-            env.removeValue(forKey: key)
-        }
-        p.environment = env
+        p.environment = environment.apply(to: ProcessInfo.processInfo.environment)
         let outPipe = Pipe()
         let errPipe = Pipe()
         p.standardInput = FileHandle.nullDevice
@@ -102,8 +136,8 @@ struct GitRunner: Sendable {
     }
 
     /// Finner fysisk repo-rot fra `start`.
-    static func repoRoot(from start: String) throws(GitError) -> String {
-        let result = try execute(["-C", start, "rev-parse", "--show-toplevel"])
+    static func repoRoot(from start: String, environment: GitEnvironment) throws(GitError) -> String {
+        let result = try execute(["-C", start, "rev-parse", "--show-toplevel"], environment: environment)
         guard result.exitCode == 0 else {
             throw .notAGitRepo(start)
         }
@@ -116,7 +150,7 @@ struct GitRunner: Sendable {
 
     /// Kjører `git -C <repo> <args>` og kaster `GitError.commandFailed` ved exit ≠ 0.
     func run(_ args: [String]) throws(GitError) -> GitResult {
-        let result = try Self.execute(["-C", repo] + args)
+        let result = try Self.execute(["-C", repo] + args, environment: environment)
         guard result.exitCode == 0 else {
             throw .commandFailed(args: args, exitCode: result.exitCode, stderr: result.stderrText)
         }
@@ -125,7 +159,7 @@ struct GitRunner: Sendable {
 
     /// Kjører `git -C <repo> <args>` uten å kaste ved exit ≠ 0.
     func runAllowingFailure(_ args: [String]) throws(GitError) -> GitResult {
-        try Self.execute(["-C", repo] + args)
+        try Self.execute(["-C", repo] + args, environment: environment)
     }
 
     /// Oppløser et ref-navn eller en hash til en validert `CommitOID`.
@@ -181,6 +215,18 @@ struct GitRunner: Sendable {
             return nil
         }
         return String(ref.dropFirst(prefix.count))
+    }
+
+    /// Verdien av `key` i repoets lokale config, eller `nil` når den ikke er satt (exit 1).
+    /// Andre feil, som en ødelagt config-fil, kastes i stedet for å tolkes som «ikke satt».
+    func localConfig(_ key: String) throws(GitError) -> String? {
+        let args = ["config", "--local", "--get", key]
+        let result = try runAllowingFailure(args)
+        switch result.exitCode {
+        case 0: return result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
+        case 1: return nil
+        default: throw .commandFailed(args: args, exitCode: result.exitCode, stderr: result.stderrText)
+        }
     }
 
     /// Sann når index og arbeidstre ikke har ucommittete eller usporede endringer.

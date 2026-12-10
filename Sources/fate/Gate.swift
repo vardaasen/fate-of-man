@@ -21,8 +21,8 @@ enum GateCommand {
         let start = options.repo ?? FileManager.default.currentDirectoryPath
         let input: GateInput
         do throws(GitError) {
-            let root = try GitRunner.repoRoot(from: start)
-            let runner = GitRunner(repo: root)
+            let root = try GitRunner.repoRoot(from: start, environment: .isolated)
+            let runner = GitRunner(repo: root, environment: .isolated)
             let mainOID = try runner.resolveCommit(options.main)
             let baseOID: CommitOID
             let headOID: CommitOID

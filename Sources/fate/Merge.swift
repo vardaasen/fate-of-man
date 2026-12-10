@@ -67,8 +67,8 @@ enum MergeCommand {
         let start = options.repo ?? FileManager.default.currentDirectoryPath
         let outcome: MergeOutcome
         do throws(GitError) {
-            let root = try GitRunner.repoRoot(from: start)
-            let runner = GitRunner(repo: root)
+            let root = try GitRunner.repoRoot(from: start, environment: .isolated)
+            let runner = GitRunner(repo: root, environment: .isolated)
             outcome = try execute(options, runner: runner)
         } catch {
             printError("fate merge: \(error.message)")

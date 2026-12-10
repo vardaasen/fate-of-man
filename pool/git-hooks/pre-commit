@@ -1,6 +1,7 @@
 #!/bin/sh
 # git pre-commit (FOM-08/FOM-17): git-gulvet for alle, også mennesker. Kjører regler som gjelder alle:
-# `fate check` på plan/ og no-machine-paths på staged filer. Aldri approved-vern ved vanlig commit, så
+# `fate check` på plan/ og no-machine-paths på staged filer, lest fra indexen i GIT_INDEX_FILE (den
+# `git commit -a` og `git commit <sti>` bygger). Aldri approved-vern ved vanlig commit, så
 # mennesket kan committe `approved: true`. Når commiten avslutter en merge (konfliktmerge eller
 # `git merge --no-commit`, der MERGE_HEAD finnes), kjører hooken i tillegg `fate gate` på MERGE_HEAD
 # mot HEAD. Mangler fate eller feiler MERGE_HEAD-oppslaget, stoppes commiten (`--no-verify` overstyrer).

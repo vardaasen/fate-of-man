@@ -37,7 +37,7 @@ func run(_ exe: String, _ args: [String], stdin: Data = Data(), env: [String: St
     let p = Process()
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = args
-    if let env { p.environment = env }
+    p.environment = env ?? isolatedTestEnvironment()
     let inPipe = Pipe(), errPipe = Pipe()
     p.standardInput = inPipe
     p.standardOutput = FileHandle.nullDevice

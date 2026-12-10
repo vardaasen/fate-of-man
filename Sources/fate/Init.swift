@@ -26,9 +26,14 @@ enum InitCommand {
             printError("fate init: \(error.message)")
             return 2
         }
-        let runner = GitRunner(repo: root)
-        let current = (try? runner.run(["config", "--local", "--get", "core.hooksPath"]))
-            .map { $0.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let runner = GitRunner(repo: root, environment: .isolated)
+        let current: String?
+        do throws(GitError) {
+            current = try runner.localConfig("core.hooksPath")
+        } catch {
+            printError("fate init: kunne ikke lese lokal core.hooksPath (\(error.message))")
+            return 2
+        }
         let hooksPath = HooksPathStep.decide(plan: plan, current: current)
 
         if !options.dryRun {
@@ -63,7 +68,7 @@ enum InitCommand {
             printError("fate init: `\(repo)` er ikke en katalog")
             return nil
         }
-        guard let top = try? GitRunner.repoRoot(from: physical) else {
+        guard let top = try? GitRunner.repoRoot(from: physical, environment: .isolated) else {
             printError("fate init: `\(repo)` er ikke et git-repo (kjør `git init` først)")
             return nil
         }
