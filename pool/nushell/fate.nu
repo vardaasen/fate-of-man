@@ -44,8 +44,8 @@ export def fate-scan [
     }
 }
 
-# Harnessene med håndheving per kontroll-lag som egne kolonner (L2, L3, …). Et lag som ikke
-# gjelder for harnessen (for eksempel L2 for git-gulvet), er `null`.
+# Harnessene med håndheving per kontroll-lag som egne kolonner (L2, L3, …). Et kontroll-lag
+# som ikke gjelder for harnessen, er `null`.
 export def fate-harnesses [
     repo: path = "."  # repoet som skannes
 ]: nothing -> table {

@@ -30,7 +30,7 @@ Realisere den lokale isolasjonen som er forutsetningen for at grensekontrollen i
 - [x] **Snitt 1: Valg av isolasjonsmekanisme og mal i `pool/`** (foreløpig valg: T2 med Tart, der hovedrepoet deles skrivebeskyttet og agenten arbeider i egen klone på VM-ens disk; mal i `pool/isolation/tart/`).
 - [x] **Snitt 2: Miljørensing i `GitRunner`, `pool/git-hooks/pre-merge-commit` og kopieringstabeller** (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` fjernes i barneprosessene; fail-closed `pre-merge-commit` i `pool/git-hooks/` og i `solo-ux`/`fler-agent`; tester med ekte `git merge --no-ff` og satt `GIT_DIR`).
 - [x] **Snitt 3: Worktree-støtte i `GitFloor.scan` og ærlig `fate scan`** (behold streng repo-grense i `RootedReader` med merknad for worktree, sjekk `pre-merge-commit`, og innfør dekningsfelt som sum-type per `Evidence` som erstatter `max()` i `Scanner.swift`).
-- [ ] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
+- [x] **Snitt 4: Dokumentasjon** (`docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`, uten nye `_Avoid_`-treff).
 
 ## Definition of Done
 - [ ] Isolasjonsmekanismen (Linux-container, egen macOS-bruker eller VM) er valgt på empirisk grunnlag og dokumentert med mal i `pool/`.

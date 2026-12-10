@@ -74,12 +74,16 @@ Reglene over finnes også i FateCore som `fate guard --harness <navn>`. Kommando
 Profilene `solo-ux` og `fler-agent` installerer wrapperne (`fate init`). `.sh`-hookene er reserve for repoer uten `fate`, og `lett` bruker bare `no-machine-paths.sh`.
 
 ### Git-gulv (alle, også mennesker)
-- **`pool/git-hooks/pre-commit`** kjører `fate check plan` og `fate guard --git staged`. Det betyr at bare regler som gjelder alle (`no-machine-paths`) brukes. Approved-vernet kjøres aldri her, så mennesket kan committe `approved: true`. Mangler `fate`, stoppes commiten, og `--no-verify` overstyrer bevisst.
-- **Oppsett:** `fate init` kopierer filen til `.githooks/pre-commit` og setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før (lokal config går foran global). For hånd: kopier filen til `.git/hooks/pre-commit` og gjør den kjørbar, eller bruk `git config --local core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
+- **`pool/git-hooks/pre-commit`** kjører `fate check plan` og `fate guard --git staged`, samt `fate gate` når `MERGE_HEAD` finnes (konfliktmerge eller `--no-commit`). Ved vanlige commits brukes bare regler som gjelder alle (`no-machine-paths`), slik at mennesket kan committe `approved: true`. Mangler `fate`, stoppes commiten, og `--no-verify` overstyrer bevisst.
+- **`pool/git-hooks/pre-merge-commit`** kjører `fate gate` ved merge-commits (`git merge --no-ff`). For `--ff-only` er `fate merge` veien inn.
+- **Oppsett:** `fate init` kopierer git-hookene til `.githooks/` og setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før (lokal config går foran global). For hånd: kopier filene til `.git/hooks/` og gjør dem kjørbare, eller bruk `git config --local core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
 - **`pool/ci/fate.yml`** er en CI-mal med `fate check` og `fate guard --git tracked`. Den bygger `fate` fra repo-variabelen `FATE_REPO`.
 
+## Rollen til filverktøy-portene (ADR-005)
+Filverktøy-portene (`PreToolUse`/`preToolUse` med `fate guard`) er fortsatt en **hard port** for harnessens egne filverktøy og stopper regelbrudd tidlig mens agenten arbeider. Invariantene i hovedrepoet hviler likevel ikke på disse portene alene, men på lokal OS-isolasjon (egen klone uten skrivetilgang til hovedrepoet) og grensekontrollen `fate gate` / `fate merge` ved git-grensen.
+
 ## Grenser
-- **Skalldekning per harness:** Claude Code dekker `Bash` via `PreToolUse` og `PostToolUse` på `fate-guard-claude.sh`. De eldre `.sh`-hookene, `agy` (`run_command`) og Copilot CLI (`bash`) dekker ennå ikke skallet; `fate scan` rapporterer derfor `myk_regel` med `matcher_incomplete` til de er koblet.
+- **Dekning per harness:** Filverktøy-portene i Claude Code, `agy` og Copilot CLI dekker bare harnessens egne filverktøy (pluss foreløpig `Bash`-etterkontroll i Claude Code frem til FOM-18). Skallkommandoer og andre skriveveier stoppes i stedet av OS-isolasjonen og `fate gate` ved git-grensen.
 - **Parallelle skallkall og bakgrunnsprosesser:** Samtidige skallkommandoer eller bakgrunnsprosesser kan blande seg inn i sjekksum-differansen i `PostToolUse`. Derfor rulles bare brudd i `plan/*.md` tilbake; brudd i resten av arbeidstreet nektes og rapporteres uten tilbakerulling.
 - **Øyeblikksbilde i `.git/fate-guard/`:** Øyeblikksbildet ligger i `.git/fate-guard/` i repoet og kan i prinsippet endres av en prosess mellom `PreToolUse` og `PostToolUse`.
 - **Hooks lastes ved øktstart:** Harnessen laster hook-oppsettet ved oppstart av økten, så en endret `settings.json` gjelder først i neste økt.
