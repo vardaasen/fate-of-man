@@ -273,8 +273,7 @@ struct GuardDifferentialTests {
 
     /// Samlet avgjørelse fra de tre `.sh`-hookene: tillat bare hvis alle gir exit 0.
     func shellAllows(_ repo: TempRepo, _ payload: Data) throws -> Bool {
-        var env = ProcessInfo.processInfo.environment
-        env["CLAUDE_PROJECT_DIR"] = repo.path
+        let env = isolatedTestEnvironment(["CLAUDE_PROJECT_DIR": repo.path])
         for hook in Self.hooks {
             let script = repoRoot.appending(path: "pool/hooks/\(hook)").path(percentEncoded: false)
             let (code, _) = try run("/bin/bash", [script], stdin: payload, env: env)
@@ -408,9 +407,7 @@ struct WrapperTests {
         let p = Process(), out = Pipe(), inPipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = [repoRoot.appending(path: "pool/hooks/\(name)").path(percentEncoded: false)]
-        var env = ProcessInfo.processInfo.environment
-        env["FATE_BIN"] = fate
-        p.environment = env
+        p.environment = isolatedTestEnvironment(["FATE_BIN": fate])
         p.standardInput = inPipe
         p.standardOutput = out
         p.standardError = out

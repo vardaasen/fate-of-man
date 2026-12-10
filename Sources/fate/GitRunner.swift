@@ -19,18 +19,19 @@ struct GitResult: Sendable, Equatable {
 /// Feil ved kjøring eller tolking av git-kommandoer.
 enum GitError: Error, Sendable, Equatable {
     case launchFailed(String)
-    case notAGitRepo(String)
+    case notAGitRepo(path: String, stderr: String)
     case commandFailed(args: [String], exitCode: Int32, stderr: String)
     case invalidOID(ref: String, output: String)
     case invalidDiffOutput(String)
     case unreadablePlanFile(oid: CommitOID, path: String)
+    case rejectedIndex(path: String, reason: String)
 
     var message: String {
         switch self {
         case .launchFailed(let detail):
             return "kunne ikke starte git (\(detail))"
-        case .notAGitRepo(let path):
-            return "fant ikke git-repo fra \(path)"
+        case .notAGitRepo(let path, let stderr):
+            return stderr.isEmpty ? "fant ikke git-repo fra \(path)" : "fant ikke git-repo fra \(path) (git: \(stderr))"
         case .commandFailed(let args, let code, let stderr):
             let cmd = args.prefix(3).joined(separator: " ")
             return stderr.isEmpty
@@ -42,6 +43,8 @@ enum GitError: Error, Sendable, Equatable {
             return "kunne ikke tolke git diff (\(detail))"
         case .unreadablePlanFile(let oid, let path):
             return "\(path) ved \(oid.short) er ikke gyldig UTF-8-tekst – feiler lukket"
+        case .rejectedIndex(let path, let reason):
+            return "GIT_INDEX_FILE=`\(path)` \(reason) – feiler lukket"
         }
     }
 }
@@ -70,14 +73,22 @@ enum GitEnvironment: Sendable, Equatable {
     /// Variablene som fjernes fra arvet miljø i begge tilfeller.
     static let repoSelectors = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]
 
-    /// Leser hookens `GIT_INDEX_FILE` fra `environment` og gjør en relativ sti absolutt mot `cwd`.
-    /// Uten variabelen gjelder `isolated`, slik at `.git/index` brukes som vanlig.
-    static func inheritingIndex(from environment: [String: String], cwd: String) -> GitEnvironment {
+    /// Hookens `GIT_INDEX_FILE` for `guard --git staged`. Uten variabelen gjelder `isolated`, slik at
+    /// `.git/index` brukes som vanlig. En relativ sti løses mot `cwd` (hookens arbeidskatalog). Stien
+    /// godtas bare når fila finnes og ligger under `gitDir` (fysisk sti til målrepoets git-katalog);
+    /// ellers ville `git diff --cached` lest en tom eller fremmed index og sluppet alt gjennom.
+    static func stagedIndex(from environment: [String: String], cwd: String, gitDir: String) throws(GitError) -> GitEnvironment {
         guard let raw = environment["GIT_INDEX_FILE"], !raw.isEmpty else {
             return .isolated
         }
-        let absolute = raw.hasPrefix("/") ? raw : URL(fileURLWithPath: cwd).appending(path: raw).standardizedFileURL.path(percentEncoded: false)
-        return .hookIndex(absolutePath: absolute)
+        let absolute = raw.hasPrefix("/") ? raw : cwd + "/" + raw
+        guard FileSystemReader().kind(of: absolute) == .file, let physical = try? PathResolution.physical(absolute) else {
+            throw .rejectedIndex(path: raw, reason: "finnes ikke som fil")
+        }
+        guard physical.hasPrefix(gitDir + "/") else {
+            throw .rejectedIndex(path: raw, reason: "hører ikke til repoet (\(gitDir))")
+        }
+        return .hookIndex(absolutePath: physical)
     }
 
     /// Miljøet prosessen får, bygd fra `inherited`.
@@ -139,11 +150,11 @@ struct GitRunner: Sendable {
     static func repoRoot(from start: String, environment: GitEnvironment) throws(GitError) -> String {
         let result = try execute(["-C", start, "rev-parse", "--show-toplevel"], environment: environment)
         guard result.exitCode == 0 else {
-            throw .notAGitRepo(start)
+            throw .notAGitRepo(path: start, stderr: result.stderrText)
         }
         let top = result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !top.isEmpty, let physical = try? PathResolution.physical(top) else {
-            throw .notAGitRepo(start)
+            throw .notAGitRepo(path: start, stderr: "")
         }
         return physical
     }
@@ -215,6 +226,15 @@ struct GitRunner: Sendable {
             return nil
         }
         return String(ref.dropFirst(prefix.count))
+    }
+
+    /// Fysisk sti til repoets git-katalog (`.git`, eller `.git/worktrees/<navn>` i en worktree).
+    func gitDir() throws(GitError) -> String {
+        let raw = try run(["rev-parse", "--absolute-git-dir"]).stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, let physical = try? PathResolution.physical(raw) else {
+            throw .commandFailed(args: ["rev-parse", "--absolute-git-dir"], exitCode: 0, stderr: "ugyldig sti `\(raw)`")
+        }
+        return physical
     }
 
     /// Verdien av `key` i repoets lokale config, eller `nil` når den ikke er satt (exit 1).

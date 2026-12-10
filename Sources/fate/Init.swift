@@ -68,8 +68,16 @@ enum InitCommand {
             printError("fate init: `\(repo)` er ikke en katalog")
             return nil
         }
-        guard let top = try? GitRunner.repoRoot(from: physical, environment: .isolated) else {
-            printError("fate init: `\(repo)` er ikke et git-repo (kjør `git init` først)")
+        // Bare «ikke et git-repo» får hintet om `git init`. Git sin egen melding vises alltid, så en
+        // ødelagt config ikke ser ut som et manglende repo, og mangler git, sies det rett ut.
+        let top: String
+        do throws(GitError) {
+            top = try GitRunner.repoRoot(from: physical, environment: .isolated)
+        } catch .notAGitRepo(_, let stderr) {
+            printError("fate init: `\(repo)` er ikke et git-repo (kjør `git init` først)" + (stderr.isEmpty ? "" : "; git: \(stderr)"))
+            return nil
+        } catch {
+            printError("fate init: \(error.message)")
             return nil
         }
         guard top == physical else {

@@ -768,6 +768,74 @@ struct GateCLITests {
         #expect(res.exitCode == 0, "stderr: \(res.stderr)")
     }
 
+    // MARK: - arvet GIT_INDEX_FILE må høre til målrepoet (FOM-19 Snitt 1, revisorfunn 2)
+
+    /// Repo med én commit og en staget maskinsti i `Sources/Bad.swift`.
+    private func repoMedStagetMaskinsti() throws -> GitTestRepo {
+        let repo = try GitTestRepo()
+        try repo.write("README.md", "hei\n")
+        try repo.git(["add", "README.md"])
+        try repo.git(["commit", "-q", "-m", "init"])
+        try repo.write("Sources/Bad.swift", "let x = \"\(Self.fakePath())\"\n")
+        try repo.git(["add", "Sources/Bad.swift"])
+        return repo
+    }
+
+    @Test func gitFloorFeilerLukketNarArvetIndexMangler() throws {
+        let repo = try repoMedStagetMaskinsti()
+        let res = try runFate(["guard", "--git", "staged", "--repo", repo.path],
+                              extraEnv: ["GIT_INDEX_FILE": repo.path + "/.git/finnes-ikke-index"])
+        #expect(res.exitCode == 2, "stderr: \(res.stderr)")
+    }
+
+    @Test func gitFloorFeilerLukketNarArvetIndexHorerTilEtAnnetRepo() throws {
+        let other = try GitTestRepo()
+        try other.write("README.md", "hei\n")
+        try other.git(["add", "README.md"])
+        try other.git(["commit", "-q", "-m", "init"])
+        let repo = try repoMedStagetMaskinsti()
+        let res = try runFate(["guard", "--git", "staged", "--repo", repo.path],
+                              extraEnv: ["GIT_INDEX_FILE": other.path + "/.git/index"])
+        #expect(res.exitCode == 2, "stderr: \(res.stderr)")
+    }
+
+    @Test func gitFloorLoserRelativIndexMotCwdIkkeMotRepo() throws {
+        let other = try GitTestRepo()
+        try other.write("README.md", "hei\n")
+        try other.git(["add", "README.md"])
+        try other.git(["commit", "-q", "-m", "init"])
+        let repo = try repoMedStagetMaskinsti()
+        let fate = try findFateBinary().path(percentEncoded: false)
+        let args = ["guard", "--git", "staged", "--repo", repo.path]
+
+        // Relativ sti fra et annet repo som cwd peker på det repoets index: avvises.
+        let foreign = try runProcess(fate, args, cwd: other.path, extraEnv: ["GIT_INDEX_FILE": ".git/index"])
+        #expect(foreign.exitCode == 2, "stderr: \(foreign.stderr)")
+
+        // Samme relative sti med målrepoet som cwd er målrepoets egen index: maskinstien stoppes.
+        let own = try runProcess(fate, args, cwd: repo.path, extraEnv: ["GIT_INDEX_FILE": ".git/index"])
+        #expect(own.exitCode == 1, "stderr: \(own.stderr)")
+    }
+
+    @Test func preCommitMedDashAIWorktreeGodtarRenOgStopperMaskinsti() throws {
+        let (repo, fateBin, _) = try repoMedPreCommitHook()
+        let wt = FileManager.default.temporaryDirectory.appending(path: "fate-wt-\(UUID().uuidString)").path(percentEncoded: false)
+        defer { try? FileManager.default.removeItem(atPath: wt) }
+        try repo.git(["worktree", "add", "-q", "-b", "feat/wt", wt])
+
+        // Indexen ligger under .git/worktrees/<navn>; den hører til repoet og skal godtas.
+        try Data("let p = \"~/annet\"\n".utf8).write(to: URL(fileURLWithPath: wt + "/Sources/A.swift"))
+        let clean = try runProcess("/usr/bin/env", ["git", "-C", wt, "commit", "-a", "-q", "-m", "ren endring"],
+                                   extraEnv: ["FATE_BIN": fateBin])
+        #expect(clean.exitCode == 0, "stderr: \(clean.stderr)")
+
+        try Data("let p = \"\(Self.fakePath())\"\n".utf8).write(to: URL(fileURLWithPath: wt + "/Sources/A.swift"))
+        let leak = try runProcess("/usr/bin/env", ["git", "-C", wt, "commit", "-a", "-q", "-m", "lekker"],
+                                  extraEnv: ["FATE_BIN": fateBin])
+        #expect(leak.exitCode != 0, "stderr: \(leak.stderr)")
+        #expect(leak.stderr.contains("no-machine-paths"), "stderr: \(leak.stderr)")
+    }
+
     // MARK: - fate init leser core.hooksPath (FOM-19 Snitt 1, R8)
 
     @Test func initSkillerIkkeSattFraSattHooksPath() throws {

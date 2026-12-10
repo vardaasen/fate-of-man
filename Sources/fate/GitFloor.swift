@@ -83,9 +83,16 @@ enum GitFloorCommand {
             return 2
         }
         // I pre-commit peker GIT_INDEX_FILE på indexen commiten faktisk bygges fra.
-        let environment: GitEnvironment = mode == .staged
-            ? .inheritingIndex(from: ProcessInfo.processInfo.environment, cwd: cwd)
-            : .isolated
+        let environment: GitEnvironment
+        do throws(GitError) {
+            environment = mode == .staged
+                ? try .stagedIndex(from: ProcessInfo.processInfo.environment, cwd: cwd,
+                                   gitDir: GitRunner(repo: root, environment: .isolated).gitDir())
+                : .isolated
+        } catch {
+            printError("fate guard --git: \(error.message)")
+            return 2
+        }
         let runner = GitRunner(repo: root, environment: environment)
         let entries: [FloorEntry]
         do throws(GitError) {
