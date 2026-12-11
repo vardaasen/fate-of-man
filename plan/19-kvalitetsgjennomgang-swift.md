@@ -34,6 +34,7 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
   - Avtrykket regnes av de samme bytene som valideres (R4).
   - `busy` i FateMonitor står til innlastingen er ferdig (F2).
   - `RepoWatcher` sier fra når den ikke kan starte, og stopper ved `deinit` (R5).
+  - [x] TUI-en har samme vern (samme feil som F2, funnet av revisor).
 - [ ] **Snitt 3: Robust lesing og utdata.**
   - `walk` følger ikke symlenker til kataloger (R3).
   - TUI-en og Mermaid renser kontrolltegn og linjeskift fra plan-innhold (R2, del 1).
