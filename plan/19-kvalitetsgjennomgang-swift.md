@@ -2,7 +2,7 @@
 id: FOM-19
 title: "Kvalitetsgjennomgang av Swift-koden: git-miljø, stale-vern, robust lesing og sum-typer"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-17"]
 tools: ["read", "edit", "bash"]
