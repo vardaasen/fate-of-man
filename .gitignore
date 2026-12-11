@@ -9,7 +9,6 @@
 .build/
 .swiftpm/xcode/
 Packages/
-Package.resolved
 
 # Hemmeligheter & lokal tilstand
 .env
