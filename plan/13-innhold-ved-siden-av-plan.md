@@ -3,7 +3,7 @@ id: FOM-13
 title: "Innhold ved siden av plan/: egne id-er, kanter og tilstander"
 level: strategic
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-04"]
 tools: ["read", "edit", "bash"]
 ---
