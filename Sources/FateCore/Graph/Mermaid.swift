@@ -35,8 +35,10 @@ public enum Mermaid {
         id.rawValue.replacingOccurrences(of: "-", with: "_")
     }
 
+    /// Kontrolltegn renses først, så et linjeskift i en tittel ikke kan bryte ut av nodelinja.
     static func escape(_ s: String) -> String {
-        s.replacingOccurrences(of: "\"", with: "#quot;")
+        TextCell.sanitize(s, ascii: true)
+            .replacingOccurrences(of: "\"", with: "#quot;")
             .replacingOccurrences(of: "<", with: "#lt;")
             .replacingOccurrences(of: ">", with: "#gt;")
     }

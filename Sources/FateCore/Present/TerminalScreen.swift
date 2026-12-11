@@ -132,7 +132,11 @@ public enum TerminalScreen {
         var lines = top + body + bottom
         // Svært lave paner: bunnlinjen (tastehjelpen) går foran skillelinjene.
         if lines.count > height { lines = Array((top.prefix(1) + bottom.suffix(1)).suffix(height)) }
-        return lines.map { TerminalLine(TextCell.truncate($0.text, to: width, ascii: g.ascii), $0.style, node: $0.node) }
+        // Alt som vises (titler, feil, status, reponavn) går gjennom denne ene rensingen.
+        return lines.map {
+            TerminalLine(TextCell.truncate(TextCell.sanitize($0.text, ascii: g.ascii), to: width, ascii: g.ascii),
+                         $0.style, node: $0.node)
+        }
     }
 
     /// Rullingen i Helse klemt til innholdet, så `k` virker med en gang etter at bunnen er nådd.
