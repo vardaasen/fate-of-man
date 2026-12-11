@@ -12,7 +12,7 @@ metadata:
 
 ## Fremgangsmåte
 1. **Sjekk forutsetningene:** Repoet er et git-repo, og `fate` finnes i `PATH` (eller `FATE_BIN` er satt). Mangler `fate`, stopper du og sier det: wrapperne blokkerer da alle filskrivinger.
-2. **Kjør `fate scan --json`** og les `harnesses`. Målet er `hard_port` på L2–L4 for `claude_code`, `agy` og `copilot`, og på L3–L4 for `git`. Hvert funn (`hook_missing`, `hook_not_executable`, `matcher_incomplete`, `hook_disabled`) peker på filen som må rettes.
+2. **Kjør `fate scan --json`** og les `harnesses`. Målet er `hard_port` på L2–L4 for `claude_code`, `agy` og `copilot`, og på L3–L4 for `git`. Hvert funn (`hook_missing`, `hook_not_executable`, `matcher_incomplete`, `hook_disabled`, `legacy_wiring`) peker på filen som må rettes.
 3. **Rett det som mangler**, én harness av gangen:
    - **Claude Code:** `.claude/hooks/fate-guard-claude.sh` (kjørbar) skal være koblet i `.claude/settings.json` som `PreToolUse` med matcher `Edit|Write|MultiEdit|NotebookEdit` og kommandoen `"$CLAUDE_PROJECT_DIR"/.claude/hooks/fate-guard-claude.sh`. Finnes `.claude/settings.json` fra før, fletter du bare inn denne hooken. Eksisterende innstillinger beholdes.
    - **`agy`:** `.agents/hooks.json` skal koble `./hooks/fate-guard-agy.sh` (relativt til `.agents/`) med matcher `edit_file|write_file`.

@@ -63,7 +63,7 @@ Filverktøy-portene i Claude Code (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`)
 | GitHub Copilot CLI (`fate-guard-copilot.sh`) | L2–L4 | `harness` (`file_tools`) | `hard_port` når `create`, `edit` og `apply_patch` er gyldig koblet |
 | fate-gulvet (`pre-commit`, `pre-merge-commit`) | L2–L4 | `git_hook` (`commit` på L3–L4, `merge_commit` med `fate gate` på L2–L4) | `myk_regel` (`--no-verify` overstyrer og fate-isolasjon kan ikke kontrolleres statisk) |
 
-Alle tre harnessene vurderes likt: filverktøy-matcherne er nok for `hard_port` på raden, og en manglende filverktøy-matcher gir `matcher_incomplete` og `myk_regel`. Skallet dekkes ikke av noen av dem (se under).
+Alle tre harnessene vurderes likt: filverktøy-matcherne er nok for `hard_port` på raden, og en manglende filverktøy-matcher gir `matcher_incomplete` og `myk_regel`. En Claude Code-kobling fra før FOM-18 (`Bash` i matcheren eller `PostToolUse` til `fate-guard-claude.sh`) gir `legacy_wiring`, fordi `fate guard` da nekter alle `Bash`-kall; se oppgraderingen i [`pool/hooks/README.md`](../pool/hooks/README.md). Skallet dekkes ikke av noen av dem (se under).
 
 ## Lokal isolasjon og git-grensen (ADR-005)
 Invariantene i hovedrepoet håndheves lokalt ved git-grensen med `fate gate` og `fate merge --from` kombinert med fate-isolasjon:

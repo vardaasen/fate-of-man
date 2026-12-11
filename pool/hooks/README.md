@@ -79,6 +79,16 @@ Profilene `solo-ux` og `fler-agent` installerer wrapperne (`fate init`). `.sh`-h
 - **Oppsett:** `fate init` kopierer git-hookene til `.githooks/` og setter lokal `core.hooksPath` til `.githooks` når den ikke er satt fra før (lokal config går foran global). For hånd: kopier filene til `.git/hooks/` og gjør dem kjørbare, eller bruk `git config --local core.hooksPath <katalog>`. Et globalt `core.hooksPath` overstyrer `.git/hooks`.
 - **`pool/ci/fate.yml`** er en CI-mal med `fate check` og `fate guard --git tracked`. Den bygger `fate` fra repo-variabelen `FATE_REPO`.
 
+## Oppgradering fra før FOM-18
+Repoer som ble satt opp med `solo-ux` eller `fler-agent` før FOM-18, har en eldre Claude Code-kobling: `Bash` i `PreToolUse`-matcheren og en `PostToolUse`-oppføring på `Bash`, begge til `fate-guard-claude.sh`. Med dagens `fate` nekter vakten da alle `Bash`-kall, og meldingen sier at koblingen er fra før FOM-18. `fate scan` gir funnet `legacy_wiring` på Claude Code-raden og avslutter med feil.
+
+Slik retter du det i `.claude/settings.json` (og `.claude/settings.local.json` hvis den kobler wrapperen):
+1. Fjern `Bash` fra `PreToolUse`-matcheren, så den er `Edit|Write|MultiEdit|NotebookEdit`.
+2. Fjern `PostToolUse`-oppføringen som peker til `fate-guard-claude.sh`.
+3. Kjør `fate scan` og sjekk at `legacy_wiring` er borte.
+
+Fasiten er [`settings.fate-guard.example.json`](./settings.fate-guard.example.json). Endringen må gjøres av mennesket, fordi agenten ikke kan kjøre `Bash` før den er gjort.
+
 ## Rollen til filverktøy-portene (ADR-005)
 Filverktøy-portene (`PreToolUse`/`preToolUse` med `fate guard`) er fortsatt en **hard port** for harnessens egne filverktøy og stopper regelbrudd tidlig mens agenten arbeider. Invariantene i hovedrepoet hviler likevel ikke på disse portene alene, men på lokal OS-isolasjon (egen klone uten skrivetilgang til hovedrepoet) og grensekontrollen `fate gate` / `fate merge` ved git-grensen.
 
