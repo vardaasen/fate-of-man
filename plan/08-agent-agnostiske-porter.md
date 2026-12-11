@@ -127,3 +127,16 @@ Kjørt i et midlertidig git-repo med en lokal `core.hooksPath`.
 | 4 | `fate` mangler | avvist, med hint om `--no-verify` |
 
 Funn: et globalt `core.hooksPath` overstyrer `.git/hooks` uten at repoet ser det. `fate scan` leser bare repoet, og sier det i beviset for git-gulvet når det ikke finnes noen lokal `core.hooksPath`.
+
+### Endret etter ADR-005, FOM-17 og FOM-19 (notert i FOM-19 snitt 5, 2026-12-11)
+- **Git-gulvet er `myk_regel`, ikke hard port** (ADR-005, FOM-17 snitt 3). `--no-verify` overstyrer hookene, og `fate scan` kan ikke kontrollere OS-isolasjonen.
+  - Gulvet har fått `pre-merge-commit`, som kjører `fate gate` ved merge-commits.
+  - `fate gate` og `fate merge` (FOM-16) håndhever nå `approved` på agent-grenen. Punkt 3 under `## Mål`, om at `protect-approved` bare hører hjemme i PreToolUse-hookene, gjelder derfor bare `pre-commit`.
+- **Filverktøy-matcherne er nok per harness** (FOM-17 snitt 3).
+  - Filverktøy-portene gir `hard_port` på sin egen rad i `data.harnesses`, men løfter ikke L2–L4 samlet. Det krever dekning for alle aktører, og skallet dekkes av OS-isolasjonen og `fate gate`.
+  - Målet om hard port «uansett hvilken agent som kjører» gjelder altså harnessens filverktøy, ikke kontroll-laget.
+- **DoD-punkt 3 (`pre-commit` avviser maskinstier) hadde en regresjon.**
+  - Med `git commit -a` og `git commit -- <sti>` slapp en maskinsti gjennom fra FOM-17 snitt 2, fordi gulvet ikke leste hookens `GIT_INDEX_FILE` (F1 i FOM-19).
+  - Rettet i FOM-19 snitt 1 (`5966266` og `fc5c147`, ført inn på master med `fate merge` som fast-forward), med en regresjonstest for `git add` og `commit`, `commit -a` og `commit -- <sti>`.
+
+DoD-punktene står som de ble levert. Status og approved er uendret.

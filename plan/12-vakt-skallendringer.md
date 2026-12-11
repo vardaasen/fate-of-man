@@ -62,3 +62,12 @@ Kjørt med `claude -p … --permission-mode bypassPermissions --no-session-persi
 
 ### Avgrensning (2026-12-08)
 FOM-12 leverer Snitt 1 for Claude Code. Skalldekning for `agy` og Copilot bygges ikke her. Den avgjøres av den strategiske noden FOM-15 (issue #7), som velger mellom isolasjon med kontroll ved git-grensen og egne skall-adaptere per harness.
+
+### Endret etter ADR-005, FOM-17 og FOM-19 (notert i FOM-19 snitt 5, 2026-12-11)
+- **Skallvakten er midlertidig.** ADR-005 valgte OS-isolasjon og `fate gate` i stedet for skall-adaptere. Skall-hvitlisten og tilbakerullingen fra Snitt 1 fjernes i FOM-18. Invariantene for repoet hviler ikke lenger på skallvakten.
+- **DoD-punkt 3 (`fate scan` sier ikke `hard_port` om en kobling som ikke dekker skallet) er endret av FOM-17 snitt 3.**
+  - Filverktøy-matcherne er nok for `hard_port` på harnessens egen rad. For `agy` og Copilot kreves ingen skall-matcher. Claude Code-raden krever fortsatt `PostToolUse` på `Bash` til FOM-18.
+  - Kontroll-laget samlet blir `hard_port` bare med dekning for alle aktører, så L2–L4 er `myk_regel` når skallet er åpent.
+- **Git-gulvet er `myk_regel`.** DoD-punkt 1 og 2 hviler delvis på `pre-commit`, som `--no-verify` overstyrer. Regresjonen der en maskinsti slapp gjennom med `git commit -a`, er rettet i FOM-19 snitt 1 (`5966266` og `fc5c147`, ført inn på master med `fate merge` som fast-forward).
+
+DoD-punktene står som de ble levert. Status og approved er uendret.

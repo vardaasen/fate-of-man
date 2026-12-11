@@ -65,3 +65,18 @@ Commiten avsluttes med exit 1.
 | ny node i `plan/` med `approved: false` | 0 | |
 
 **Avvik fra planen:** `--force` overskriver bare filer. En hooksPath-konflikt gir fortsatt exit 1 til mennesket rydder den selv.
+
+### Endret etter ADR-005 og FOM-17 (notert i FOM-19 snitt 5, 2026-12-11)
+DoD-punkt 1 sier at `solo-ux` og `fler-agent` gir `hard_port` på L3/L4 for git-gulvet. Det gjelder ikke lenger:
+- **Git-gulvet er `myk_regel`** (ADR-005, FOM-17 snitt 3). `--no-verify` overstyrer hookene, og `fate scan` kan ikke kontrollere OS-isolasjonen.
+- **Et kontroll-lag blir `hard_port` bare med dekning for alle aktører.** Filverktøy-portene gir `hard_port` på sin egen rad i `data.harnesses`, men løfter ikke L2–L4 samlet. Kontroll-lagene er derfor `myk_regel` for alle profiler.
+
+Målt på `320ee96` i nye midlertidige repoer med `fate init --profile <p> --name Test` og deretter `fate scan --json --profile <p>`. Begge kommandoene ga exit 0 og ingen notes:
+
+| Profil | L2 / L3 / L4 samlet | claude_code, agy, copilot | git |
+| :--- | :--- | :--- | :--- |
+| `lett` | myk_regel / mangler / mangler | L2 myk_regel, L3–L4 mangler | L2–L4 mangler |
+| `solo-ux` | myk_regel / myk_regel / myk_regel | L2–L4 hard_port | L2–L4 myk_regel |
+| `fler-agent` | myk_regel / myk_regel / myk_regel | L2–L4 hard_port | L2–L4 myk_regel |
+
+DoD-punktet står som det ble levert. Status og approved er uendret.
