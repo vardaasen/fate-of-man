@@ -139,6 +139,56 @@ struct ScannerTests {
         #expect(c2.findings.first?.message.contains("PostToolUse") == true)
     }
 
+    /// FOM-18 snitt 1: Claude Code vurderes som `agy` og Copilot. Filverktøy-matcherne i `PreToolUse`
+    /// er nok for `hard_port` på raden; `Bash` og `PostToolUse` kreves ikke.
+    static let claudeFileToolsOnly = """
+    {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+    """
+
+    @Test func claudeCodeMedBareFilverktoyGirHardPort() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".claude/settings.json", Self.claudeFileToolsOnly)
+        let r = try repo.scan()
+        #expect(r.ok, "\(r.findings)")
+        let c = harness(r, .claudeCode)
+        #expect(c.wired)
+        #expect(c.findings.isEmpty, "\(c.findings)")
+        #expect(enforcement(c) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+        #expect(c.evidence.allSatisfy { $0.coverage == .harness(.claudeCode, .fileTools) })
+        // Raden alene løfter ikke kontroll-lagene (ADR-005).
+        #expect(r.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
+    }
+
+    @Test func claudeCodePaSammeVilkarSomAgyOgCopilot() throws {
+        let repo = try TempRepo()
+        try repo.write(".claude/settings.json", Self.claudeFileToolsOnly)
+        try repo.write(".claude/hooks/fate-guard-claude.sh", "#!/bin/sh\nexit 0\n", executable: true)
+        try repo.write(".agents/hooks.json", readText(repoRoot.appending(path: "pool/hooks/hooks.example.json")))
+        try repo.write(".agents/hooks/fate-guard-agy.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        try repo.write(".github/hooks/fate-guard.json", readText(repoRoot.appending(path: "pool/hooks/copilot-hooks.example.json")))
+        try repo.write(".github/hooks/fate-guard-copilot.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        let r = try repo.scan()
+        let rows = [HarnessID.claudeCode, .agy, .copilot].map { harness(r, $0) }
+        #expect(rows.allSatisfy { $0.wired })
+        #expect(rows.allSatisfy { $0.findings.isEmpty })
+        #expect(Set(rows.map { enforcement($0) }).count == 1)
+        #expect(enforcement(rows[0]) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+    }
+
+    @Test func claudeCodeUtenAlleFilverktoyGirIkkeHardPort() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        """)
+        let r = try repo.scan()
+        let c = harness(r, .claudeCode)
+        #expect(!c.wired)
+        #expect(!c.layers.contains { $0.enforcement == .hardPort })
+        #expect(c.findings.map(\.code) == [.matcherIncomplete])
+        #expect(c.findings.first?.message.contains("MultiEdit") == true)
+        #expect(c.findings.first?.message.contains("PostToolUse") == false)
+    }
+
     @Test func bareEnHarnessKobletLofterIkkeKontrollLagene() throws {
         let repo = try TempRepo.healthy()
         let r = try repo.scan()
