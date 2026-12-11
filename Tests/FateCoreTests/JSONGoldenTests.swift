@@ -66,6 +66,24 @@ struct JSONGoldenTests {
         try Self.compare("scan-healthy", exitCode: res.exitCode, stdout: res.stdout)
     }
 
+    /// Feilene fra `fate scan` (exit 2) og meldingen på stderr er uendret (D6).
+    @Test func scanFeilmeldinger() throws {
+        let repo = try TempRepo.healthy()
+        let missing = try fate(["scan", "finnes-ikke"], cwd: repo.path)
+        #expect(missing.exitCode == 2)
+        #expect(missing.stderr == "fate: `finnes-ikke` er ikke en katalog\n")
+
+        // Testmiljøet har ingen FATE_POOL (se isolatedTestEnvironment).
+        let noPool = try fate(["scan", "--profile", "lett", "."], cwd: repo.path)
+        #expect(noPool.exitCode == 2)
+        #expect(noPool.stderr == "fate: --profile lett krever en pool (--pool eller FATE_POOL)\n")
+
+        let pool = repoRoot.appending(path: "pool").path(percentEncoded: false)
+        let unknown = try fate(["scan", "--profile", "finnes-ikke", "--pool", pool, "."], cwd: repo.path)
+        #expect(unknown.exitCode == 2)
+        #expect(unknown.stderr == "fate: ukjent profil `finnes-ikke`; finnes: fler-agent, lett, solo-ux\n")
+    }
+
     /// `fate init --dry-run` i et tomt git-repo og i et der filer finnes fra før (skip) og
     /// `core.hooksPath` peker et annet sted (conflict). Absolutte stier byttes med plassholdere.
     @Test func initTorrkjoring() throws {
