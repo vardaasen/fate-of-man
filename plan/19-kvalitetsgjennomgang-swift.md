@@ -2,7 +2,7 @@
 id: FOM-19
 title: "Kvalitetsgjennomgang av Swift-koden: git-miljø, stale-vern, robust lesing og sum-typer"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-17"]
 tools: ["read", "edit", "bash"]
@@ -41,12 +41,13 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
   - [x] `walk` følger ikke symlenker til kataloger (R3).
   - [x] TUI-en og Mermaid renser kontrolltegn og linjeskift fra plan-innhold (R2, del 1).
   - README kontrollert: ingen endring.
-- [ ] **Snitt 4: Sum-typer ved grensen.**
-  - `NodeValidation` og `FileCheck` som valid|invalid (D1).
-  - Grafutfallet i `CheckReport` som enum (D2).
-  - Typet `InitReport` (D5).
-  - `message` på `ScanError` og `TransitionError` (D6).
-  - Ingen tvungen utpakking på `node!`.
+- [x] **Snitt 4: Sum-typer ved grensen.**
+  - [x] `NodeValidation` og `FileCheck` som valid|invalid (D1).
+  - [x] Grafutfallet i `CheckReport` som enum (D2).
+  - [x] Typet `InitReport` (D5).
+  - [x] `message` på `ScanError` og `TransitionError` (D6).
+  - [x] Ingen tvungen utpakking på `node!`.
+  - README kontrollert: ingen endring.
 - [ ] **Snitt 5: Dokumentasjon i takt med koden.**
   - README.md skrives om etter dagens tilstand: hva Fate of Man er, installasjon, `fate`-kommandoene,
     FateMonitor, `fate gate`/`fate merge` og isolasjonen med Tart (lenke til pool/isolation/tart/).
