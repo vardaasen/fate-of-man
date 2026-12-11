@@ -1,8 +1,8 @@
 import Foundation
 
 /// Claude Code `PreToolUse` for filverktøyene: `hook_event_name`, `tool_name` og `tool_input` på
-/// stdin. Exit 0 tillater, exit 2 blokkerer og sender stderr til modellen. Andre hendelser og verktøy
-/// (for eksempel `Bash`) er ikke koblet og gir nekt (fail-closed).
+/// stdin. Exit 0 tillater, exit 2 blokkerer og sender stderr til modellen. `Bash` og `PostToolUse` kommer
+/// bare fra en kobling fra før FOM-18 og gir nekt med beskjed om hva som skal fjernes (fail-closed).
 public struct ClaudeCodeAdapter: HarnessAdapter {
     public init() {}
     public var id: HarnessID { .claudeCode }
@@ -10,12 +10,17 @@ public struct ClaudeCodeAdapter: HarnessAdapter {
 
     public func request(stdin: Data, environment: [String: String], repoOverride: String?) throws(GuardFailure) -> GuardRequest {
         let json = try HookJSON.object(stdin)
-        switch HookJSON.string(json, "hook_event_name") {
+        let event = HookJSON.string(json, "hook_event_name")
+        let tool = HookJSON.string(json, "tool_name") ?? ""
+        // Samme beskjed som `legacy_wiring` i `fate scan`. Vakten nekter fortsatt (fail-closed).
+        if event == "PostToolUse" || tool == "Bash" {
+            throw GuardFailure(Self.legacyWiring(event == "PostToolUse" ? "PostToolUse" : "Bash"))
+        }
+        switch event {
         case nil, "PreToolUse": break
         case let other?: throw GuardFailure("ukjent hendelse \(other)")
         }
 
-        let tool = HookJSON.string(json, "tool_name") ?? ""
         guard let input = json["tool_input"] as? [String: Any] else { throw GuardFailure("\(tool) mangler tool_input") }
 
         let cwd = HookJSON.string(json, "cwd").flatMap { $0.isEmpty ? nil : $0 }
@@ -46,6 +51,11 @@ public struct ClaudeCodeAdapter: HarnessAdapter {
         return GuardRequest(harness: id, tool: tool,
                             target: try HookJSON.target(rawPath: path, cwd: cwd, rootHint: absolute(hint)),
                             operation: operation)
+    }
+
+    /// Nektmeldingen når `Bash` eller `PostToolUse` når vakten: koblingen er fra før FOM-18.
+    static func legacyWiring(_ what: String) -> String {
+        "\(what) sendes til fate guard, men koblingen er fra før FOM-18, og fate guard vurderer bare filverktøyene i PreToolUse: fjern Bash og PostToolUse fra .claude/settings.json, slik at bare Edit|Write|MultiEdit|NotebookEdit er koblet"
     }
 
     private func replacement(_ object: [String: Any], tool: String) throws(GuardFailure) -> Replacement {
