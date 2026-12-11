@@ -136,24 +136,57 @@ extension RepoReader {
 /// Resultatet for én fil.
 public struct FileCheck: Sendable, Hashable {
     public let path: String
-    public let node: PlanNode?
-    public let diagnostics: [Diagnostic]
+    public let validation: NodeValidation
     /// Avtrykket av nøyaktig den teksten som ble validert. Flatene bruker det som stale-vern, så
     /// det må ikke regnes av en ny lesing av fila.
     public let fingerprint: FileFingerprint
-    public var ok: Bool { diagnostics.isEmpty }
+
+    public var node: PlanNode? { validation.node }
+    public var diagnostics: [Diagnostic] { validation.diagnostics }
+    public var ok: Bool { node != nil }
+}
+
+/// Hvordan det gikk med grafreglene (G1–G5) i en `fate check`.
+public enum GraphOutcome: Sendable, Hashable {
+    /// Sjekken gjaldt én fil, ikke en katalog: grafreglene gjelder ikke.
+    case notApplicable
+    /// Minst én fil bryter filreglene, så grafen ble ikke bygd.
+    case skipped
+    /// Katalogen består alle reglene. Katalogen er den grafen er bygd av.
+    case valid(PlanGraph, catalog: PlanCatalog)
+    /// Grafreglene er brutt; aldri tom liste.
+    case invalid([Diagnostic])
 }
 
 /// Resultatet av `fate check`.
 public struct CheckReport: Sendable, Hashable {
     public let files: [FileCheck]
-    /// Brudd på G1–G5. Tom når grafreglene ikke ble sjekket.
-    public let graphDiagnostics: [Diagnostic]
+    public let outcome: GraphOutcome
+
     /// Satt når en katalog består alle reglene.
-    public let graph: PlanGraph?
-    public let rulesChecked: [Rule]
+    public var graph: PlanGraph? {
+        if case .valid(let graph, _) = outcome { graph } else { nil }
+    }
+
+    /// Brudd på G1–G5. Tom når grafreglene ikke ble sjekket eller er oppfylt.
+    public var graphDiagnostics: [Diagnostic] {
+        if case .invalid(let diagnostics) = outcome { diagnostics } else { [] }
+    }
+
+    public var rulesChecked: [Rule] {
+        switch outcome {
+        case .notApplicable, .skipped: Rule.fileRules
+        case .valid, .invalid: Rule.allCases
+        }
+    }
+
     /// Regler som ikke ble sjekket, for eksempel grafreglene når en fil bryter filreglene.
-    public let rulesSkipped: [Rule]
+    public var rulesSkipped: [Rule] {
+        switch outcome {
+        case .notApplicable, .skipped: Rule.graphRules
+        case .valid, .invalid: []
+        }
+    }
 
     public var diagnostics: [Diagnostic] { files.flatMap(\.diagnostics) + graphDiagnostics }
     public var ok: Bool { diagnostics.isEmpty }
@@ -184,31 +217,24 @@ public enum PlanChecker {
         }
 
         var files: [FileCheck] = []
+        var entries: [PlanCatalog.Entry] = []
         for p in paths {
             let text = try reader.read(p)
             let validation = NodeValidator.validate(text: text, file: p)
-            files.append(FileCheck(path: p, node: validation.node, diagnostics: validation.diagnostics,
-                                   fingerprint: FileFingerprint(text: text)))
+            files.append(FileCheck(path: p, validation: validation, fingerprint: FileFingerprint(text: text)))
+            if case .valid(let node) = validation {
+                entries.append(PlanCatalog.Entry(path: p, node: node))
+            }
         }
 
-        let graphRules: [Rule] = [.g1, .g2, .g3, .g4, .g5]
-        guard isDirectory else {
-            return CheckReport(files: files, graphDiagnostics: [], graph: nil,
-                               rulesChecked: Rule.fileRules, rulesSkipped: graphRules)
-        }
-        guard files.allSatisfy(\.ok) else {
-            return CheckReport(files: files, graphDiagnostics: [], graph: nil,
-                               rulesChecked: Rule.fileRules, rulesSkipped: graphRules)
-        }
+        guard isDirectory else { return CheckReport(files: files, outcome: .notApplicable) }
+        guard entries.count == files.count else { return CheckReport(files: files, outcome: .skipped) }
 
-        let catalog = PlanCatalog(entries: files.map { PlanCatalog.Entry(path: $0.path, node: $0.node!) })
+        let catalog = PlanCatalog(entries: entries)
         do throws(GraphViolations) {
-            let graph = try PlanGraph(catalog)
-            return CheckReport(files: files, graphDiagnostics: [], graph: graph,
-                               rulesChecked: Rule.allCases, rulesSkipped: [])
+            return CheckReport(files: files, outcome: .valid(try PlanGraph(catalog), catalog: catalog))
         } catch {
-            return CheckReport(files: files, graphDiagnostics: error.diagnostics, graph: nil,
-                               rulesChecked: Rule.allCases, rulesSkipped: [])
+            return CheckReport(files: files, outcome: .invalid(error.diagnostics))
         }
     }
 }

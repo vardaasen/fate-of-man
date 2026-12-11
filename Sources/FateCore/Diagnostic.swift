@@ -6,6 +6,7 @@ public enum Rule: String, CaseIterable, Sendable, Hashable, Codable {
     case g1 = "G1", g2 = "G2", g3 = "G3", g4 = "G4", g5 = "G5"
 
     public static let fileRules: [Rule] = [.field, .i1]
+    public static let graphRules: [Rule] = [.g1, .g2, .g3, .g4, .g5]
 }
 
 /// Ett regelbrudd.

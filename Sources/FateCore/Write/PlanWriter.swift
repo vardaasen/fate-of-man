@@ -86,7 +86,7 @@ public enum PlanWriter {
         let report: CheckReport
         do { report = try PlanChecker.check(at: planDir, reader: reader) }
         catch { throw .read(error) }
-        guard let graph = report.graph else { throw .planInvalid(report.diagnostics) }
+        guard case .valid(let graph, let catalog) = report.outcome else { throw .planInvalid(report.diagnostics) }
         guard let node = graph.node(id), let path = graph.path(id) else { throw .nodeMissing(id) }
 
         let text = try read(path, reader)
@@ -102,13 +102,14 @@ public enum PlanWriter {
         catch { throw .patch(error.message) }
 
         let validation = NodeValidator.validate(text: patched, file: path)
-        guard validation.diagnostics.isEmpty, validation.node == next else {
+        guard case .valid(let patchedNode) = validation, patchedNode == next else {
             throw .patch("filen etter endringen gir ikke forventet node: "
                          + validation.diagnostics.map(\.message).joined(separator: "; "))
         }
 
-        let entries = report.files.map { file in
-            PlanCatalog.Entry(path: file.path, node: file.path == path ? next : file.node!)
+        // Samme katalog som grafen ble bygd av, med den endrede noden byttet inn.
+        let entries = catalog.entries.map { entry in
+            entry.path == path ? PlanCatalog.Entry(path: path, node: next) : entry
         }
         do { _ = try PlanGraph(PlanCatalog(entries: entries)) }
         catch { throw .graph(error.diagnostics) }

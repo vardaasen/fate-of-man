@@ -1,8 +1,16 @@
-/// Resultatet av å validere én fil mot filreglene (F, I1).
-public struct NodeValidation: Sendable, Hashable {
-    /// Satt bare når det ikke finnes noen diagnostikk.
-    public let node: PlanNode?
-    public let diagnostics: [Diagnostic]
+/// Resultatet av å validere én fil mot filreglene (F, I1): en typet node, eller minst ett brudd.
+public enum NodeValidation: Sendable, Hashable {
+    case valid(PlanNode)
+    /// Aldri tom liste.
+    case invalid([Diagnostic])
+
+    public var node: PlanNode? {
+        if case .valid(let node) = self { node } else { nil }
+    }
+
+    public var diagnostics: [Diagnostic] {
+        if case .invalid(let diagnostics) = self { diagnostics } else { [] }
+    }
 }
 
 /// Grensen mellom rå frontmatter og typede noder. Samler alle brudd i stedet for å stoppe på det første.
@@ -11,7 +19,7 @@ public enum NodeValidator {
         do throws(FrontmatterError) {
             return validate(try FrontmatterParser.parse(text), file: file)
         } catch {
-            return NodeValidation(node: nil, diagnostics: [
+            return .invalid([
                 Diagnostic(rule: .field, file: file, line: error.line, message: "YAML: \(error.message)"),
             ])
         }
@@ -113,12 +121,12 @@ public enum NodeValidator {
         }
 
         guard diags.isEmpty, let id, let title, let level, let state, let deps, let tools else {
-            return NodeValidation(node: nil, diagnostics: diags)
+            // Hvert manglende felt har gitt et brudd over; den tomme lista er bare et sikkerhetsnett.
+            return .invalid(diags.isEmpty
+                ? [Diagnostic(rule: .field, file: file, message: "F: noden mangler påkrevde felt")]
+                : diags)
         }
-        return NodeValidation(
-            node: PlanNode(id: id, title: title, level: level, state: state, dependsOn: deps, tools: tools),
-            diagnostics: []
-        )
+        return .valid(PlanNode(id: id, title: title, level: level, state: state, dependsOn: deps, tools: tools))
     }
 
     private static func enumValue<E: RawRepresentable & CaseIterable>(
