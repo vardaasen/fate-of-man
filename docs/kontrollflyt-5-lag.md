@@ -58,23 +58,12 @@ Filverktøy-portene i Claude Code (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`)
 
 | Kilde i `data.harnesses` | `layer` | Dekning i `fate scan` | Håndheving på raden |
 | :--- | :--- | :--- | :--- |
-| Claude Code (`fate-guard-claude.sh`) | L2–L4 | `harness` (`file_tools`, samt `skill_invocation` for human-only skills) | `hard_port` når filverktøy-matcherne og foreløpig `PostToolUse` på `Bash` er gyldig koblet |
+| Claude Code (`fate-guard-claude.sh`) | L2–L4 | `harness` (`file_tools`, samt `skill_invocation` for human-only skills) | `hard_port` når `Edit`, `Write`, `MultiEdit` og `NotebookEdit` er gyldig koblet |
 | `agy` (`fate-guard-agy.sh`) | L2–L4 | `harness` (`file_tools`) | `hard_port` når `edit_file` og `write_file` er gyldig koblet |
 | GitHub Copilot CLI (`fate-guard-copilot.sh`) | L2–L4 | `harness` (`file_tools`) | `hard_port` når `create`, `edit` og `apply_patch` er gyldig koblet |
 | fate-gulvet (`pre-commit`, `pre-merge-commit`) | L2–L4 | `git_hook` (`commit` på L3–L4, `merge_commit` med `fate gate` på L2–L4) | `myk_regel` (`--no-verify` overstyrer og fate-isolasjon kan ikke kontrolleres statisk) |
 
-*Merknad om Claude Code:* Frem til FOM-18 sjekker `Scanner.swift` fortsatt at `fate-guard-claude.sh` også har `PostToolUse` på `Bash`; manglende filverktøy-matcher eller manglende `PostToolUse` for `Bash` der gir `matcher_incomplete` og `myk_regel` på Claude Code-raden. `agy` og Copilot CLI krever bare filverktøy-matchere.
-
-## Midlertidig skallvakt i Claude Code (fjernes i FOM-18)
-Frem til FOM-18 kjører skallvakten fra FOM-12 fortsatt i **Claude Code**, der `Bash` dekkes med to koblinger på samme wrapper (`fate-guard-claude.sh`):
-- **`PreToolUse` på `Bash`:** En fail-closed hvitliste av lesende eller ufarlige kommandoer (`ShellAllowlist.swift`, uten `swift test` fordi den kjører vilkårlig kode) slipper gjennom uten `executable` node. Alt annet krever en `executable` node før det får kjøre. En rask forhåndssjekk i `PreToolUse` blokkerer åpenbare brudd på kommandoteksten (`plan/`, maskinstier, `--no-verify`, hook-oppsett), men denne tekstsjekken er eksplisitt en **heuristikk**, ikke hovedvernet (`cd plan`, variabler og eksisterende skript går forbi den).
-- **`PostToolUse` på `Bash` (etterkontroll, hovedvernet):** `PreToolUse` tar et fullt øyeblikksbilde av `plan/*.md` og SHA-256-sjekksummer for resten av arbeidstreet (utenfor git-sporing). I `PostToolUse` sammenlignes faktisk tilstand på disk:
-  - Brudd i **`plan/*.md`** (endret `approved`, ny node uten `approved: false`, slettet plan-fil, I1-brudd eller maskinsti) **rulles tilbake** til øyeblikksbildet og rapporteres som blokkerende feil.
-  - Brudd i **resten av arbeidstreet** (`no-machine-paths` eller endring uten `executable` node) **nektes og rapporteres**, men **rulles ikke tilbake**.
-
-**Kjente grenser for skallvakten:**
-- **Parallelle skallkall og bakgrunnsprosesser:** Flere samtidige `Bash`-kall eller bakgrunnsprosesser kan endre filer i arbeidstreet samtidig og blande seg inn i sjekksum-differansen i `PostToolUse`. Derfor rulles aldri filer utenfor `plan/*.md` tilbake.
-- **Øyeblikksbilde i `.git/fate-guard/`:** Øyeblikksbildet ligger i `.git/fate-guard/` og kan i prinsippet endres mellom `PreToolUse` og `PostToolUse`.
+Alle tre harnessene vurderes likt: filverktøy-matcherne er nok for `hard_port` på raden, og en manglende filverktøy-matcher gir `matcher_incomplete` og `myk_regel`. Skallet dekkes ikke av noen av dem (se under).
 
 ## Lokal isolasjon og git-grensen (ADR-005)
 Invariantene i hovedrepoet håndheves lokalt ved git-grensen med `fate gate` og `fate merge --from` kombinert med fate-isolasjon:
@@ -83,7 +72,7 @@ Invariantene i hovedrepoet håndheves lokalt ved git-grensen med `fate gate` og 
 - **Statisk `fate scan` rapporterer `myk_regel`:** Skanneren leser bare filer i repoet og kan ikke kontrollere fate-isolasjon ved kjøring. Kontroller som hviler på isolasjon eller lokale git-hooks, rapporteres derfor som `myk_regel` på L2–L4, aldri `hard_port`.
 
 **Kjente grenser utenfor `fate gate` og filverktøy-portene:**
-- **Hooks lastes ved øktstart:** En endret hook-konfigurasjon gjelder først i neste økt.
+- **Endret hook-oppsett:** I Claude Code slo en endret `.claude/settings.json` inn i den pågående økten (observert i FOM-18 snitt 1). For `agy` og Copilot CLI er det ikke kontrollert, så regn med at en endring kan kreve en ny økt.
 - **Verktøy utenfor filverktøy-matcherne:** Skallkall, bakgrunnsprosesser, `run_workflow` i `agy` og skrivende MCP-verktøy dekkes ikke av filverktøy-portene; det er fate-isolasjonen og `fate gate` som stopper regelbrudd før de når hovedgrenen.
 - **Filer utenfor repo-roten:** Slippes gjennom i filverktøy-portene i dag (egen node: FOM-14).
 - **Harness- og git-grenser:** Tidsavbrudd i Copilot CLI feiler åpent, Copilot-hooks krever klarert mappe, `git commit --no-verify` og `git merge --no-verify` overstyrer git-hooks, `git merge --ff-only` kjører ikke `pre-merge-commit` (bruk `fate merge`), og et globalt `core.hooksPath` overstyrer `.git/hooks`.
