@@ -3,7 +3,7 @@ id: FOM-18
 title: "Fjern skall-hvitlisten og tilbakerullingen fra FOM-12 Snitt 1"
 level: tactical
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-17"]
 tools: ["read", "edit", "bash"]
 ---
@@ -26,10 +26,16 @@ Når `fate gate` (`FOM-16`) og fate-isolasjon (`FOM-17`) er på plass og verifis
 3. **Rydde Claude Code-koblingen:**
    - Fjern `Bash` fra `PreToolUse`-matcheren og fjern `PostToolUse`-blokken i `.claude/settings.json` og `pool/hooks/settings.fate-guard.example.json`.
    - Oppdater kommentarer i `pool/hooks/fate-guard-claude.sh` og fjern omtalen av skall-hvitliste og `.git/fate-guard/`-øyeblikksbilder i `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md`.
+4. **`fate scan` for Claude Code:** `Scanner.swift` krever i dag `PostToolUse` på `Bash` for at Claude Code-raden skal bli `hard_port`. Kravet fjernes, slik at Claude Code vurderes som `agy` og Copilot: filverktøy-matcherne er nok for raden. Uten dette blir raden svakere i `fate scan` når koblingen i punkt 3 fjernes.
+
+## Snitt
+- [ ] **Snitt 1: Koblingen og skanneren.** Punkt 4 og punkt 3 sammen, med skannertestene først, slik at `fate scan` aldri er rød underveis. Etter dette snittet sender ikke Claude Code lenger `Bash` til `fate guard`.
+- [ ] **Snitt 2: Skallkoden og dokumentasjonen.** Punkt 1, punkt 2 og omtalen i dokumentene fra punkt 3. Også `docs/begreper.md` og AGENTS.md der skallvakten nevnes, og «Midlertidig skallvakt i Claude Code (fjernes i FOM-18)» i `docs/kontrollflyt-5-lag.md`.
 
 ## Definition of Done
 - [ ] `ShellAllowlist.swift`, `ShellPolicy.swift`, `ShellAudit.swift` og `ShellGuardTests.swift` er slettet, og `.shell`-sporet er fjernet fra `GuardRequest`, `GuardEngine`, `HarnessAdapter` og `ClaudeCodeAdapter`.
 - [ ] `.claude/settings.json` og `pool/hooks/settings.fate-guard.example.json` matcher bare filverktøyene (`Edit|Write|MultiEdit|NotebookEdit`) uten `PostToolUse`.
+- [ ] `fate scan` gir Claude Code-raden `hard_port` med filverktøy-matcherne alene, på samme vilkår som `agy` og Copilot, med tester.
 - [ ] Alle tester for filverktøy-portene i Claude Code, `agy` og Copilot og for `fate gate` er grønne.
 - [ ] `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` har ingen gjenværende omtale av skall-hvitlisten eller `.git/fate-guard/`, og `fate scan` har ingen nye `_Avoid_`-treff.
 - [ ] `swift test` og `fate check plan` er grønne.
