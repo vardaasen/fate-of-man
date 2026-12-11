@@ -11,11 +11,10 @@ final class TUIApp {
     private var state: TerminalScreenState
     private var snapshot: RepoSnapshot?
     private var loadError: String?
-    private var generation = 0
+    private var activity = SurfaceActivity()
     private var watcher: RepoWatcher?
     private var signals: [Int32: any DispatchSourceSignal] = [:]
     private var input: (any DispatchSourceRead)?
-    private var busy = false
     private static var running: TUIApp?
 
     init(root: URL, ascii: Bool) {
@@ -125,7 +124,7 @@ final class TUIApp {
     /// Utfører en menneskehandling på valgt node med avtrykket fra visningen (stale-vern), som
     /// `MonitorModel.perform` i FateMonitor. En handling som ikke er lovlig nå, skriver ingenting.
     private func perform(_ action: HumanAction) {
-        guard !busy else {
+        guard !activity.isBusy else {
             state.status = TerminalStatus("Venter på at planen lastes på nytt – prøv igjen", isError: true)
             return
         }
@@ -135,7 +134,7 @@ final class TUIApp {
             state.status = TerminalStatus("\(action.label) er ikke lovlig for \(id) nå", isError: true)
             return
         }
-        busy = true
+        guard activity.beginWrite() else { return }
         let planDir = snap.planDir
         DispatchQueue.global(qos: .userInitiated).async {
             let result: Result<PlanWriteResult, PlanWriteError>
@@ -150,8 +149,8 @@ final class TUIApp {
         }
     }
 
-    /// `busy` står til innlastingen etter skrivingen er ferdig (se `loaded`). Ellers ville neste
-    /// handling bruke det gamle avtrykket og bli avvist som `stale`.
+    /// Handlingen står som pågående til innlastingen etter skrivingen er ferdig (`SurfaceActivity`).
+    /// Ellers ville neste handling bruke det gamle avtrykket og bli avvist som `stale`.
     private func performed(_ action: HumanAction, on id: NodeID, _ result: Result<PlanWriteResult, PlanWriteError>) {
         switch result {
         case .success(let written):
@@ -159,7 +158,7 @@ final class TUIApp {
         case .failure(let error):
             state.status = TerminalStatus(error.userMessage, isError: true)
         }
-        reload()
+        load(generation: activity.finishWrite())
         draw()
     }
 
@@ -194,8 +193,10 @@ final class TUIApp {
 
     /// Laster repoet på nytt i bakgrunnen. Svar fra eldre innlastinger forkastes.
     private func reload() {
-        generation += 1
-        let current = generation
+        load(generation: activity.beginReload())
+    }
+
+    private func load(generation current: Int) {
         let root = root
         DispatchQueue.global(qos: .userInitiated).async {
             let result = RepoSnapshot.load(root: root)
@@ -207,8 +208,7 @@ final class TUIApp {
     }
 
     private func loaded(_ result: Result<RepoSnapshot, RepoLoadFailure>, generation: Int) {
-        guard generation == self.generation else { return }
-        busy = false
+        guard activity.reloadFinished(generation: generation) else { return }
         switch result {
         case .success(let snap):
             snapshot = snap

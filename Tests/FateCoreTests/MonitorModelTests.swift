@@ -43,4 +43,30 @@ struct MonitorModelTests {
         #expect(model.snapshot?.fingerprints[path] == FileFingerprint(text: onDisk))
         #expect(model.banner == nil)
     }
+
+    /// Revisorens scenario: en innlasting som starter rett før handlingen, må ikke slippe `busy`
+    /// mens skrivingen pågår.
+    @Test func innlastingRettForHandlingenSlipperIkkeBusyForSkrivingenErFerdig() async throws {
+        let repo = try TempRepo()
+        try repo.write("plan/01-a.md", planFile("A-1", status: "backlog", approved: false))
+        let suite = "fate-monitor-test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let model = MonitorModel(store: RepoStore(defaults: defaults))
+        defer { model.stop() }
+        model.select(repo.root)
+        #expect(await waitUntil { model.snapshot != nil })
+
+        let id = try #require(NodeID("A-1"))
+        let path = try #require(model.snapshot?.graph?.path(id))
+        model.reload()
+        model.perform(.approve, on: id)
+        #expect(model.busy)
+
+        #expect(await waitUntil { !model.busy })
+        let onDisk = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(onDisk.contains("approved: true"))
+        #expect(model.snapshot?.fingerprints[path] == FileFingerprint(text: onDisk))
+    }
 }

@@ -16,7 +16,8 @@ final class MonitorModel {
     private(set) var snapshot: RepoSnapshot?
     private(set) var loadError: String?
     private(set) var recentRepos: [URL] = []
-    private(set) var busy = false
+    /// Sann mens en handling ikke kan starte (se `SurfaceActivity`).
+    var busy: Bool { activity.isBusy }
     var banner: String?
     /// Node valgt i Hasse-grafen; vises i detaljkortet og markeres i den taktiske listen.
     var selected: NodeID?
@@ -24,7 +25,7 @@ final class MonitorModel {
 
     @ObservationIgnored private let store: RepoStore
     @ObservationIgnored private var watcher: RepoWatcher?
-    @ObservationIgnored private var generation = 0
+    private var activity = SurfaceActivity()
 
     init(store: RepoStore) { self.store = store }
 
@@ -73,16 +74,16 @@ final class MonitorModel {
     }
 
     /// Laster repoet på nytt utenfor hovedtråden. Svar fra eldre innlastinger forkastes.
-    /// Først når den nyeste innlastingen er ferdig, slippes `busy` (som i `fate tui`): da har
-    /// visningen avtrykket for fila slik handlingen etterlot den.
     func reload() {
+        load(generation: activity.beginReload())
+    }
+
+    /// Laster for `generation` og viser svaret bare hvis det er det nyeste (`SurfaceActivity`).
+    private func load(generation current: Int) {
         guard let repo else { return }
-        generation += 1
-        let current = generation
         Task {
             let result = await Task.detached { RepoSnapshot.load(root: repo) }.value
-            guard current == generation, repo == self.repo else { return }
-            busy = false
+            guard repo == self.repo, activity.reloadFinished(generation: current) else { return }
             switch result {
             case .success(let snap):
                 snapshot = snap
@@ -96,8 +97,8 @@ final class MonitorModel {
 
     /// Utfører en menneskehandling og skriver filen atomisk. Bruker avtrykket fra visningen.
     func perform(_ action: HumanAction, on id: NodeID) {
-        guard !busy, let snap = snapshot, let path = snap.graph?.path(id), let fingerprint = snap.fingerprints[path] else { return }
-        busy = true
+        guard !busy, let snap = snapshot, let path = snap.graph?.path(id), let fingerprint = snap.fingerprints[path],
+              activity.beginWrite() else { return }
         let planDir = snap.planDir
         Task {
             let result = await Task.detached { () -> Result<PlanWriteResult, PlanWriteError> in
@@ -111,7 +112,7 @@ final class MonitorModel {
             case .success: banner = nil
             case .failure(let error): banner = error.userMessage
             }
-            reload()
+            load(generation: activity.finishWrite())
         }
     }
 }
