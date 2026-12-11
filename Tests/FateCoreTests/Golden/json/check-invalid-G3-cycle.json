@@ -1,0 +1,45 @@
+exit: 1
+{
+  "command" : "check",
+  "data" : {
+    "files" : [
+      {
+        "approved" : false,
+        "id" : "G-1",
+        "ok" : true,
+        "path" : "docs/schema/examples/invalid/G3-cycle/1-a.md",
+        "status" : "backlog"
+      },
+      {
+        "approved" : false,
+        "id" : "G-2",
+        "ok" : true,
+        "path" : "docs/schema/examples/invalid/G3-cycle/2-b.md",
+        "status" : "backlog"
+      }
+    ],
+    "rules_checked" : [
+      "F",
+      "I1",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ],
+    "rules_skipped" : [
+
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "docs/schema/examples/invalid/G3-cycle/1-a.md",
+      "line" : null,
+      "message" : "G3: sykel G-1 → G-2 → G-1",
+      "node" : "G-1",
+      "rule" : "G3"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}

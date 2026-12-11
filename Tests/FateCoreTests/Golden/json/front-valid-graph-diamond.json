@@ -1,0 +1,57 @@
+exit: 0
+{
+  "command" : "front",
+  "data" : {
+    "eligible" : [
+      {
+        "approved" : true,
+        "depends_on" : [
+          "DIA-1"
+        ],
+        "file" : "docs/schema/examples/valid/graph-diamond/2-b.md",
+        "id" : "DIA-2",
+        "level" : "tactical",
+        "status" : "active",
+        "title" : "B",
+        "tools" : [
+          "read"
+        ]
+      },
+      {
+        "approved" : false,
+        "depends_on" : [
+          "DIA-1"
+        ],
+        "file" : "docs/schema/examples/valid/graph-diamond/3-c.md",
+        "id" : "DIA-3",
+        "level" : "tactical",
+        "status" : "backlog",
+        "title" : "C",
+        "tools" : [
+          "read"
+        ]
+      }
+    ],
+    "executable" : [
+      {
+        "approved" : true,
+        "depends_on" : [
+          "DIA-1"
+        ],
+        "file" : "docs/schema/examples/valid/graph-diamond/2-b.md",
+        "id" : "DIA-2",
+        "level" : "tactical",
+        "status" : "active",
+        "title" : "B",
+        "tools" : [
+          "read"
+        ]
+      }
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

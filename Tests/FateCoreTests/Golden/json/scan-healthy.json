@@ -1,0 +1,263 @@
+exit: 0
+{
+  "command" : "scan",
+  "data" : {
+    "avoid_terms" : [
+
+    ],
+    "avoid_unchecked" : [
+      "sak",
+      "ticket",
+      "oppgave",
+      "godkjent",
+      "front"
+    ],
+    "contract_drift" : [
+
+    ],
+    "harnesses" : [
+      {
+        "evidence" : [
+          {
+            "coverage" : {
+              "harness" : "claude_code",
+              "kind" : "harness",
+              "scope" : "file_tools"
+            },
+            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "enforcement" : "hard_port",
+            "harness" : "claude_code",
+            "path" : ".claude/settings.json"
+          }
+        ],
+        "findings" : [
+
+        ],
+        "harness" : "claude_code",
+        "layers" : [
+          {
+            "enforcement" : "hard_port",
+            "layer" : "L2"
+          },
+          {
+            "enforcement" : "hard_port",
+            "layer" : "L3"
+          },
+          {
+            "enforcement" : "hard_port",
+            "layer" : "L4"
+          }
+        ],
+        "wired" : true
+      },
+      {
+        "evidence" : [
+
+        ],
+        "findings" : [
+
+        ],
+        "harness" : "agy",
+        "layers" : [
+          {
+            "enforcement" : "myk_regel",
+            "layer" : "L2"
+          },
+          {
+            "enforcement" : "myk_regel",
+            "layer" : "L3"
+          },
+          {
+            "enforcement" : "mangler",
+            "layer" : "L4"
+          }
+        ],
+        "wired" : false
+      },
+      {
+        "evidence" : [
+
+        ],
+        "findings" : [
+
+        ],
+        "harness" : "copilot",
+        "layers" : [
+          {
+            "enforcement" : "myk_regel",
+            "layer" : "L2"
+          },
+          {
+            "enforcement" : "myk_regel",
+            "layer" : "L3"
+          },
+          {
+            "enforcement" : "mangler",
+            "layer" : "L4"
+          }
+        ],
+        "wired" : false
+      },
+      {
+        "evidence" : [
+
+        ],
+        "findings" : [
+
+        ],
+        "harness" : "git",
+        "layers" : [
+          {
+            "enforcement" : "mangler",
+            "layer" : "L2"
+          },
+          {
+            "enforcement" : "mangler",
+            "layer" : "L3"
+          },
+          {
+            "enforcement" : "mangler",
+            "layer" : "L4"
+          }
+        ],
+        "wired" : false
+      }
+    ],
+    "layers" : [
+      {
+        "enforcement" : "myk_regel",
+        "evidence" : [
+          {
+            "coverage" : {
+              "kind" : "all_actors"
+            },
+            "detail" : "prosjektkontrakt",
+            "enforcement" : "myk_regel",
+            "harness" : null,
+            "path" : "AGENTS.md"
+          },
+          {
+            "coverage" : {
+              "kind" : "all_actors"
+            },
+            "detail" : "seksjon med invarianter",
+            "enforcement" : "myk_regel",
+            "harness" : null,
+            "path" : "AGENTS.md"
+          },
+          {
+            "coverage" : {
+              "kind" : "all_actors"
+            },
+            "detail" : "domenespråk med 9 _Avoid_-term(er)",
+            "enforcement" : "myk_regel",
+            "harness" : null,
+            "path" : "docs/begreper.md"
+          }
+        ],
+        "findings" : [
+
+        ],
+        "layer" : "L1"
+      },
+      {
+        "enforcement" : "myk_regel",
+        "evidence" : [
+          {
+            "coverage" : {
+              "kind" : "all_actors"
+            },
+            "detail" : "Stopp-port",
+            "enforcement" : "myk_regel",
+            "harness" : null,
+            "path" : "AGENTS.md"
+          },
+          {
+            "coverage" : {
+              "harness" : "claude_code",
+              "kind" : "harness",
+              "scope" : "file_tools"
+            },
+            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "enforcement" : "hard_port",
+            "harness" : "claude_code",
+            "path" : ".claude/settings.json"
+          }
+        ],
+        "findings" : [
+
+        ],
+        "layer" : "L2"
+      },
+      {
+        "enforcement" : "myk_regel",
+        "evidence" : [
+          {
+            "coverage" : {
+              "kind" : "all_actors"
+            },
+            "detail" : "1 noder, gyldig graf; Executable: DEMO-1",
+            "enforcement" : "myk_regel",
+            "harness" : null,
+            "path" : "plan"
+          },
+          {
+            "coverage" : {
+              "harness" : "claude_code",
+              "kind" : "harness",
+              "scope" : "file_tools"
+            },
+            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "enforcement" : "hard_port",
+            "harness" : "claude_code",
+            "path" : ".claude/settings.json"
+          }
+        ],
+        "findings" : [
+
+        ],
+        "layer" : "L3"
+      },
+      {
+        "enforcement" : "myk_regel",
+        "evidence" : [
+          {
+            "coverage" : {
+              "harness" : "claude_code",
+              "kind" : "harness",
+              "scope" : "file_tools"
+            },
+            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "enforcement" : "hard_port",
+            "harness" : "claude_code",
+            "path" : ".claude/settings.json"
+          }
+        ],
+        "findings" : [
+
+        ],
+        "layer" : "L4"
+      },
+      {
+        "enforcement" : "mangler",
+        "evidence" : [
+
+        ],
+        "findings" : [
+
+        ],
+        "layer" : "L5"
+      }
+    ],
+    "notes" : [
+      "Copilot CLI kjører også PreToolUse-hookene i .claude/settings.json, men med Copilot sine argumentfelt (path, old_str; apply_patch som streng). fate-guard-claude.sh nekter da alle filskrivinger, og en hook som leser file_path kan slippe kallet gjennom. Copilot har ingen egen port: koble fate-guard-copilot.sh i .github/hooks/",
+      "profilsjekk hoppet over: ingen pool (bruk --pool eller FATE_POOL)"
+    ],
+    "profile" : null
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

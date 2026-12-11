@@ -1,0 +1,37 @@
+exit: 1
+{
+  "command" : "check",
+  "data" : {
+    "files" : [
+      {
+        "approved" : null,
+        "id" : null,
+        "ok" : false,
+        "path" : "docs/schema/examples/invalid/I1-active-unapproved.md",
+        "status" : null
+      }
+    ],
+    "rules_checked" : [
+      "F",
+      "I1"
+    ],
+    "rules_skipped" : [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "docs/schema/examples/invalid/I1-active-unapproved.md",
+      "line" : 6,
+      "message" : "I1: status `active` krever approved: true",
+      "node" : "EX-1",
+      "rule" : "I1"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}

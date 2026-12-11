@@ -1,0 +1,37 @@
+exit: 1
+{
+  "command" : "check",
+  "data" : {
+    "files" : [
+      {
+        "approved" : null,
+        "id" : null,
+        "ok" : false,
+        "path" : "docs/schema/examples/invalid/F-empty-title.md",
+        "status" : null
+      }
+    ],
+    "rules_checked" : [
+      "F",
+      "I1"
+    ],
+    "rules_skipped" : [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "docs/schema/examples/invalid/F-empty-title.md",
+      "line" : 3,
+      "message" : "`title` må være en streng med minst ett tegn, fant streng \"\"",
+      "node" : "EX-1",
+      "rule" : "F"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}

@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import FateCore
 
-private final class CLIDataBox: @unchecked Sendable {
+final class CLIDataBox: @unchecked Sendable {
     var data = Data()
 }
 
 /// `fate` fra samme build som testene: katalogen der testbunten ligger. Ingen andre steder prøves,
 /// så en gammel binær fra en annen konfigurasjon eller en tidligere build kan ikke bli brukt.
-private func findFateBinary() throws -> URL {
+func findFateBinary() throws -> URL {
     let bundle = Bundle(for: CLIDataBox.self)
     let url = bundle.bundleURL.deletingLastPathComponent().appending(path: "fate")
     guard bundle.bundlePath.hasSuffix(".xctest"), FileManager.default.isExecutableFile(atPath: url.path(percentEncoded: false)) else {
@@ -19,7 +19,7 @@ private func findFateBinary() throws -> URL {
     return url
 }
 
-private func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, extraEnv: [String: String]? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
+func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, extraEnv: [String: String]? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = args

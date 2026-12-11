@@ -1,0 +1,31 @@
+exit: 0
+{
+  "command" : "check",
+  "data" : {
+    "files" : [
+      {
+        "approved" : false,
+        "id" : "EX-1",
+        "ok" : true,
+        "path" : "docs/schema/examples/valid/minimal-backlog.md",
+        "status" : "backlog"
+      }
+    ],
+    "rules_checked" : [
+      "F",
+      "I1"
+    ],
+    "rules_skipped" : [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

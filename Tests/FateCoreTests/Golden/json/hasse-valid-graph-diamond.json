@@ -1,0 +1,35 @@
+exit: 0
+{
+  "command" : "hasse",
+  "data" : {
+    "edges" : [
+      {
+        "from" : "DIA-1",
+        "to" : "DIA-2"
+      },
+      {
+        "from" : "DIA-1",
+        "to" : "DIA-3"
+      },
+      {
+        "from" : "DIA-2",
+        "to" : "DIA-4"
+      },
+      {
+        "from" : "DIA-3",
+        "to" : "DIA-4"
+      }
+    ],
+    "order" : [
+      "DIA-1",
+      "DIA-2",
+      "DIA-3",
+      "DIA-4"
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

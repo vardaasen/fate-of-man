@@ -1,0 +1,53 @@
+exit: 0
+{
+  "command" : "check",
+  "data" : {
+    "files" : [
+      {
+        "approved" : true,
+        "id" : "DIA-1",
+        "ok" : true,
+        "path" : "docs/schema/examples/valid/graph-diamond/1-a.md",
+        "status" : "done"
+      },
+      {
+        "approved" : true,
+        "id" : "DIA-2",
+        "ok" : true,
+        "path" : "docs/schema/examples/valid/graph-diamond/2-b.md",
+        "status" : "active"
+      },
+      {
+        "approved" : false,
+        "id" : "DIA-3",
+        "ok" : true,
+        "path" : "docs/schema/examples/valid/graph-diamond/3-c.md",
+        "status" : "backlog"
+      },
+      {
+        "approved" : true,
+        "id" : "DIA-4",
+        "ok" : true,
+        "path" : "docs/schema/examples/valid/graph-diamond/4-d.md",
+        "status" : "backlog"
+      }
+    ],
+    "rules_checked" : [
+      "F",
+      "I1",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5"
+    ],
+    "rules_skipped" : [
+
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

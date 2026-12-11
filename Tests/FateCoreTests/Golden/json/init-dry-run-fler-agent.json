@@ -1,0 +1,142 @@
+exit: 0
+{
+  "command" : "init",
+  "data" : {
+    "actions" : [
+      {
+        "action" : "create",
+        "path" : "AGENTS.md",
+        "source" : "templates/AGENTS.md.tmpl"
+      },
+      {
+        "action" : "create",
+        "path" : "CLAUDE.md",
+        "source" : "templates/CLAUDE.md.tmpl"
+      },
+      {
+        "action" : "create",
+        "path" : ".github/copilot-instructions.md",
+        "source" : "templates/copilot-instructions.md.tmpl"
+      },
+      {
+        "action" : "create",
+        "path" : "docs/begreper.md",
+        "source" : "templates/begreper.md"
+      },
+      {
+        "action" : "create",
+        "path" : "plan/01-start.md",
+        "source" : "templates/plan-node.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/skills/clarify-intent/SKILL.md",
+        "source" : "skills/clarify-intent/SKILL.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/skills/plan-node/SKILL.md",
+        "source" : "skills/plan-node/SKILL.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/skills/execute-node/SKILL.md",
+        "source" : "skills/execute-node/SKILL.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/skills/install-guards/SKILL.md",
+        "source" : "skills/install-guards/SKILL.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/skills/verify-node/SKILL.md",
+        "source" : "skills/verify-node/SKILL.md"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/hooks/fate-guard-claude.sh",
+        "source" : "hooks/fate-guard-claude.sh"
+      },
+      {
+        "action" : "create",
+        "path" : ".claude/settings.json",
+        "source" : "hooks/settings.fate-guard.example.json"
+      },
+      {
+        "action" : "create",
+        "path" : ".agents/hooks/fate-guard-agy.sh",
+        "source" : "hooks/fate-guard-agy.sh"
+      },
+      {
+        "action" : "create",
+        "path" : ".agents/hooks.json",
+        "source" : "hooks/hooks.example.json"
+      },
+      {
+        "action" : "create",
+        "path" : ".github/hooks/fate-guard-copilot.sh",
+        "source" : "hooks/fate-guard-copilot.sh"
+      },
+      {
+        "action" : "create",
+        "path" : ".github/hooks/fate-guard.json",
+        "source" : "hooks/copilot-hooks.example.json"
+      },
+      {
+        "action" : "create",
+        "path" : ".githooks/pre-commit",
+        "source" : "git-hooks/pre-commit"
+      },
+      {
+        "action" : "create",
+        "path" : ".githooks/pre-merge-commit",
+        "source" : "git-hooks/pre-merge-commit"
+      }
+    ],
+    "dry_run" : true,
+    "hooks_path" : {
+      "action" : "set",
+      "value" : ".githooks"
+    },
+    "name" : "demo",
+    "next_steps" : [
+      "Fyll ut {{…}}-feltene som står igjen (se unfilled)",
+      "Bare mennesket setter approved: true på en node i plan/. Inntil en node er Executable, blokkerer fate-guard agentskriving utenfor plan/",
+      "Hookene krever `fate` i PATH (eller FATE_BIN). Copilot kjører repo-hooks bare i en klarert mappe",
+      "Verifiser med `fate scan --profile fler-agent --pool <pool>`"
+    ],
+    "pool" : "<POOL>",
+    "profile" : "fler-agent",
+    "repo" : "<REPO>",
+    "unfilled" : [
+      {
+        "fields" : [
+          "{{Én til tre setninger: hva repoet er til for, og for hvem.}}",
+          "{{Prosjektets egne invarianter.}}"
+        ],
+        "path" : "AGENTS.md"
+      },
+      {
+        "fields" : [
+          "{{term}}",
+          "{{begrep}}",
+          "{{grunn}}"
+        ],
+        "path" : "docs/begreper.md"
+      },
+      {
+        "fields" : [
+          "{{Hva noden skal oppnå, og hvorfor.}}",
+          "{{Etterprøvbart kriterium med bevis, for eksempel en test eller kommando som passerer.}}"
+        ],
+        "path" : "plan/01-start.md"
+      }
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

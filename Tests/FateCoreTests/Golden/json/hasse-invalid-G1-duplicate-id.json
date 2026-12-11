@@ -1,0 +1,23 @@
+exit: 1
+{
+  "command" : "hasse",
+  "data" : {
+    "edges" : [
+
+    ],
+    "order" : [
+
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "docs/schema/examples/invalid/G1-duplicate-id/1-b.md",
+      "line" : null,
+      "message" : "G1: id `G-1` er også brukt i docs/schema/examples/invalid/G1-duplicate-id/1-a.md",
+      "node" : "G-1",
+      "rule" : "G1"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}
