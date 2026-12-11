@@ -2,7 +2,7 @@
 id: FOM-18
 title: "Fjern skall-hvitlisten og tilbakerullingen fra FOM-12 Snitt 1"
 level: tactical
-status: backlog
+status: done
 approved: true
 depends_on: ["FOM-17"]
 tools: ["read", "edit", "bash"]
