@@ -99,15 +99,32 @@ extension RepoReader {
 
     /// Alle filer under en katalog (rekursivt, uten skjulte oppføringer), sortert. Stiene er
     /// relative som `directory`. Symlenker til kataloger følges ikke: de kan peke ut av repoet
-    /// eller oppover i en ring. Symlenker til filer tas med.
+    /// eller oppover i en ring. Det gjelder også `directory` selv og hvert ledd i stien dit
+    /// (`.github` i `.github/workflows`). Symlenker til filer tas med.
     func walk(_ directory: String, where include: (String) -> Bool = { _ in true }) -> [String] {
+        guard !hasLinkedComponent(directory) else { return [] }
+        return walkTree(directory, where: include)
+    }
+
+    /// Sann når et ledd i den relative stien (`a`, `a/b`, `a/b/c`) er en symlenke. Roten selv
+    /// (`""` eller `"."`) regnes ikke med.
+    private func hasLinkedComponent(_ directory: String) -> Bool {
+        var prefix = ""
+        for part in directory.split(separator: "/") where part != "." {
+            prefix = prefix.isEmpty ? String(part) : "\(prefix)/\(part)"
+            if isSymbolicLink(prefix) { return true }
+        }
+        return false
+    }
+
+    private func walkTree(_ directory: String, where include: (String) -> Bool) -> [String] {
         guard kind(of: directory) == .directory, let names = try? list(directory) else { return [] }
         var out: [String] = []
         for name in names.sorted() where !name.hasPrefix(".") {
             let path = directory.isEmpty ? name : "\(directory)/\(name)"
             switch kind(of: path) {
             case .directory where isSymbolicLink(path): break
-            case .directory: out += walk(path, where: include)
+            case .directory: out += walkTree(path, where: include)
             case .file where include(path): out.append(path)
             default: break
             }
