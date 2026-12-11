@@ -25,6 +25,24 @@ struct WalkTests {
         #expect(reader.walk("docs") == ["docs/a.md"])
     }
 
+    @Test func folgerIkkeStartkatalogSomErSymlenke() throws {
+        let repo = try TempRepo()
+        let outside = try TempRepo()
+        try outside.write("fremmed.md", "utenfor repoet\n")
+        try FileManager.default.createSymbolicLink(atPath: repo.path + "/docs", withDestinationPath: outside.path)
+        let reader = RootedReader(root: repo.path, base: FileSystemReader())
+        #expect(reader.walk("docs") == [])
+    }
+
+    @Test func folgerIkkeMellomleddSomErSymlenke() throws {
+        let repo = try TempRepo()
+        let outside = try TempRepo()
+        try outside.write("workflows/ci.yml", "on: push\n")
+        try FileManager.default.createSymbolicLink(atPath: repo.path + "/.github", withDestinationPath: outside.path)
+        let reader = RootedReader(root: repo.path, base: FileSystemReader())
+        #expect(reader.walk(".github/workflows") == [])
+    }
+
     @Test func symlenkeTilFilTasMedSomFor() throws {
         let repo = try TempRepo()
         try repo.write("docs/a.md", "a\n")

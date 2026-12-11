@@ -9,7 +9,7 @@ import Testing
 struct OutputSanitizingTests {
     /// Tittel med ESC-sekvens, linjeskift, vognretur, BEL, linjeseparator og høyre-til-venstre-overstyring,
     /// skrevet som YAML-escapes slik at fila selv er ren tekst.
-    static let hostileTitle = #"Ond\u001b[2J\u001b[31m tittel\nlinje2\r\u0007 ‮slutt"#
+    static let hostileTitle = #"Ond\u001b[2J\u001b[31m tittel\nlinje2\r\u0007\u2028\u202eslutt"#
 
     static func planText(_ id: String, title: String) -> String {
         """
