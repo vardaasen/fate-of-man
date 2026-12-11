@@ -16,8 +16,10 @@ public struct RepoWatcherError: Error, Sendable, Hashable {
 public final class RepoWatcher: @unchecked Sendable {
     /// Det strømmen peker på. Strømmen holder mottakeren (retain/release i konteksten), og
     /// mottakeren holder watcheren svakt, så en hendelse etter `deinit` treffer ingenting.
+    /// `watcher` settes bare i `init`, før strømmen finnes, og leses deretter bare på `queue`.
     private final class Receiver: @unchecked Sendable {
         weak var watcher: RepoWatcher?
+        init(watcher: RepoWatcher) { self.watcher = watcher }
     }
 
     private let queue: DispatchQueue
@@ -32,7 +34,9 @@ public final class RepoWatcher: @unchecked Sendable {
         self.debounce = debounce
         self.onChange = onChange
 
-        let receiver = Receiver()
+        // Alle lagrede egenskaper har verdi (`stream` og `pending` er nil), så `self` kan gis
+        // videre her: mottakeren er ferdig før FSEvents kan levere noe til `queue`.
+        let receiver = Receiver(watcher: self)
         var context = FSEventStreamContext(
             version: 0,
             info: Unmanaged.passUnretained(receiver).toOpaque(),
@@ -59,14 +63,15 @@ public final class RepoWatcher: @unchecked Sendable {
                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.2, flags) else {
             throw RepoWatcherError(path: path)
         }
+        self.stream = stream
         FSEventStreamSetDispatchQueue(stream, queue)
+        // Ingen skriving til `self` etter at strømmen er startet: hendelser kan da alt gå på `queue`.
         guard FSEventStreamStart(stream) else {
+            self.stream = nil
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)
             throw RepoWatcherError(path: path)
         }
-        self.stream = stream
-        receiver.watcher = self
     }
 
     deinit {
