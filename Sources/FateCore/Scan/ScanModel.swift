@@ -130,6 +130,8 @@ public enum FindingCode: String, Sendable, Hashable, Codable {
     case hookNotExecutable = "hook_not_executable"
     case hookDisabled = "hook_disabled"
     case matcherIncomplete = "matcher_incomplete"
+    /// Claude Code-koblingen er fra før FOM-18 (`Bash` i matcheren eller `PostToolUse` til `fate-guard-claude.sh`).
+    case legacyWiring = "legacy_wiring"
 }
 
 public struct Finding: Sendable, Hashable, Codable {

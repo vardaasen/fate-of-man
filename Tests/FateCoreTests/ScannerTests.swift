@@ -110,31 +110,41 @@ struct ScannerTests {
         #expect(layer(r, .l2).evidence.allSatisfy { $0.enforcement == .mykRegel })
     }
 
-    @Test func bashOgPostToolUsePavirkerIkkeRaden() throws {
-        // FOM-18: En gammel kobling med PostToolUse på Bash gir den samme raden som filverktøyene alene,
-        // og samlet kontroll-lag på L2–L4 forblir myk_regel (ADR-005).
-        let fileToolsOnly = try TempRepo.healthy()
-        try fileToolsOnly.write(".claude/settings.json", """
-        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+    /// FOM-18: En kobling fra før FOM-18 sender `Bash` til `fate guard`, som nå nekter alle `Bash`-kall.
+    /// Skanneren skal si det samme som vakten: et funn på Claude Code-raden, og skanningen blir rød.
+    /// Filverktøyene er fortsatt koblet, så raden beholder `hard_port`.
+    @Test func gammelKoblingMedBashOgPostToolUseGirFunn() throws {
+        let hook = #"{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/fate-guard-claude.sh"}"#
+        let old = try TempRepo.healthy()
+        try old.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[\(hook)]}],"PostToolUse":[{"matcher":"Bash","hooks":[\(hook)]}]}}
         """)
-        let r1 = try fileToolsOnly.scan()
-        #expect(r1.ok, "\(r1.findings)")
+        let r1 = try old.scan()
+        #expect(!r1.ok)
         let c1 = harness(r1, .claudeCode)
-        #expect(c1.wired)
+        #expect(c1.findings.map(\.code) == [.legacyWiring, .legacyWiring], "\(c1.findings)")
+        #expect(c1.findings.allSatisfy { $0.message.contains("fra før FOM-18") && $0.path == ".claude/settings.json" })
+        #expect(c1.findings.contains { $0.message.contains("fjern Bash fra matcheren") })
+        #expect(c1.findings.contains { $0.message.contains("fjern PostToolUse") })
         #expect(enforcement(c1) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
-        #expect(c1.evidence.allSatisfy { $0.coverage == .harness(.claudeCode, .fileTools) })
         #expect(r1.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
 
-        // Bash i PreToolUse-matcheren uten PostToolUse: også hard_port, uten funn.
-        let bashNoPost = try TempRepo.healthy()
-        try bashNoPost.write(".claude/settings.json", """
-        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        // Bare PostToolUse igjen: ett funn.
+        let postOnly = try TempRepo.healthy()
+        try postOnly.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[\(hook)]}],"PostToolUse":[{"matcher":"Bash","hooks":[\(hook)]}]}}
         """)
-        let r2 = try bashNoPost.scan()
-        #expect(r2.ok, "\(r2.findings)")
-        let c2 = harness(r2, .claudeCode)
-        #expect(c2.wired && c2.findings.isEmpty)
-        #expect(enforcement(c2) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
+        let r2 = try postOnly.scan()
+        #expect(!r2.ok)
+        #expect(harness(r2, .claudeCode).findings.map(\.code) == [.legacyWiring])
+
+        // PostToolUse til en annen hook enn fate-guard er ikke skannerens sak.
+        let other = try TempRepo.healthy()
+        try other.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[\(hook)]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo ferdig"}]}]}}
+        """)
+        let r3 = try other.scan()
+        #expect(r3.ok, "\(r3.findings)")
     }
 
     /// FOM-18 snitt 1: Claude Code vurderes som `agy` og Copilot. Filverktøy-matcherne i `PreToolUse`

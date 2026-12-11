@@ -32,8 +32,13 @@ enum Harness {
     /// Filverktøyene i Claude Code som kan endre filer (skall dekkes ikke statisk etter ADR-005).
     static let requiredPreTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
 
+    /// Wrapperen som sender Claude Code-kall til `fate guard`.
+    static let guardWrapper = "fate-guard-claude.sh"
+
     /// Leser `PreToolUse`-hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
-    /// Andre hendelser (for eksempel `PostToolUse`) er ikke en del av filverktøy-porten og leses ikke.
+    /// `PostToolUse` er ikke en del av filverktøy-porten. Peker den til `fate-guard-claude.sh`, eller dekker
+    /// en `PreToolUse`-matcher til den `Bash`, er koblingen fra før FOM-18: `fate guard` nekter da alle
+    /// `Bash`-kall, og det gir `legacy_wiring`.
     static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], findings: [Finding]) {
         var preHooks: [WiredHook] = []
         var findings: [Finding] = []
@@ -51,7 +56,18 @@ enum Harness {
                     guard let command = hook["command"] as? String else { continue }
                     preHooks.append(WiredHook(settingsFile: file, matcher: matcher, command: command,
                                               scriptPath: scriptPath(command)))
+                    if command.contains(guardWrapper), AgyWiring.matches(matcher, "Bash") {
+                        findings.append(Finding(code: .legacyWiring, path: file, message:
+                            "PreToolUse-matcheren \"\(matcher)\" sender Bash til \(guardWrapper). Koblingen er fra før FOM-18, og fate guard nekter nå alle Bash-kall: fjern Bash fra matcheren (behold Edit|Write|MultiEdit|NotebookEdit)"))
+                    }
                 }
+            }
+            for group in hooksObj?["PostToolUse"] as? [[String: Any]] ?? [] {
+                let commands = (group["hooks"] as? [[String: Any]] ?? []).compactMap { $0["command"] as? String }
+                guard commands.contains(where: { $0.contains(guardWrapper) }) else { continue }
+                let matcher = group["matcher"] as? String ?? "*"
+                findings.append(Finding(code: .legacyWiring, path: file, message:
+                    "PostToolUse (matcher \"\(matcher)\") peker til \(guardWrapper). Koblingen er fra før FOM-18, og fate guard nekter nå PostToolUse: fjern PostToolUse-oppføringen"))
             }
         }
         return (preHooks, findings)
