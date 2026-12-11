@@ -147,6 +147,27 @@ struct ScannerTests {
         #expect(r3.ok, "\(r3.findings)")
     }
 
+    /// Et direkte kall til `fate guard --harness claude` gjenkjennes på samme måte som wrapperen.
+    @Test func gammelKoblingMedDirekteFateGuardGirFunn() throws {
+        let hook = #"{"type":"command","command":"fate guard --harness claude"}"#
+        let repo = try TempRepo.healthy()
+        try repo.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[\(hook)]}],"PostToolUse":[{"matcher":"Bash","hooks":[\(hook)]}]}}
+        """)
+        let r = try repo.scan()
+        #expect(!r.ok)
+        let c = harness(r, .claudeCode)
+        #expect(c.findings.map(\.code) == [.legacyWiring, .legacyWiring], "\(c.findings)")
+        #expect(c.findings.allSatisfy { $0.message.contains("fra før FOM-18") && $0.message.contains("fate guard --harness claude") })
+
+        // Et direkte kall for en annen harness er ikke Claude Code-vakten.
+        let other = try TempRepo.healthy()
+        try other.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[\(hook)]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"fate guard --harness agy"}]}]}}
+        """)
+        #expect(harness(try other.scan(), .claudeCode).findings.map(\.code).contains(.legacyWiring) == false)
+    }
+
     /// FOM-18 snitt 1: Claude Code vurderes som `agy` og Copilot. Filverktøy-matcherne i `PreToolUse`
     /// er nok for `hard_port` på raden; `Bash` og `PostToolUse` kreves ikke.
     static let claudeFileToolsOnly = """
