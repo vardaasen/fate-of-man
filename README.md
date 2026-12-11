@@ -53,6 +53,7 @@ swift test
 ## Dokumentasjonen
 - [`AGENTS.md`](./AGENTS.md): kontrakten for agenter i dette repoet, med Stopp-port (§2) og invariantene (§3).
 - [`docs/begreper.md`](./docs/begreper.md): begrepene, og hva de het tidligere.
+- [`docs/arbeidsmaate.md`](./docs/arbeidsmaate.md): roller, banen for et fate-snitt med flere agenter, lukking av issues og rydding.
 - [`docs/kontrollflyt-5-lag.md`](./docs/kontrollflyt-5-lag.md): de fem `layer`-ene og om hvert håndheves som `myk_regel` eller `hard_port`.
 - [`docs/decisions.md`](./docs/decisions.md): arkitekturbeslutningene (ADR).
 - [`docs/schema/`](./docs/schema/plan-node.md): frontmatter-skjemaet for nodene, med fixtures.
