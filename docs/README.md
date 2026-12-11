@@ -4,7 +4,7 @@ Denne mappen beskriver *hvorfor* og *hva*. Selve reglene for agenter står bare 
 
 | Dokument | Innhold | Status |
 | :--- | :--- | :--- |
-| [`kontrollflyt-5-lag.md`](./kontrollflyt-5-lag.md) | De fem kontroll-lagene og hvordan Fate of Man realiserer hvert av dem | Normativ |
+| [`kontrollflyt-5-lag.md`](./kontrollflyt-5-lag.md) | De fem `layer`-ene (`L1`–`L5`) og hvordan Fate of Man realiserer hvert av dem | Normativ |
 | [`begreper.md`](./begreper.md) | Ordliste. Hvert begrep er definert her og ingen andre steder | Normativ |
 | [`decisions.md`](./decisions.md) | Arkitekturbeslutninger (`ADR-*`) | Normativ |
 | [`schema/`](./schema/plan-node.md) | Frontmatter-skjema for `plan/*.md`: felt, statusoverganger, regler, predikater og fixtures | Normativ |

@@ -1,6 +1,6 @@
 # Skjema for plan-noder
 
-Normativ definisjon av YAML-frontmatter i `plan/*.md`. Begrepene ([node](../begreper.md#node), [avhengighet](../begreper.md#avhengighet), [front](../begreper.md#front), [plannivå](../begreper.md#plannivå), [menneske-godkjenning](../begreper.md#menneske-godkjenning) og så videre) er definert i [`begreper.md`](../begreper.md). Dette dokumentet eier bare felt, regler og predikater.
+Normativ definisjon av YAML-frontmatter i `plan/*.md`. Begrepene ([`node`](../begreper.md#node), [avhengighet](../begreper.md#avhengighet), [fate-front](../begreper.md#fate-front), [`level`](../begreper.md#level), [`approved`](../begreper.md#approved) og så videre) er definert i [`begreper.md`](../begreper.md). Dette dokumentet eier bare felt, regler og predikater.
 
 - **Maskinlesbar del:** [`plan-node.schema.json`](./plan-node.schema.json) (JSON Schema 2020-12) dekker filreglene F-* og I1.
 - **Grafreglene** (G1–G5) og predikatene kan ikke uttrykkes i JSON Schema. De er definert bare her.
@@ -13,7 +13,7 @@ Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
 | :--- | :--- | :--- |
 | `id` | streng | `^[A-Z][A-Z0-9]*-[0-9]+$`, for eksempel `FOM-02` |
 | `title` | streng | minst ett tegn |
-| `level` | enum | `strategic` \| `tactical` (plannivå) |
+| `level` | enum | `strategic` \| `tactical` |
 | `status` | enum | `backlog` \| `active` \| `paused` \| `done` |
 | `approved` | boolsk | `true` \| `false`. Bare disse to literalene (YAML 1.2 core). `yes`, `on` og `"yes"` er ugyldige, også uten anførselstegn |
 | `depends_on` | liste av `id` | Unike verdier. Kan være tom |
@@ -21,20 +21,20 @@ Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
 
 - **`depends_on`** lister nodens sanne, direkte avhengigheter, også dem som i tillegg følger indirekte. Motoren gjør den transitive reduksjonen.
 - **`tools`** sier hvilke kapabiliteter noden trenger (minste privilegium).
-- **Ingen `blocked`-status:** Om en node er blokkert, er utledet fra grafen (noden er ikke Eligible) og lagres ikke.
+- **Ingen `blocked`-status:** Om en node er blokkert, er utledet fra grafen (noden er ikke `eligible`) og lagres ikke.
 
 ## Statusoverganger (typestate)
 
 | Fra → til | Krav | Hvem |
 | :--- | :--- | :--- |
-| `backlog → active` | Noden er Executable | agent |
-| `active → paused` | – | menneske |
-| `paused → active` | Noden er Eligible og `approved == true` | menneske |
-| `active → done` | Mennesket har godtatt leveransen; gjøres på hovedgrenen som egen commit (se issue #8) | menneske |
+| `backlog → active` | Noden er `executable` | agent |
+| `active → paused` | – | fate-eier |
+| `paused → active` | Noden er `eligible` og `approved == true` | fate-eier |
+| `active → done` | fate-eier har godtatt leveransen; gjøres på hovedgrenen som egen commit (se issue #8) | fate-eier |
 | `done → *` | Ikke tillatt. Arbeid som må gjøres om, blir en ny node | – |
 
-- **Om `approved`:** Bare mennesket endrer `approved`, både `false → true` og tilbakekalling.
-- **Om `done`:** Bare mennesket setter `status: done`, på hovedgrenen som egen commit (se issue vardaasen/fate-of-man#8). Grensekontrollen (`fate gate`) avviser `status: done` på en agent-gren.
+- **Om `approved`:** Bare [fate-eier](../begreper.md#fate-eier) endrer `approved`, både `false → true` og tilbakekalling.
+- **Om `done`:** Bare fate-eier setter `status: done`, på hovedgrenen som egen commit (se issue vardaasen/fate-of-man#8). `fate gate` avviser `status: done` på en [fate-agentgren](../begreper.md#fate-agentgren).
 - **Tilbakekalling på en `active`-node:** Statusen må endres til `paused` eller `backlog` i samme endring, ellers brytes I1.
 - **Håndheving:** Overgangene kan ikke sjekkes fra ett øyeblikksbilde. De håndheves av den som skriver filen (FOM-04/FOM-05) og testes med enhetstester der.
 
@@ -52,8 +52,8 @@ Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
 - **G5:** Filnavnet begynner med `<tall>-`, der tallet er lik tallet i `id` (som heltall, med vilkårlig antall siffer, så `04-…` og `4-…` begge passer `FOM-4`).
 
 ## Predikater
-- **Eligible(n):** `n.status ≠ done ∧ ∀ d ∈ n.depends_on: d.status == done`. Noden står på fronten og er synlig for menneske-godkjenning.
-- **Executable(n):** `Eligible(n) ∧ n.approved == true ∧ n.status ≠ paused`. Bare da får en agent arbeide på noden.
+- **`eligible`(n):** `n.status ≠ done ∧ ∀ d ∈ n.depends_on: d.status == done`. Noden står på fate-fronten og er synlig for fate-eier, som kan sette `approved`.
+- **`executable`(n):** `eligible(n) ∧ n.approved == true ∧ n.status ≠ paused`. Bare da får en agent arbeide på noden.
 
 ## Regel → fixture
 Fixtures med én fil (`*.md` direkte under `valid/` og `invalid/`) sjekkes bare mot filreglene. Katalogene (`graph-*`, `G*-*`) sjekkes mot alle reglene.
