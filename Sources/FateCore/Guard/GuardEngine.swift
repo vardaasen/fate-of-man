@@ -10,8 +10,6 @@ public enum GuardEngine {
         switch request.action {
         case .file(let target, let operation):
             return evaluateFile(target: target, operation: operation, rules: rules, reader: reader)
-        case .shell(let shell):
-            return evaluateShell(shell, rules: rules, reader: reader)
         }
     }
 
@@ -31,23 +29,6 @@ public enum GuardEngine {
             }
             return .allow
         }
-    }
-
-    /// Evaluerer en skallkommando før kjøring (`PreToolUse`).
-    /// Hvitlistede lesekommandoer tillates alltid. Alt annet krever Executable node og sjekkes
-    /// også mot den raske forhåndssjekken (heuristikk); det deterministiske vernet er `ShellAudit` i `PostToolUse`.
-    private static func evaluateShell(_ shell: ShellCommand, rules: [GuardRule], reader: some RepoReader) -> GuardDecision {
-        guard ShellPolicy.classify(shell.command) == .mutating else {
-            return .allow
-        }
-        let repo = RootedReader(root: shell.root, base: reader)
-        if rules.contains(.executableNode), let reason = executableNode("skallkommando", repo) {
-            return .deny(rule: .executableNode, reason: reason)
-        }
-        if let hit = ShellPolicy.heuristicPreCheck(shell.command), rules.contains(hit.rule) {
-            return .deny(rule: hit.rule, reason: hit.reason)
-        }
-        return .allow
     }
 
     /// Regler som gjelder `scope` (git-gulvet bruker bare `.everyone`).

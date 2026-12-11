@@ -1,8 +1,8 @@
 import Foundation
 
-/// Claude Code `PreToolUse` og `PostToolUse`: `hook_event_name`, `tool_name`, `tool_input` og
-/// `tool_use_id` på stdin. Exit 0 tillater, exit 2 blokkerer og sender stderr til modellen.
-/// Empirisk verifisert mot Claude Code 2.1.339 (se `## Notat` i FOM-12).
+/// Claude Code `PreToolUse` for filverktøyene: `hook_event_name`, `tool_name` og `tool_input` på
+/// stdin. Exit 0 tillater, exit 2 blokkerer og sender stderr til modellen. Andre hendelser og verktøy
+/// (for eksempel `Bash`) er ikke koblet og gir nekt (fail-closed).
 public struct ClaudeCodeAdapter: HarnessAdapter {
     public init() {}
     public var id: HarnessID { .claudeCode }
@@ -10,10 +10,8 @@ public struct ClaudeCodeAdapter: HarnessAdapter {
 
     public func request(stdin: Data, environment: [String: String], repoOverride: String?) throws(GuardFailure) -> GuardRequest {
         let json = try HookJSON.object(stdin)
-        let phase: GuardPhase
         switch HookJSON.string(json, "hook_event_name") {
-        case nil, "PreToolUse": phase = .preToolUse
-        case "PostToolUse": phase = .postToolUse
+        case nil, "PreToolUse": break
         case let other?: throw GuardFailure("ukjent hendelse \(other)")
         }
 
@@ -23,18 +21,6 @@ public struct ClaudeCodeAdapter: HarnessAdapter {
         let cwd = HookJSON.string(json, "cwd").flatMap { $0.isEmpty ? nil : $0 }
         let hint = repoOverride ?? environment["CLAUDE_PROJECT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
             ?? cwd ?? FileManager.default.currentDirectoryPath
-
-        if tool == "Bash" {
-            let command = try HookJSON.requiredString(input, "command", tool: tool)
-            let root = try PathResolution.repoRoot(from: absolute(hint))
-            let callID = HookJSON.string(json, "tool_use_id")
-            return GuardRequest(harness: id, tool: tool, phase: phase,
-                                action: .shell(ShellCommand(command: command, cwd: cwd, root: root, callID: callID)))
-        }
-
-        guard phase == .preToolUse else {
-            throw GuardFailure("PostToolUse støtter bare Bash, fikk \(tool.isEmpty ? "<mangler>" : tool)")
-        }
 
         guard let path = HookJSON.string(input, "file_path") ?? HookJSON.string(input, "notebook_path"), !path.isEmpty else {
             throw GuardFailure("verktøykallet mangler file_path")
