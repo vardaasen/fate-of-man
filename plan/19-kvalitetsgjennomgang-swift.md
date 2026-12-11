@@ -22,22 +22,25 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
 - `cat-file --batch` og tidsvinduet i `fate merge` (vardaasen/fate-of-man#20)
 
 ## Snitt
-- [ ] **Snitt 1: Git-prosesser og miljø.**
-  - Rød regresjonstest først: `git commit -a` med maskinsti skal stoppes av `pre-commit` (F1, kom inn med FOM-17 snitt 2).
-  - `GitRunner` får en eksplisitt miljøpolicy som sum-type, slik at `guard --git staged` beholder hookens `GIT_INDEX_FILE` mens `gate` og `merge` fortsatt renser.
-  - Git-gulvet feiler lukket ved git-feil, og gitlink kjennes igjen eksplisitt (R1).
-  - `fate init` skiller «ikke satt» fra feil (R8).
-  - Testhjelperne renser git-miljøet (R6) og bruker bare binæren fra samme build (R7).
-  - Gjenoppretter DoD i FOM-08 (pre-commit stopper maskinstier) for `git add`+`commit`, `commit -a`
+- [x] **Snitt 1: Git-prosesser og miljø.**
+  - [x] Rød regresjonstest først: `git commit -a` med maskinsti skal stoppes av `pre-commit` (F1, kom inn med FOM-17 snitt 2).
+  - [x] `GitRunner` får en eksplisitt miljøpolicy som sum-type, slik at `guard --git staged` beholder hookens `GIT_INDEX_FILE` mens `gate` og `merge` fortsatt renser.
+  - [x] Git-gulvet feiler lukket ved git-feil, og gitlink kjennes igjen eksplisitt (R1).
+  - [x] `fate init` skiller «ikke satt» fra feil (R8).
+  - [x] Testhjelperne renser git-miljøet (R6) og bruker bare binæren fra samme build (R7).
+  - [x] Gjenoppretter DoD i FOM-08 (pre-commit stopper maskinstier) for `git add`+`commit`, `commit -a`
     og `commit -- <sti>`.
-- [ ] **Snitt 2: Live-innlasting og stale-vern.**
-  - Avtrykket regnes av de samme bytene som valideres (R4).
-  - `busy` i FateMonitor står til innlastingen er ferdig (F2).
-  - `RepoWatcher` sier fra når den ikke kan starte, og stopper ved `deinit` (R5).
+  - README kontrollert: ingen endring.
+- [x] **Snitt 2: Live-innlasting og stale-vern.**
+  - [x] Avtrykket regnes av de samme bytene som valideres (R4).
+  - [x] `busy` i FateMonitor står til innlastingen er ferdig (F2).
+  - [x] `RepoWatcher` sier fra når den ikke kan starte, og stopper ved `deinit` (R5).
   - [x] TUI-en har samme vern (samme feil som F2, funnet av revisor).
-- [ ] **Snitt 3: Robust lesing og utdata.**
-  - `walk` følger ikke symlenker til kataloger (R3).
-  - TUI-en og Mermaid renser kontrolltegn og linjeskift fra plan-innhold (R2, del 1).
+  - README kontrollert: ingen endring.
+- [x] **Snitt 3: Robust lesing og utdata.**
+  - [x] `walk` følger ikke symlenker til kataloger (R3).
+  - [x] TUI-en og Mermaid renser kontrolltegn og linjeskift fra plan-innhold (R2, del 1).
+  - README kontrollert: ingen endring.
 - [ ] **Snitt 4: Sum-typer ved grensen.**
   - `NodeValidation` og `FileCheck` som valid|invalid (D1).
   - Grafutfallet i `CheckReport` som enum (D2).
