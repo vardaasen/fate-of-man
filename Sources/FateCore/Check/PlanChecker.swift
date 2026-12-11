@@ -8,6 +8,13 @@ public protocol RepoReader: Sendable {
     func list(_ directory: String) throws(ReadError) -> [String]
     /// Om filen finnes og er kjørbar (hooks).
     func isExecutable(_ path: String) -> Bool
+    /// Om stien selv er en symbolsk lenke (uten å følge den). `walk` går ikke inn i lenkede kataloger.
+    func isSymbolicLink(_ path: String) -> Bool
+}
+
+extension RepoReader {
+    /// Lesere uten symlenker (git-snapshot, minne) har ingen.
+    public func isSymbolicLink(_ path: String) -> Bool { false }
 }
 
 public enum PathKind: Sendable, Hashable { case file, directory, missing }
@@ -45,6 +52,11 @@ public struct FileSystemReader: RepoReader {
     public func isExecutable(_ path: String) -> Bool {
         kind(of: path) == .file && FileManager.default.isExecutableFile(atPath: path)
     }
+
+    /// `attributesOfItem` bruker `lstat`, så lenken selv undersøkes, ikke målet.
+    public func isSymbolicLink(_ path: String) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeSymbolicLink
+    }
 }
 
 /// Leser relative stier under en rot, slik at stier i rapporter blir relative til repoet.
@@ -74,6 +86,8 @@ public struct RootedReader<Base: RepoReader>: RepoReader {
     }
 
     public func isExecutable(_ path: String) -> Bool { base.isExecutable(full(path)) }
+
+    public func isSymbolicLink(_ path: String) -> Bool { base.isSymbolicLink(full(path)) }
 }
 
 extension RepoReader {
@@ -84,13 +98,15 @@ extension RepoReader {
     }
 
     /// Alle filer under en katalog (rekursivt, uten skjulte oppføringer), sortert. Stiene er
-    /// relative som `directory`.
+    /// relative som `directory`. Symlenker til kataloger følges ikke: de kan peke ut av repoet
+    /// eller oppover i en ring. Symlenker til filer tas med.
     func walk(_ directory: String, where include: (String) -> Bool = { _ in true }) -> [String] {
         guard kind(of: directory) == .directory, let names = try? list(directory) else { return [] }
         var out: [String] = []
         for name in names.sorted() where !name.hasPrefix(".") {
             let path = directory.isEmpty ? name : "\(directory)/\(name)"
             switch kind(of: path) {
+            case .directory where isSymbolicLink(path): break
             case .directory: out += walk(path, where: include)
             case .file where include(path): out.append(path)
             default: break
