@@ -29,8 +29,13 @@ Når `fate gate` (`FOM-16`) og fate-isolasjon (`FOM-17`) er på plass og verifis
 4. **`fate scan` for Claude Code:** `Scanner.swift` krever i dag `PostToolUse` på `Bash` for at Claude Code-raden skal bli `hard_port`. Kravet fjernes, slik at Claude Code vurderes som `agy` og Copilot: filverktøy-matcherne er nok for raden. Uten dette blir raden svakere i `fate scan` når koblingen i punkt 3 fjernes.
 
 ## Snitt
-- [ ] **Snitt 1: Koblingen og skanneren.** Punkt 4 og punkt 3 sammen, med skannertestene først, slik at `fate scan` aldri er rød underveis. Etter dette snittet sender ikke Claude Code lenger `Bash` til `fate guard`.
+- [x] **Snitt 1: Koblingen og skanneren.** Punkt 4 og punkt 3 sammen, med skannertestene først, slik at `fate scan` aldri er rød underveis. Etter dette snittet sender ikke Claude Code lenger `Bash` til `fate guard`.
+  - [x] Skannertestene først: Claude Code-raden gir `hard_port` med filverktøy-matcherne alene, på samme vilkår som `agy` og Copilot.
+  - [x] `Scanner.swift` krever ikke lenger `PostToolUse` på `Bash`.
+  - [x] `Bash` og `PostToolUse` er fjernet fra `.claude/settings.json` og `pool/hooks/settings.fate-guard.example.json`. Profilene kopierer eksempelfilen og trengte ingen egen endring.
+  - README kontrollert: ingen endring.
 - [ ] **Snitt 2: Skallkoden og dokumentasjonen.** Punkt 1, punkt 2 og omtalen i dokumentene fra punkt 3. Også `docs/begreper.md` og AGENTS.md der skallvakten nevnes, og «Midlertidig skallvakt i Claude Code (fjernes i FOM-18)» i `docs/kontrollflyt-5-lag.md`.
+  - CI kjører push-utløseren bare på master (fate-eiers beslutning, FOM-18 snitt 1).
 
 ## Definition of Done
 - [ ] `ShellAllowlist.swift`, `ShellPolicy.swift`, `ShellAudit.swift` og `ShellGuardTests.swift` er slettet, og `.shell`-sporet er fjernet fra `GuardRequest`, `GuardEngine`, `HarnessAdapter` og `ClaudeCodeAdapter`.
