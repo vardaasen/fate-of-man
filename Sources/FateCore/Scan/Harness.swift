@@ -32,10 +32,10 @@ enum Harness {
     /// Filverktøyene i Claude Code som kan endre filer (skall dekkes ikke statisk etter ADR-005).
     static let requiredPreTools = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
 
-    /// Leser `PreToolUse`- og `PostToolUse`-hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
-    static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], postHooks: [WiredHook], findings: [Finding]) {
+    /// Leser `PreToolUse`-hooks fra innstillingene. Ugyldig JSON gir et funn i stedet for at skanningen stopper.
+    /// Andre hendelser (for eksempel `PostToolUse`) er ikke en del av filverktøy-porten og leses ikke.
+    static func hooks(_ repo: some RepoReader) -> (hooks: [WiredHook], findings: [Finding]) {
         var preHooks: [WiredHook] = []
-        var postHooks: [WiredHook] = []
         var findings: [Finding] = []
         for file in settingsFiles {
             guard let text = repo.text(file) else { continue }
@@ -44,20 +44,17 @@ enum Harness {
                 continue
             }
             let hooksObj = json["hooks"] as? [String: Any]
-            for (event, isPost) in [("PreToolUse", false), ("PostToolUse", true)] {
-                let groups = hooksObj?[event] as? [[String: Any]] ?? []
-                for group in groups {
-                    let matcher = group["matcher"] as? String ?? "*"
-                    for hook in group["hooks"] as? [[String: Any]] ?? [] where hook["type"] as? String == "command" {
-                        guard let command = hook["command"] as? String else { continue }
-                        let wired = WiredHook(settingsFile: file, matcher: matcher, command: command,
-                                              scriptPath: scriptPath(command))
-                        if isPost { postHooks.append(wired) } else { preHooks.append(wired) }
-                    }
+            let groups = hooksObj?["PreToolUse"] as? [[String: Any]] ?? []
+            for group in groups {
+                let matcher = group["matcher"] as? String ?? "*"
+                for hook in group["hooks"] as? [[String: Any]] ?? [] where hook["type"] as? String == "command" {
+                    guard let command = hook["command"] as? String else { continue }
+                    preHooks.append(WiredHook(settingsFile: file, matcher: matcher, command: command,
+                                              scriptPath: scriptPath(command)))
                 }
             }
         }
-        return (preHooks, postHooks, findings)
+        return (preHooks, findings)
     }
 
     /// `"$CLAUDE_PROJECT_DIR"/x/y.sh arg` → `x/y.sh`. Relative stier godtas også.

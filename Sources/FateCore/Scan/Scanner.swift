@@ -36,7 +36,7 @@ public enum Scanner {
         var notes: [String] = []
 
         let agents = repo.text("AGENTS.md")
-        let (hooks, postHooks, settingsFindings) = Harness.hooks(repo)
+        let (hooks, settingsFindings) = Harness.hooks(repo)
         let skills = Harness.skills(repo)
 
         var evidence: [ControlLayer: [Evidence]] = [:]
@@ -96,32 +96,10 @@ public enum Scanner {
         }
 
         // Hooks: L2/L3/L4. En hook som mangler eller ikke er kjørbar, er ingen port: Claude Code
-        // tolker exit 127/126 som ikke-blokkerende. En kobling som ikke dekker skallet (Bash) og
-        // PostToolUse-etterkontroll, gir ikke hard_port.
+        // tolker exit 127/126 som ikke-blokkerende. Som for agy og Copilot er filverktøy-matcherne
+        // nok for hard_port på raden; skallet dekkes av fate-isolasjon og `fate gate` (ADR-005).
         for finding in settingsFindings { findings[.l4, default: []].append(finding) }
         var claudeFindings = settingsFindings
-
-        // Verifiser PostToolUse-hooks for Bash (etterkontroll av skallendringer).
-        var validPostBash = false
-        for post in postHooks {
-            let directPost = AgyWiring.isDirectGuard(post.command, harness: "claude")
-            if let script = post.scriptPath {
-                guard repo.kind(of: script) == .file else {
-                    fail(post.layers[0], .hookMissing, script, "PostToolUse-hook \(post.name) er koblet i \(post.settingsFile), men finnes ikke")
-                    claudeFindings.append(Finding(code: .hookMissing, path: script, message: "PostToolUse-hook \(post.name) er koblet i \(post.settingsFile), men finnes ikke"))
-                    continue
-                }
-                guard repo.isExecutable(script) else {
-                    fail(post.layers[0], .hookNotExecutable, script, "PostToolUse-hook \(post.name) er ikke kjørbar (chmod +x)")
-                    claudeFindings.append(Finding(code: .hookNotExecutable, path: script, message: "PostToolUse-hook \(post.name) er ikke kjørbar (chmod +x)"))
-                    continue
-                }
-            }
-            let isGuardPost = directPost || post.name == "fate-guard-claude.sh"
-            if isGuardPost && AgyWiring.matches(post.matcher, "Bash") {
-                validPostBash = true
-            }
-        }
 
         for hook in hooks {
             if let script = hook.scriptPath {
@@ -137,22 +115,16 @@ public enum Scanner {
                 }
             }
             let missingTools = Harness.requiredPreTools.filter { !AgyWiring.matches(hook.matcher, $0) }
-            let isFateGuard = hook.name == "fate-guard-claude.sh" || AgyWiring.isDirectGuard(hook.command, harness: "claude")
-            let missingPost = isFateGuard && !validPostBash
-            if !missingTools.isEmpty || missingPost {
-                var gaps: [String] = []
-                if !missingTools.isEmpty { gaps.append("matcher \"\(hook.matcher)\" dekker ikke \(missingTools.joined(separator: ", "))") }
-                if missingPost { gaps.append("PostToolUse for Bash mangler") }
-                let msg = "Claude Code-hook \(hook.name): \(gaps.joined(separator: "; "))"
+            if !missingTools.isEmpty {
+                let gap = "matcher \"\(hook.matcher)\" dekker ikke \(missingTools.joined(separator: ", "))"
+                let msg = "Claude Code-hook \(hook.name): \(gap)"
                 fail(hook.layers[0], .matcherIncomplete, hook.settingsFile, msg)
                 claudeFindings.append(Finding(code: .matcherIncomplete, path: hook.settingsFile, message: msg))
-                let detail = "PreToolUse-hook \(hook.name) (\(gaps.joined(separator: "; ")))"
+                let detail = "PreToolUse-hook \(hook.name) (\(gap))"
                 for layer in hook.layers { add(layer, .mykRegel, hook.settingsFile, detail, .harness(.claudeCode, .fileTools)) }
                 continue
             }
-            let detail = isFateGuard
-                ? "PreToolUse- og PostToolUse-hook \(hook.name) (matcher \(hook.matcher))"
-                : "PreToolUse-hook \(hook.name) (matcher \(hook.matcher))"
+            let detail = "PreToolUse-hook \(hook.name) (matcher \(hook.matcher))"
             for layer in hook.layers { add(layer, .hardPort, hook.settingsFile, detail, .harness(.claudeCode, .fileTools)) }
         }
 

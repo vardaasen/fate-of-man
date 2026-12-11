@@ -24,7 +24,7 @@ exit: 0
               "kind" : "harness",
               "scope" : "file_tools"
             },
-            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "detail" : "PreToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
             "enforcement" : "hard_port",
             "harness" : "claude_code",
             "path" : ".claude/settings.json"
@@ -178,7 +178,7 @@ exit: 0
               "kind" : "harness",
               "scope" : "file_tools"
             },
-            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "detail" : "PreToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
             "enforcement" : "hard_port",
             "harness" : "claude_code",
             "path" : ".claude/settings.json"
@@ -207,7 +207,7 @@ exit: 0
               "kind" : "harness",
               "scope" : "file_tools"
             },
-            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "detail" : "PreToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
             "enforcement" : "hard_port",
             "harness" : "claude_code",
             "path" : ".claude/settings.json"
@@ -227,7 +227,7 @@ exit: 0
               "kind" : "harness",
               "scope" : "file_tools"
             },
-            "detail" : "PreToolUse- og PostToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
+            "detail" : "PreToolUse-hook fate-guard-claude.sh (matcher Edit|Write|MultiEdit|NotebookEdit|Bash)",
             "enforcement" : "hard_port",
             "harness" : "claude_code",
             "path" : ".claude/settings.json"

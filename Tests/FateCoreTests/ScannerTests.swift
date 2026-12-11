@@ -110,9 +110,9 @@ struct ScannerTests {
         #expect(layer(r, .l2).evidence.allSatisfy { $0.enforcement == .mykRegel })
     }
 
-    @Test func manglendeBashEllerPostToolUseGirIkkeHardPort() throws {
-        // Bare filverktøy i PreToolUse (uten Bash) pluss PostToolUse: gyldig filverktøy-port for Claude Code,
-        // men samlet kontroll-lag på L2–L4 forblir myk_regel (ADR-005).
+    @Test func bashOgPostToolUsePavirkerIkkeRaden() throws {
+        // FOM-18: En gammel kobling med PostToolUse på Bash gir den samme raden som filverktøyene alene,
+        // og samlet kontroll-lag på L2–L4 forblir myk_regel (ADR-005).
         let fileToolsOnly = try TempRepo.healthy()
         try fileToolsOnly.write(".claude/settings.json", """
         {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}],"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
@@ -125,18 +125,16 @@ struct ScannerTests {
         #expect(c1.evidence.allSatisfy { $0.coverage == .harness(.claudeCode, .fileTools) })
         #expect(r1.layers.map(\.enforcement) == [.mykRegel, .mykRegel, .mykRegel, .mykRegel, .mangler])
 
-        // PostToolUse for Bash mangler: fortsatt avvist til FOM-18.
-        let noPost = try TempRepo.healthy()
-        try noPost.write(".claude/settings.json", """
+        // Bash i PreToolUse-matcheren uten PostToolUse: også hard_port, uten funn.
+        let bashNoPost = try TempRepo.healthy()
+        try bashNoPost.write(".claude/settings.json", """
         {"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit|NotebookEdit|Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
         """)
-        let r2 = try noPost.scan()
-        #expect(!r2.ok)
+        let r2 = try bashNoPost.scan()
+        #expect(r2.ok, "\(r2.findings)")
         let c2 = harness(r2, .claudeCode)
-        #expect(!c2.wired)
-        #expect(!c2.layers.contains { $0.enforcement == .hardPort })
-        #expect(c2.findings.map(\.code) == [.matcherIncomplete])
-        #expect(c2.findings.first?.message.contains("PostToolUse") == true)
+        #expect(c2.wired && c2.findings.isEmpty)
+        #expect(enforcement(c2) == ["L2 hard_port", "L3 hard_port", "L4 hard_port"])
     }
 
     /// FOM-18 snitt 1: Claude Code vurderes som `agy` og Copilot. Filverktøy-matcherne i `PreToolUse`
