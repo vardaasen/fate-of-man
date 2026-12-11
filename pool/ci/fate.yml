@@ -1,6 +1,9 @@
 # CI-steg for git-gulvet (FOM-08). Kopier til .github/workflows/fate.yml i målrepoet.
 # Kjører bare regler som gjelder alle: `fate check` på plan/ og no-machine-paths på alle sporede filer.
 # Sett repo-variabelen FATE_REPO til git-URL-en for fate-of-man, så bygges fate fra kilden.
+# Kjøres agentgrenene gjennom PR-er, kan push begrenses til hovedgrenen for å unngå doble kjøringer:
+# erstatt `push` med `push: { branches: [<hovedgren>] }`. GitHub tillater ikke uttrykk i `on:`, så
+# navnet må skrives inn i målrepoet.
 name: fate
 on: [push, pull_request]
 jobs:
