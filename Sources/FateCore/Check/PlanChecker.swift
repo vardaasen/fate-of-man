@@ -105,6 +105,9 @@ public struct FileCheck: Sendable, Hashable {
     public let path: String
     public let node: PlanNode?
     public let diagnostics: [Diagnostic]
+    /// Avtrykket av nøyaktig den teksten som ble validert. Flatene bruker det som stale-vern, så
+    /// det må ikke regnes av en ny lesing av fila.
+    public let fingerprint: FileFingerprint
     public var ok: Bool { diagnostics.isEmpty }
 }
 
@@ -149,8 +152,10 @@ public enum PlanChecker {
 
         var files: [FileCheck] = []
         for p in paths {
-            let validation = NodeValidator.validate(text: try reader.read(p), file: p)
-            files.append(FileCheck(path: p, node: validation.node, diagnostics: validation.diagnostics))
+            let text = try reader.read(p)
+            let validation = NodeValidator.validate(text: text, file: p)
+            files.append(FileCheck(path: p, node: validation.node, diagnostics: validation.diagnostics,
+                                   fingerprint: FileFingerprint(text: text)))
         }
 
         let graphRules: [Rule] = [.g1, .g2, .g3, .g4, .g5]

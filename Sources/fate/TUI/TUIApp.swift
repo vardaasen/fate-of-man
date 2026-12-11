@@ -54,8 +54,13 @@ final class TUIApp {
     }
 
     private func startWatcher() {
-        watcher = RepoWatcher(root: root, queue: .main) { [weak self] in
-            MainActor.assumeIsolated { self?.reload() }
+        do throws(RepoWatcherError) {
+            watcher = try RepoWatcher(root: root, queue: .main) { [weak self] in
+                MainActor.assumeIsolated { self?.reload() }
+            }
+        } catch {
+            watcher = nil
+            state.status = TerminalStatus(error.message + " (planen lastes bare ved oppstart og etter handlinger)", isError: true)
         }
     }
 

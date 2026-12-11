@@ -11,18 +11,14 @@ public struct RepoSnapshot: Sendable {
 
     public var graph: PlanGraph? { report.graph }
 
-    public static func load(root: URL) -> Result<RepoSnapshot, RepoLoadFailure> {
+    public static func load(root: URL, reader: some RepoReader = FileSystemReader()) -> Result<RepoSnapshot, RepoLoadFailure> {
         let planDir = root.appending(path: "plan").path(percentEncoded: false)
         let report: CheckReport
-        do throws(ReadError) { report = try PlanChecker.check(at: planDir) }
+        do throws(ReadError) { report = try PlanChecker.check(at: planDir, reader: reader) }
         catch { return .failure(RepoLoadFailure(message: "\(error.path): \(error.message)")) }
 
-        var fingerprints: [String: FileFingerprint] = [:]
-        for file in report.files {
-            if let text = try? FileSystemReader().read(file.path) {
-                fingerprints[file.path] = FileFingerprint(text: text)
-            }
-        }
+        // Avtrykkene kommer fra de samme bytene som ble validert og vises, ikke fra en ny lesing.
+        let fingerprints = Dictionary(report.files.map { ($0.path, $0.fingerprint) }, uniquingKeysWith: { first, _ in first })
         let scan: Result<ScanReport, ScanError>
         do throws(ScanError) { scan = .success(try Scanner.scan(root: root.path(percentEncoded: false))) }
         catch { scan = .failure(error) }

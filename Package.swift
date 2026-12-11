@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "FateCore"),
         .executableTarget(name: "fate", dependencies: ["FateCore"]),
         .executableTarget(name: "FateMonitor", dependencies: ["FateCore"]),
-        .testTarget(name: "FateCoreTests", dependencies: ["FateCore"]),
+        .testTarget(name: "FateCoreTests", dependencies: ["FateCore", "FateMonitor"]),
     ],
     swiftLanguageModes: [.v6]
 )

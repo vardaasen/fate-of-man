@@ -61,13 +61,20 @@ final class MonitorModel {
         snapshot = nil
         selected = nil
         loadError = nil
-        watcher = RepoWatcher(root: url, queue: .main) { [weak self] in
-            MainActor.assumeIsolated { self?.reload() }
+        do throws(RepoWatcherError) {
+            watcher = try RepoWatcher(root: url, queue: .main) { [weak self] in
+                MainActor.assumeIsolated { self?.reload() }
+            }
+        } catch {
+            watcher = nil
+            banner = error.message
         }
         reload()
     }
 
     /// Laster repoet på nytt utenfor hovedtråden. Svar fra eldre innlastinger forkastes.
+    /// Først når den nyeste innlastingen er ferdig, slippes `busy` (som i `fate tui`): da har
+    /// visningen avtrykket for fila slik handlingen etterlot den.
     func reload() {
         guard let repo else { return }
         generation += 1
@@ -75,6 +82,7 @@ final class MonitorModel {
         Task {
             let result = await Task.detached { RepoSnapshot.load(root: repo) }.value
             guard current == generation, repo == self.repo else { return }
+            busy = false
             switch result {
             case .success(let snap):
                 snapshot = snap
@@ -99,7 +107,6 @@ final class MonitorModel {
                     return .failure(error)
                 }
             }.value
-            busy = false
             switch result {
             case .success: banner = nil
             case .failure(let error): banner = error.userMessage
