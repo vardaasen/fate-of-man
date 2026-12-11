@@ -99,14 +99,24 @@ enum InitCommand {
 
 /// Rapporten for `fate init` (JSON under `data`, eller tekst).
 struct InitReport: Encodable {
+    /// Hva `fate init` gjør med én fil. Rå-verdiene er JSON-verdiene i `actions[].action`.
+    enum ActionKind: String, Encodable, CaseIterable {
+        case create, overwrite, unchanged, skip
+    }
     struct Action: Encodable {
         let path: String
-        let action: String
+        let action: ActionKind
         let reason: SkipReason?
         let source: String?
     }
+    /// Rå-verdiene er JSON-verdiene i `hooks_path.action`.
+    enum HooksPathAction: String, Encodable {
+        case notNeeded = "not_needed"
+        case set, unchanged, conflict
+        case hookSkipped = "hook_skipped"
+    }
     struct HooksPath: Encodable {
-        let action: String
+        let action: HooksPathAction
         let value: String?
         let current: String?
     }
@@ -141,18 +151,18 @@ struct InitReport: Encodable {
         dryRun = options.dryRun
         actions = plan.actions.map { a in
             switch a {
-            case .create(let f): Action(path: f.path, action: "create", reason: nil, source: f.source)
-            case .unchanged(let p): Action(path: p, action: "unchanged", reason: nil, source: nil)
-            case .skip(let f, let r): Action(path: f.path, action: "skip", reason: r, source: f.source)
-            case .overwrite(let f, let r): Action(path: f.path, action: "overwrite", reason: r, source: f.source)
+            case .create(let f): Action(path: f.path, action: .create, reason: nil, source: f.source)
+            case .unchanged(let p): Action(path: p, action: .unchanged, reason: nil, source: nil)
+            case .skip(let f, let r): Action(path: f.path, action: .skip, reason: r, source: f.source)
+            case .overwrite(let f, let r): Action(path: f.path, action: .overwrite, reason: r, source: f.source)
             }
         }
         hooksPath = switch step {
-        case .notNeeded: HooksPath(action: "not_needed", value: nil, current: nil)
-        case .set(let d): HooksPath(action: "set", value: d, current: nil)
-        case .unchanged(let d): HooksPath(action: "unchanged", value: d, current: d)
-        case .conflict(let c, let w): HooksPath(action: "conflict", value: w, current: c)
-        case .hookSkipped(let w): HooksPath(action: "hook_skipped", value: w, current: nil)
+        case .notNeeded: HooksPath(action: .notNeeded, value: nil, current: nil)
+        case .set(let d): HooksPath(action: .set, value: d, current: nil)
+        case .unchanged(let d): HooksPath(action: .unchanged, value: d, current: d)
+        case .conflict(let c, let w): HooksPath(action: .conflict, value: w, current: c)
+        case .hookSkipped(let w): HooksPath(action: .hookSkipped, value: w, current: nil)
         }
         unfilled = plan.unfilled.map { Unfilled(path: $0.path, fields: $0.fields) }
         ok = plan.skipped.isEmpty && !step.isConflict
@@ -190,22 +200,23 @@ struct InitReport: Encodable {
         var lines = ["fate init --profile \(profile)\(dryRun ? " (tørrkjøring: ingenting er skrevet)" : "")"]
         for a in actions {
             let detail = [a.reason?.rawValue, a.source.map { "kilde \($0)" }].compactMap { $0 }.joined(separator: "; ")
-            let label = a.action.padding(toLength: 10, withPad: " ", startingAt: 0)
-            lines.append("  \(label) \(a.path)\(a.action == "skip" || a.action == "overwrite" ? " (\(detail))" : "")")
+            let label = a.action.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0)
+            let showsDetail = a.action == .skip || a.action == .overwrite
+            lines.append("  \(label) \(a.path)\(showsDetail ? " (\(detail))" : "")")
         }
         switch hooksPath.action {
-        case "set": lines.append("git: lokal core.hooksPath → \(hooksPath.value ?? "")")
-        case "unchanged": lines.append("git: lokal core.hooksPath er allerede \(hooksPath.value ?? "")")
-        case "conflict": lines.append("git: lokal core.hooksPath er \(hooksPath.current ?? "") (ikke endret; ønsket \(hooksPath.value ?? ""))")
-        case "hook_skipped": lines.append("git: core.hooksPath ikke satt (pre-commit ble hoppet over)")
-        default: break
+        case .set: lines.append("git: lokal core.hooksPath → \(hooksPath.value ?? "")")
+        case .unchanged: lines.append("git: lokal core.hooksPath er allerede \(hooksPath.value ?? "")")
+        case .conflict: lines.append("git: lokal core.hooksPath er \(hooksPath.current ?? "") (ikke endret; ønsket \(hooksPath.value ?? ""))")
+        case .hookSkipped: lines.append("git: core.hooksPath ikke satt (pre-commit ble hoppet over)")
+        case .notNeeded: break
         }
         if !unfilled.isEmpty {
             lines.append("Felt å fylle ut:")
             lines += unfilled.map { "  \($0.path): \($0.fields.joined(separator: ", "))" }
         }
         let counts = Dictionary(grouping: actions, by: \.action).mapValues(\.count)
-        lines.append("Oppsummert: " + ["create", "overwrite", "unchanged", "skip"].map { "\(counts[$0] ?? 0) \($0)" }.joined(separator: ", "))
+        lines.append("Oppsummert: " + ActionKind.allCases.map { "\(counts[$0] ?? 0) \($0.rawValue)" }.joined(separator: ", "))
         lines.append("Neste steg:")
         lines += nextSteps.map { "  - \($0)" }
         return lines.joined(separator: "\n")
