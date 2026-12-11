@@ -20,7 +20,7 @@ struct HealthView: View {
                 }
                 OtherProblems(scan: scan)
             case .failure(let error):
-                Label("Skanningen feilet: \(String(describing: error))", systemImage: "exclamationmark.triangle")
+                Label("Skanningen feilet: \(error.message)", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red).font(.callout)
             }
         }

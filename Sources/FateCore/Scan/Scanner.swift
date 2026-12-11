@@ -15,6 +15,15 @@ public enum ScanError: Error, Sendable, Hashable {
     case notADirectory(String)
     case unknownProfile(String, available: [String])
     case noPool(profile: String)
+
+    /// Melding til mennesket, uten prefiks (CLI-en setter `fate: ` foran).
+    public var message: String {
+        switch self {
+        case .notADirectory(let path): "`\(path)` er ikke en katalog"
+        case .unknownProfile(let name, let available): "ukjent profil `\(name)`; finnes: \(available.joined(separator: ", "))"
+        case .noPool(let name): "--profile \(name) krever en pool (--pool eller FATE_POOL)"
+        }
+    }
 }
 
 /// Skrivebeskyttet skanner for de fem kontroll-lagene. Den leser bare gjennom `RepoReader`, som ikke

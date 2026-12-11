@@ -109,12 +109,7 @@ func run(_ args: [String]) -> Int32 {
         do throws(ScanError) {
             report = try Scanner.scan(root: repo, options: options)
         } catch {
-            switch error {
-            case .notADirectory(let p): printError("fate: `\(p)` er ikke en katalog")
-            case .unknownProfile(let n, let available):
-                printError("fate: ukjent profil `\(n)`; finnes: \(available.joined(separator: ", "))")
-            case .noPool(let n): printError("fate: --profile \(n) krever en pool (--pool eller FATE_POOL)")
-            }
+            printError("fate: \(error.message)")
             return 2
         }
         if format == .json {

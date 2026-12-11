@@ -63,7 +63,7 @@ extension PlanWriteError {
         case .nodeMissing(let id): "\(id) finnes ikke lenger i planen."
         case .stale: "Filen er endret på disk siden visningen ble lastet. Lastet på nytt – prøv igjen."
         case .notEligible(let id): "\(id) er ikke Eligible, så den kan ikke gjenopptas."
-        case .transition(let e): "Overgangen er ikke tillatt: \(e)"
+        case .transition(let e): "Overgangen er ikke tillatt: \(e.message)"
         case .patch(let m): "Frontmatter kunne ikke endres trygt: \(m)"
         case .graph(let d): "Endringen ville brutt grafreglene: \(d.map(\.message).joined(separator: "; "))"
         case .write(let e): "Skrivingen feilet (\(e.path)): \(e.message)"

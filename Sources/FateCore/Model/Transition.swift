@@ -49,6 +49,19 @@ public enum TransitionError: Error, Sendable, Hashable {
     case witnessMismatch(expected: NodeID, got: NodeID)
     case notApproved
     case alreadyApproved
+
+    /// Melding til mennesket om hvorfor overgangen ikke er tillatt.
+    public var message: String {
+        switch self {
+        case .doneIsTerminal: "noden er done, og done er en sluttilstand"
+        case .actorNotAllowed(.agent): "bare mennesket kan gjøre denne overgangen"
+        case .actorNotAllowed(.human): "mennesket kan ikke gjøre denne overgangen"
+        case .invalidSource(let status): "overgangen gjelder ikke fra status `\(status.rawValue)`"
+        case .witnessMismatch(let expected, let got): "beviset gjelder \(got), ikke \(expected)"
+        case .notApproved: "noden er ikke godkjent (approved: false)"
+        case .alreadyApproved: "noden er allerede godkjent"
+        }
+    }
 }
 
 extension PlanNode {

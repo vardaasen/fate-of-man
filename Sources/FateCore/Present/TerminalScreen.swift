@@ -263,7 +263,7 @@ public enum TerminalScreen {
         func label(_ e: Enforcement) -> String { width < tinyWidth ? e.shortLabel : e.label }
         switch snapshot.scan {
         case .failure(let error):
-            lines.append(TerminalLine("Skanningen feilet: \(error)", .bad))
+            lines.append(TerminalLine("Skanningen feilet: \(error.message)", .bad))
         case .success(let scan):
             lines.append(TerminalLine("Kontroll-lag", .header))
             for layer in scan.layers {
