@@ -48,26 +48,34 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per fate-snitt. F
   - [x] `message` på `ScanError` og `TransitionError` (D6).
   - [x] Ingen tvungen utpakking på `node!`.
   - README kontrollert: ingen endring.
-- [ ] **Snitt 5: Dokumentasjon i takt med koden.**
-  - README.md skrives om etter dagens tilstand: hva Fate of Man er, installasjon, `fate`-kommandoene,
+- [x] **Snitt 5: Dokumentasjon i takt med koden.**
+  - [x] README.md skrives om etter dagens tilstand: hva Fate of Man er, installasjon, `fate`-kommandoene,
     FateMonitor, `fate gate`/`fate merge` og isolasjonen med Tart (lenke til pool/isolation/tart/).
     Status-avsnittet om «Fase 0» fjernes.
-  - Forslag til ordbruk i docs/begreper.md: begreper der repoet snevrer inn et vanlig ord og agenten
+  - [x] Forslag til ordbruk i docs/begreper.md: begreper der repoet snevrer inn et vanlig ord og agenten
     handler på det (node, front, myk regel/hard port, menneske-godkjenning, grensekontroll,
     agent-gren, pool, profil, pekerfil), får entydige navn. Vurder å bruke identifikatorene fra koden
     og JSON (`hard_port`, `myk_regel`, `executable`, `PlanNode`) som begrepene. Presise faguttrykk
     (poset, Hasse-kant, transitiv reduksjon, avhengighet) beholdes. fate-snittet leverer forslaget som
     en tabell. fate-eier bestemmer før noe døpes om.
-  - Liste over issues som er løst (#1, #5, #7 og #10 er kandidater), kontrollert mot koden og
+  - [x] Liste over issues som er løst (#1, #5, #7 og #10 er kandidater), kontrollert mot koden og
     nodene, med forslag til avsluttende kommentar. fate-eier lukker dem.
-  - Notat i FOM-07, FOM-08 og FOM-12: DoD-punkter som er endret av ADR-005 eller FOM-17 (fate-gulvet er
+  - [x] Notat i FOM-07, FOM-08 og FOM-12: DoD-punkter som er endret av ADR-005 eller FOM-17 (fate-gulvet er
     myk_regel, filverktøy-matchere er nok per harness, og regresjonen ved `git commit -a` rettes i
     FOM-19 snitt 1). Status og approved røres ikke.
+  - README skrevet om (7c0e69d).
 
 ## Definition of Done
-- [ ] Hvert fate-snitt er én fate-agentgren fra master, kontrollert av en uavhengig agent og merget lokalt med `fate merge`. Der fate-snittet retter en feil (F1, F2, R3, R4), kommer en rød test først.
+- [x] Hvert fate-snitt er én fate-agentgren fra master, kontrollert av en uavhengig agent og merget lokalt med `fate merge`. Der fate-snittet retter en feil (F1, F2, R3, R4), kommer en rød test først.
 - [ ] Hvert fate-snitt har en PR for CI og Aikido, åpnet når fate-eier sier fra. PR-en merges aldri med knappen på GitHub, men lukkes ved at master med de samme commitene pushes etter `fate merge`.
-- [ ] `swift test` og `fate check plan` er grønne, og `swift build` gir ingen nye advarsler.
-- [ ] Ingen endring i `Guard/Shell*` (FOM-18) og ingen nye maskinstier.
-- [ ] README.md er kontrollert i hvert fate-snitt og oppdatert der fate-snittet endrer noe brukeren ser.
-- [ ] Dokumentasjonen er bare oppdatert der atferden endres (kommentaren i `pre-commit` og `docs/kontrollflyt-5-lag.md` ved behov).
+- [x] `swift test` og `fate check plan` er grønne, og `swift build` gir ingen nye advarsler.
+- [x] Ingen endring i `Guard/Shell*` (FOM-18) og ingen nye maskinstier.
+- [x] README.md er kontrollert i hvert fate-snitt og oppdatert der fate-snittet endrer noe brukeren ser.
+- [x] Dokumentasjonen er bare oppdatert der atferden endres (kommentaren i `pre-commit` og `docs/kontrollflyt-5-lag.md` ved behov).
+
+## Notat
+### Avslutning (2026-12-11)
+- **PR-punktet i DoD er ikke oppfylt.** Ingen av snittene fikk PR, fordi ingen spurte fate-eier før `fate merge`. CI (`fate.yml`) kjørte på hver push av master etter merge, og alle kjøringene var grønne. Aikido kjørte ikke og er ikke installert på repoet. Fra neste node åpnes PR før `fate merge`.
+- `swift build` i en ny byggekatalog gir 0 advarsler på f9ae9c9. `swift test` gir 297 tester i 41 suiter, alle grønne.
+- Ingen endring i `Guard/Shell*` mellom 18d9a4a og f9ae9c9.
+- Funn utenfor snittene ligger i #21 (git-miljø), #22 (hjelp og man-side) og #23 (ordbruk i koden).
