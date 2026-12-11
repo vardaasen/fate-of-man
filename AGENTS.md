@@ -1,10 +1,10 @@
 # AGENTS.md — Fate of Man
 
 ## 1. Formål
-**Fate of Man** er en dokumentasjons- og verktøy-pool for agentisk koding, samt et planleggings- og styringsverktøy med strategisk og taktisk dimensjon for macOS (Swift 6):
-- **Felles typet kjerne (`FateCore`):** YAML-frontmatter-parser, poset/Hasse-motor (transitiv reduksjon + topologisk front) og 5-lags kontrollflyt-skanner.
-- **Grensesnitt:** (1) Lett macOS **float/hide toolbar-monitor** (`FateMonitor`) ved siden av **Rex**, (2) **`fate` CLI** (JSON/Nushell-vennlig + global skrivebeskyttet detektor) og senere **TUI-flate i Rex-pane**.
-- **Pool (`pool/` + `docs/`):** Kuraterte, portable skills (`agentskills.io`), maler og dokumentasjon — én kilde til sannhet.
+**Fate of Man** er en verktøy-pool og et planleggingsverktøy for agentisk koding på macOS (Swift 6), med noder på to nivåer (`level`: `strategic` og `tactical`):
+- **Felles typet kjerne (`FateCore`):** frontmatter-parser, poset/Hasse-motor (transitiv reduksjon og fate-fronten), skanneren for de fem `layer`-ene og `fate gate`.
+- **Verktøy:** `fate` (CLI med `--json` for Nushell, `fate tui` for en pane i Rex og `fate detect` som skrivebeskyttet varsel ved øktstart) og `FateMonitor` (app i menylinjen ved siden av Rex).
+- **Pool (`pool/` + `docs/`):** Kuraterte, portable skills (`agentskills.io`), maler, hooks og dokumentasjon — én kilde til sannhet.
 
 ## 2. Stopp-port (Standardmodus = Analyser & foreslå)
 1. **Ingen filendringer uten godkjenning:** Når fate-eier deler en observasjon, kritikk, idé eller hypotese, skal agenten **ALDRI** redigere kode eller filer i den turen. Svar, analyser, og legg frem et kort, konkret forslag (hva legges til, hva *fjernes*, hvilke filer) — og **STOPP** til fate-eier sier «Kjør» / godkjenner.
@@ -23,9 +23,11 @@
 - **Ingen maskinstier eller hemmeligheter** i versjonskontrollerte filer.
 
 ## 4. Hvor ting bor
-- [`plan/`](./plan/) — Strategiske og taktiske arbeidspakker (YAML-frontmatter + poset/Hasse-graf)
-- [`docs/README.md`](./docs/README.md) — Indeks over dokumentasjon, 5-lags modell og begreper
+- [`plan/`](./plan/) — Nodene (`node`) for Fate of Man, med YAML-frontmatter og `depends_on`
+- [`docs/README.md`](./docs/README.md) — Indeks over dokumentasjonen
+- [`docs/begreper.md`](./docs/begreper.md) — Begrepene og _Avoid_-tabellen
+- [`docs/kontrollflyt-5-lag.md`](./docs/kontrollflyt-5-lag.md) — De fem `layer`-ene og hvordan hvert håndheves
 - [`docs/schema/`](./docs/schema/) — Frontmatter-skjema for `plan/*.md` med fixtures
-- [`pool/`](./pool/README.md) — Profiler, maler, skills og fail-closed hooks for andre repoer
-- [`docs/research/`](./docs/research/) — Best-practice-søk, 5-lags modell og 6 miljøer
 - [`docs/decisions.md`](./docs/decisions.md) — Arkitekturbeslutninger (`ADR-*`)
+- [`docs/research/`](./docs/research/) — Kildemateriale, ikke regler
+- [`pool/`](./pool/README.md) — Profiler, maler, skills, hooks, fate-gulvet og fate-isolasjon for andre repoer
