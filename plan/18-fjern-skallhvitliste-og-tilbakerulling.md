@@ -13,7 +13,7 @@ tools: ["read", "edit", "bash"]
 > Oppfølgingsnode fra ADR-005 (FOM-15, issue vardaasen/fate-of-man#7).
 
 ## Mål
-Når grensekontrollen (`FOM-16`) og lokal OS-isolasjon (`FOM-17`) er på plass og verifisert, skal den midlertidige skall-hvitlisten og `PostToolUse`-tilbakerullingen fra FOM-12 Snitt 1 fjernes slik at kodebasen ikke bærer to ulike sikkerhetsmodeller og unødvendig kompleksitet:
+Når `fate gate` (`FOM-16`) og fate-isolasjon (`FOM-17`) er på plass og verifisert, skal den midlertidige skall-hvitlisten og `PostToolUse`-tilbakerullingen fra FOM-12 Snitt 1 fjernes slik at kodebasen ikke bærer to ulike sikkerhetsmodeller og unødvendig kompleksitet:
 
 1. **Fjerne skallkode og skalltester i `FateCore`:**
    - `Sources/FateCore/Guard/ShellAllowlist.swift`
@@ -30,6 +30,6 @@ Når grensekontrollen (`FOM-16`) og lokal OS-isolasjon (`FOM-17`) er på plass o
 ## Definition of Done
 - [ ] `ShellAllowlist.swift`, `ShellPolicy.swift`, `ShellAudit.swift` og `ShellGuardTests.swift` er slettet, og `.shell`-sporet er fjernet fra `GuardRequest`, `GuardEngine`, `HarnessAdapter` og `ClaudeCodeAdapter`.
 - [ ] `.claude/settings.json` og `pool/hooks/settings.fate-guard.example.json` matcher bare filverktøyene (`Edit|Write|MultiEdit|NotebookEdit`) uten `PostToolUse`.
-- [ ] Alle tester for filverktøy-portene i Claude Code, `agy` og Copilot og for grensekontrollen er grønne.
+- [ ] Alle tester for filverktøy-portene i Claude Code, `agy` og Copilot og for `fate gate` er grønne.
 - [ ] `docs/kontrollflyt-5-lag.md` og `pool/hooks/README.md` har ingen gjenværende omtale av skall-hvitlisten eller `.git/fate-guard/`, og `fate scan` har ingen nye `_Avoid_`-treff.
 - [ ] `swift test` og `fate check plan` er grønne.

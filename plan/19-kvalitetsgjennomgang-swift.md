@@ -13,7 +13,7 @@ tools: ["read", "edit", "bash"]
 > Oppfølgingsnode fra den uavhengige gjennomgangen av Swift-koden 10. desember 2026.
 
 ## Mål
-Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn som krever beslutning, følges opp i egne issues og er utenfor denne noden:
+Rette funnene med avgjort løsning fra gjennomgangen, ett tema per fate-snitt. Funn som krever beslutning, følges opp i egne issues og er utenfor denne noden:
 - CI og L5 (vardaasen/fate-of-man#15)
 - feltvern på godkjente noder (vardaasen/fate-of-man#16)
 - `title` i skjemaet (vardaasen/fate-of-man#17)
@@ -25,7 +25,7 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
 - [x] **Snitt 1: Git-prosesser og miljø.**
   - [x] Rød regresjonstest først: `git commit -a` med maskinsti skal stoppes av `pre-commit` (F1, kom inn med FOM-17 snitt 2).
   - [x] `GitRunner` får en eksplisitt miljøpolicy som sum-type, slik at `guard --git staged` beholder hookens `GIT_INDEX_FILE` mens `gate` og `merge` fortsatt renser.
-  - [x] Git-gulvet feiler lukket ved git-feil, og gitlink kjennes igjen eksplisitt (R1).
+  - [x] fate-gulvet feiler lukket ved git-feil, og gitlink kjennes igjen eksplisitt (R1).
   - [x] `fate init` skiller «ikke satt» fra feil (R8).
   - [x] Testhjelperne renser git-miljøet (R6) og bruker bare binæren fra samme build (R7).
   - [x] Gjenoppretter DoD i FOM-08 (pre-commit stopper maskinstier) for `git add`+`commit`, `commit -a`
@@ -35,7 +35,7 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
   - [x] Avtrykket regnes av de samme bytene som valideres (R4).
   - [x] `busy` i FateMonitor står til innlastingen er ferdig (F2).
   - [x] `RepoWatcher` sier fra når den ikke kan starte, og stopper ved `deinit` (R5).
-  - [x] TUI-en har samme vern (samme feil som F2, funnet av revisor).
+  - [x] TUI-en har samme vern (samme feil som F2, funnet i den uavhengige kontrollen).
   - README kontrollert: ingen endring.
 - [x] **Snitt 3: Robust lesing og utdata.**
   - [x] `walk` følger ikke symlenker til kataloger (R3).
@@ -56,18 +56,18 @@ Rette funnene med avgjort løsning fra gjennomgangen, ett tema per snitt. Funn s
     handler på det (node, front, myk regel/hard port, menneske-godkjenning, grensekontroll,
     agent-gren, pool, profil, pekerfil), får entydige navn. Vurder å bruke identifikatorene fra koden
     og JSON (`hard_port`, `myk_regel`, `executable`, `PlanNode`) som begrepene. Presise faguttrykk
-    (poset, Hasse-kant, transitiv reduksjon, avhengighet) beholdes. Snittet leverer forslaget som
-    en tabell. Eieren bestemmer før noe døpes om.
+    (poset, Hasse-kant, transitiv reduksjon, avhengighet) beholdes. fate-snittet leverer forslaget som
+    en tabell. fate-eier bestemmer før noe døpes om.
   - Liste over issues som er løst (#1, #5, #7 og #10 er kandidater), kontrollert mot koden og
-    nodene, med forslag til avsluttende kommentar. Eieren lukker dem.
-  - Notat i FOM-07, FOM-08 og FOM-12: DoD-punkter som er endret av ADR-005 eller FOM-17 (git-gulvet er
+    nodene, med forslag til avsluttende kommentar. fate-eier lukker dem.
+  - Notat i FOM-07, FOM-08 og FOM-12: DoD-punkter som er endret av ADR-005 eller FOM-17 (fate-gulvet er
     myk_regel, filverktøy-matchere er nok per harness, og regresjonen ved `git commit -a` rettes i
     FOM-19 snitt 1). Status og approved røres ikke.
 
 ## Definition of Done
-- [ ] Hvert snitt er én gren fra master, kontrollert av revisor og merget lokalt med `fate merge`. Der snittet retter en feil (F1, F2, R3, R4), kommer en rød test først.
-- [ ] Hvert snitt har en PR for CI og Aikido, åpnet når eieren sier fra. PR-en merges aldri med knappen på GitHub, men lukkes ved at master med de samme commitene pushes etter `fate merge`.
+- [ ] Hvert fate-snitt er én fate-agentgren fra master, kontrollert av en uavhengig agent og merget lokalt med `fate merge`. Der fate-snittet retter en feil (F1, F2, R3, R4), kommer en rød test først.
+- [ ] Hvert fate-snitt har en PR for CI og Aikido, åpnet når fate-eier sier fra. PR-en merges aldri med knappen på GitHub, men lukkes ved at master med de samme commitene pushes etter `fate merge`.
 - [ ] `swift test` og `fate check plan` er grønne, og `swift build` gir ingen nye advarsler.
 - [ ] Ingen endring i `Guard/Shell*` (FOM-18) og ingen nye maskinstier.
-- [ ] README.md er kontrollert i hvert snitt og oppdatert der snittet endrer noe brukeren ser.
+- [ ] README.md er kontrollert i hvert fate-snitt og oppdatert der fate-snittet endrer noe brukeren ser.
 - [ ] Dokumentasjonen er bare oppdatert der atferden endres (kommentaren i `pre-commit` og `docs/kontrollflyt-5-lag.md` ved behov).
