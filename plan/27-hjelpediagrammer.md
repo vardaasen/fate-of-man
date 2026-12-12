@@ -63,7 +63,7 @@ Hvert snitt med en regel har eksempler i `docs/schema/content-examples/` og en r
   - **Avvik mot koden:** Hører ikke til denne noden (se «Utenfor noden»).
   - **Diagrammer for fate-of-man:** Ikke i denne noden (se «Utenfor noden»).
 - **Utenfor noden:**
-  - **Avvik mot koden:** Avvik mellom et håndtegnet arkitekturdiagram og det som er avledet av `Package.swift` er et funn etter ADR-006. Løsningen er ikke avgjort, og det blir et issue etter merge.
+  - **Avvik mot koden:** Avvik mellom et håndtegnet arkitekturdiagram og det som er avledet av `Package.swift` er et funn etter ADR-006. Løsningen er ikke avgjort, og saken står i issue #39. En kodeblokk som ikke lukkes i `fate_text`, står i issue #40.
   - **Diagrammer for fate-of-man:** fate-of-man får ikke egne diagrammer eller sin egen `fate-content.json` i denne noden. Det avgjøres når FOM-21 er levert, fordi CB-reglene da verner loggene på agentgrenene.
   - **FateMonitor:** Visningen av diagrammene i FateMonitor (spørsmål 4 i #13) hører til en senere node.
   - **Plan og diagrammer:** Koblingen fra plan-noder til diagrammene hører til FOM-23 (`touches`).

@@ -37,7 +37,7 @@ Oppfølgingsnodene fra punkt 3 og 4 under Mål og fra ADR-006 lages med `approve
 - [x] **Snitt 5: Noden for kobling fra plan-noder til innhold.** Det valgfrie feltet `touches` med id-er og grafregelen for det (beslutning 4).
 - [x] **Snitt 6: Noden for ruter.** Ordnede lister med tekst-id-er, nøstede ruter, tilstandene for ruter, tilbakegang når en tekst går tilbake, og spørsmålene som er utsatt i beslutning 5–7.
 - [x] **Snitt 7: Noden for Hasse-utlegg av forutsetninger.** Nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående.
-- [ ] **Snitt 8: Noden for hjelpediagrammer skrevet for hånd.** En egen innholdstype etter ADR-006, med «låst» som sluttilstand (#13).
+- [x] **Snitt 8: Noden for hjelpediagrammer skrevet for hånd.** En egen innholdstype etter ADR-006, med «låst» som sluttilstand (#13).
 - [ ] **Snitt 9: Noden for reglene.** En egen innholdstype etter ADR-006, med graden som felt av slaget `computed` og «følger av» og «støtter» som `edge` (#26).
 
 ## Beslutninger før snitt 2
