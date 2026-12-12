@@ -61,7 +61,11 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - CL1–CP kjøres på `head` gjennom en `RepoReader` over git-treet, med modus og bytes, bare for id-er uten brudd på CB.
   - Testen lager selv en gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, av et av de gyldige `gate-*`-eksemplene. Gaten avviser grenen med den regelen.
   - `CB3-new-file-approved` gir fortsatt bare CB3 gjennom gaten, og ikke CT2.
-- [ ] **Snitt 8: Dokumentasjonen.**
+- [ ] **Snitt 8: Lesingen med `git cat-file --batch`.**
+  - `GitRunner` leser filene i et tre med én `git cat-file --batch`, for plan-filene og for fate-innholdet, i stedet for én prosess per fil (#20).
+  - Oppførselen er uendret: alle tester for `fate gate`, `fate merge` og eksemplene består uten endring, og golden-filene er uendret.
+  - En test viser at antallet git-prosesser for en gren ikke vokser med antallet filer.
+- [ ] **Snitt 9: Dokumentasjonen.**
   - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
   - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
 
@@ -73,7 +77,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - **Avgjort av fate-eier:**
   - **Regelnavn (snitt 1):** CB-reglene heter `CB0`–`CB5` i `GateRule` og i JSON, som i `content.md`, i eksempelnavnene og som id-ene i `fate check plan` (F, I1, G1 …). Navnene i kebab-case gjelder bare de eksisterende gate-reglene.
   - **Brudd i `head` (snitt 7):** Et brudd på CL–CP i `head` er én `GateRule` som bærer `ContentRule` som verdi, ikke ett tilfelle per regel og ikke regelen i meldingsteksten (AGENTS.md §3). I JSON skrives regelen som id-en i `content.md`, for eksempel `CL1` eller `CT2`.
-  - **Lesingen av git-trærne (snitt 1, fra #20):** Gaten leser filene i trærne med én `git cat-file --batch` per tre, ikke én `git cat-file blob` per fil. I dag starter gaten én prosess per endret fil per commit, i tillegg til plan-filene i tre øyeblikksbilder, og med fate-innhold blir det flere filer. Snitt 1 bygger lesingen av git-trærne og tar det med der. Utdataene fra `fate gate` er uendret.
+  - **Lesingen av git-trærne (snitt 8, fra #20):** Gaten leser filene i trærne med én `git cat-file --batch` per tre, ikke én `git cat-file blob` per fil. I dag starter gaten én prosess per endret fil per commit, i tillegg til plan-filene i tre øyeblikksbilder, og med fate-innhold blir det flere filer. Det er et eget snitt etter regelen om én leveranse: det endrer hvordan alt leses, ikke en regel. Utdataene fra `fate gate` er uendret.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
@@ -81,5 +85,6 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - [ ] `pendingCB` er tom, og kontrollen av `base/` og `head/` kjører fortsatt for alle CB-eksemplene.
 - [ ] En gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, avvises av gaten med den regelen. `CB3-new-file-approved` gir bare CB3.
 - [ ] `docs/schema/content.md` beskriver CB-reglene som bygd. README og `fate help` stemmer med utdataene til `fate gate` og `fate merge`.
+- [ ] Gaten leser filene i et tre med én `git cat-file --batch`, og antallet git-prosesser vokser ikke med antallet filer.
 - [ ] Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel.
 - [ ] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.
