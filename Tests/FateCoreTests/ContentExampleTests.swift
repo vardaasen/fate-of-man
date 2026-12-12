@@ -28,16 +28,19 @@ enum ContentExamples {
         return names.filter { !$0.hasPrefix(".") }.sorted()
     }
 
-    /// Eksemplene for CB-reglene i `fate gate`. De venter: CB-reglene og diff-motoren bygges i
-    /// noden «fate gate for innhold» (ADR-006), ikke i FOM-13 snitt 3. Kontrollen av et
-    /// øyeblikksbilde kjøres likevel på `base/` og `head/` i hvert av dem.
-    static let pendingCB: [String] = [
+    /// Eksemplene som kjøres gjennom `fate gate` (`ContentGateExampleTests`). Hvert snitt i FOM-21
+    /// flytter sine eksempler hit fra `pendingCB`.
+    static let gateExamples: [String] = [
         "valid/gate-agent-control",
         "valid/gate-agent-create",
         "valid/gate-cb0-no-declaration",
         "invalid/CB0-declaration-changed",
         "invalid/CB0-declaration-created",
         "invalid/CB0-declaration-deleted",
+    ]
+
+    /// Eksemplene for CB-reglene som venter på sitt snitt i FOM-21 (`plan/21`).
+    static let pendingCB: [String] = [
         "invalid/CB1-changed-value-same-hash",
         "invalid/CB1-deleted-event",
         "invalid/CB2-revive-after-owner-edit",
@@ -54,8 +57,12 @@ enum ContentExamples {
         "invalid/CB3-new-file-approved": [.ct2],
     ]
 
-    static var snapshotValid: [String] { names("valid").map { "valid/\($0)" }.filter { !pendingCB.contains($0) } }
-    static var snapshotInvalid: [String] { names("invalid").map { "invalid/\($0)" }.filter { !pendingCB.contains($0) } }
+    /// Alle eksemplene for CB-reglene, i gaten eller ventende. Kontrollen av et øyeblikksbilde
+    /// kjøres på `base/` og `head/` i hvert av dem.
+    static var cbExamples: [String] { gateExamples + pendingCB }
+
+    static var snapshotValid: [String] { names("valid").map { "valid/\($0)" }.filter { !cbExamples.contains($0) } }
+    static var snapshotInvalid: [String] { names("invalid").map { "invalid/\($0)" }.filter { !cbExamples.contains($0) } }
 
     /// Regelen i navnet: prefikset før første `-`, og `-*` for en gruppe uten nummer (`CD-unknown-key`).
     static func rule(in name: String) -> String {
@@ -94,15 +101,16 @@ struct ContentExampleTests {
         #expect(ContentExamples.snapshotInvalid.count >= 26)
     }
 
-    /// Ingen eksempler hoppes over i stillhet: hvert eksempel for CB står i listen over ventende,
-    /// og listen har ingen navn som ikke finnes.
+    /// Ingen eksempler hoppes over i stillhet: hvert eksempel for CB står enten blant dem som kjøres
+    /// gjennom gaten, eller blant de ventende, og ingen av listene har navn som ikke finnes.
     @Test func ventendeCBEksemplerErListetEksplisitt() {
         let onDisk = (ContentExamples.names("valid").map { "valid/\($0)" } + ContentExamples.names("invalid").map { "invalid/\($0)" })
             .filter { name in
                 let last = name.split(separator: "/").last.map(String.init) ?? name
                 return last.hasPrefix("CB") || last.hasPrefix("gate-")
             }
-        #expect(Set(onDisk) == Set(ContentExamples.pendingCB))
+        #expect(Set(onDisk) == Set(ContentExamples.cbExamples))
+        #expect(Set(ContentExamples.gateExamples).isDisjoint(with: ContentExamples.pendingCB))
     }
 
     @Test(arguments: ContentExamples.snapshotValid)
@@ -125,7 +133,7 @@ struct ContentExampleTests {
 
     /// Kontrollen av et øyeblikksbilde består på `base/` og `head/` i hvert CB-eksempel. En side
     /// uten deklarasjon finnes bare i par som tester deklarasjonen, og den er ikke fate-innhold.
-    @Test(arguments: ContentExamples.pendingCB)
+    @Test(arguments: ContentExamples.cbExamples)
     func cbEksempelBestårKontrollenPåBaseOgHead(_ name: String) throws {
         for side in ["base", "head"] {
             let source = contentExamplesDir.appending(path: "\(name)/\(side)")
