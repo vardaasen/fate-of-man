@@ -24,10 +24,14 @@ Målet for FOM-13 er å lande kontrakten slik at et prosjekt kan deklarere innho
 
 ## Snitt
 - [x] **Snitt 1: Research og forslag til kontrakt.** Les issue #3, #13, #24 og #26, Wrapped (`noder/`, `ruter/`, `plan/` og `scripts/graphs.py`) og det fate-eier gir fra tidligere prosjekter. Lever et forslag i `docs/research/` med begrepene, tilstandene og overgangene, og et utkast til ADR. Ingen kode. Stopp til fate-eier har bestemt seg.
-- [ ] **Snitt 2: Kontrakten.** Skjemaet i `docs/schema/` med gyldige og ugyldige fixtures, ADR-en i `docs/decisions.md` og begrepene i `docs/begreper.md`, etter beslutningen fra snitt 1.
+- [x] **Snitt 2: Kontrakten.** Skjemaet i `docs/schema/` med gyldige og ugyldige fixtures, ADR-en i `docs/decisions.md` og begrepene i `docs/begreper.md`, etter beslutningen fra snitt 1.
 - [ ] **Snitt 3: Kontrollen.** Den første kontrollen av innholdet, med en rød test per regel, og en syntetisk fixture med samme struktur som Wrapped (beslutning 11). Før kontrollen bygges, sikres fasiten fra snitt 2 (`docs/schema/content-examples/`) med to tester:
   1. **Hvert eksempel kjøres.** En test går gjennom alle mappene og krever at hvert eksempel i `valid/` godtas, og at hvert i `invalid/` avvises med nøyaktig regelen i mappenavnet. Testen erstatter skriptene som utføreren og revisoren brukte i snitt 2, og som ikke er i repoet. Regler som ikke kan bæres av et eksempel i git (symlenker, CL1), lages av testen selv.
   2. **Regler og eksempler dekker hverandre.** En test krever at hver regel i `docs/schema/content.md` har minst ett eksempel i `invalid/`, og at hvert eksempel viser til en regel som finnes. Det samme gjelder `docs/schema/plan-node.md` og `examples/`.
+  3. **Ett navn på eksemplene.** Repoet bruker i dag tre navn på eksemplene («fixture», `examples` og «fasit»), og «fasit» brukes også om den lagrede utdataen i `JSONGoldenTests`. Etter regelen i `docs/begreper.md` er identifikatoren begrepet:
+     - `examples` defineres i `docs/begreper.md`: mappene `valid/` og `invalid/` med eksempler som en implementasjon må godta eller avvise med regelen i mappenavnet (engelsk faguttrykk: conformance suite). Definisjonen forklarer enkelt hva eksemplene er, hvorfor de finnes, og at de hører til Fate og ikke til prosjektene som bruker Fate.
+     - `golden` defineres for seg: lagret utdata fra CLI-en som ny kode må gi likt (engelsk faguttrykk: golden files).
+     - «fixture» føres inn i _Avoid_-tabellen sammen med radene fra ADR-006, og byttes ut i dokumentene. `FixtureFileTests` får et navn som stemmer med `examples`.
 - [ ] **Snitt 4: Oppfølgingsnodene.** De taktiske nodene med `approved: false` fra punkt 3 under Mål, og fra punkt 4 der ADR-en gjør diagrammer eller regler til innhold.
 
 ## Beslutninger før snitt 2
@@ -57,4 +61,4 @@ Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-
   - ruter (ordnede lister med tekst-id-er, inkludert nøstede ruter, tilstandene for ruter og regelen om at en godkjent rute går tilbake når en tekst i den går tilbake)
   - Hasse-utlegg av forutsetninger (nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående)
   - kobling fra plan-noder til innhold
-- [ ] `swift test` er grønn, og eksisterende tester for plan-noder er uendret.
+- [ ] `swift test` er grønn, og eksisterende tester for plan-noder har uendret oppførsel. Et testnavn kan endres etter punkt 3 i snitt 3.
