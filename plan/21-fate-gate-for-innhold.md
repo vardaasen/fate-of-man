@@ -35,7 +35,7 @@ tools: ["read", "edit", "bash"]
 ## Snitt
 Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/ContentExampleTests.swift` til eksemplene som kjøres gjennom gaten. Hvert har en rød test før koden. Rekkefølgen følger reglene: CB0 verner deklarasjonen som de andre vurderes mot.
 
-- [ ] **Snitt 1: CB0 og eksemplene gjennom gaten.**
+- [x] **Snitt 1: CB0 og eksemplene gjennom gaten.**
   - En test lager et midlertidig git-repo av `base/` og `head/` i hvert eksempel og kjører gaten. Eksemplene har ingen `plan/`, så testen legger inn en minimal gyldig `plan/` med en executable node på begge sider. Ellers avviser `GateEngine` dem med `executable-node`.
   - `cbEksempelBestårKontrollenPåBaseOgHead` kjører i dag over `pendingCB`. Den skal kjøre over alle CB-eksemplene, så kontrollen av `base/` og `head/` ikke forsvinner når listen tømmes. `headExceptions` blir stående: kontrollen av `CB3-new-file-approved/head` alene gir CT2, og det er riktig.
   - Modus og bytes for `fate-content.json` leses fra begge trærne.
@@ -65,6 +65,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - `GitRunner` leser filene i et tre med én `git cat-file --batch`, for plan-filene og for fate-innholdet, i stedet for én prosess per fil (#20).
   - Oppførselen er uendret: alle tester for `fate gate`, `fate merge` og eksemplene består uten endring, og golden-filene er uendret.
   - En test viser at antallet git-prosesser for en gren ikke vokser med antallet filer.
+  - Utdata fra git som ikke har formen lesingen venter, gir en feil og aldri et tomt treff. I dag returnerer `GitRunner.treeEntry` `nil` hvis `git ls-tree -z` gir en post uten tabulator (revisorens merknad i snitt 1).
 - [ ] **Snitt 9: Dokumentasjonen.**
   - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
   - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
