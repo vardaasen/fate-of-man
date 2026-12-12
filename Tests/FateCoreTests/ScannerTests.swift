@@ -349,6 +349,18 @@ struct AvoidTermTests {
         }
     }
 
+    /// Skanneren leser bare `docs/` og `plan/`. Kontrakten og README i dette repoet skal heller
+    /// ikke kalle eksemplene «fixture». (Raden for «lag» brukes ikke her: `AGENTS.md` har verbet
+    /// «lag», som raden ikke kan skille fra substantivet.)
+    @Test func kontraktenOgReadmeBrukerExamples() throws {
+        let rules = try #require(AvoidTerms.parseTable(Self.begreper)).rules.filter { $0.useInstead == "examples" }
+        #expect(rules.count == 4)
+        for file in ["AGENTS.md", "README.md"] {
+            let hits = AvoidTerms.scan(text: readText(repoRoot.appending(path: file)), file: file, rules: rules)
+            #expect(hits.isEmpty, "\(hits.map { "\($0.file):\($0.line):\($0.term)" })")
+        }
+    }
+
     @Test func halvferdigTabellKrasjerIkke() {
         #expect(AvoidTerms.parseTable("## Unngå (_Avoid_)\n| Unngå | Bruk i stedet |") == nil)
         #expect(AvoidTerms.parseTable("## Unngå (_Avoid_)\n| Unngå | Bruk i stedet |\nTekst etter.") == nil)
