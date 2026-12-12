@@ -32,15 +32,18 @@ func runProcess(_ exe: String, _ args: [String], cwd: String? = nil, extraEnv: [
     p.standardError = errPipe
     try p.run()
 
+    // stderr leses i en egen tråd, ikke i `DispatchQueue.global()`: når mange CLI-tester venter
+    // samtidig, kan alle trådene køen har lov til å starte, stå i `wait()`, og da kommer leseren
+    // aldri i gang (vranglås).
     let errBox = CLIDataBox()
-    let group = DispatchGroup()
-    group.enter()
-    DispatchQueue.global().async {
+    let done = DispatchSemaphore(value: 0)
+    let reader = Thread {
         errBox.data = errPipe.fileHandleForReading.readDataToEndOfFile()
-        group.leave()
+        done.signal()
     }
+    reader.start()
     let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-    group.wait()
+    done.wait()
     p.waitUntilExit()
 
     return (
