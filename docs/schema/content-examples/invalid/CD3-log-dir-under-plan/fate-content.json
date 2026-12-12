@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "log_dir": "plan/logg",
+  "types": {
+    "text": {
+      "dirs": [
+        "tekster"
+      ],
+      "id_prefix": "TX",
+      "fate_text": {
+        "heading": "## Tekst"
+      },
+      "fields": {
+        "title": {
+          "kind": "plain",
+          "type": "string",
+          "required": true
+        },
+        "chain": {
+          "kind": "plain",
+          "type": "string",
+          "required": true
+        },
+        "requires": {
+          "kind": "edge",
+          "target_types": [
+            "text"
+          ],
+          "acyclic": true
+        },
+        "state": {
+          "kind": "state",
+          "writers": [
+            "owner"
+          ]
+        },
+        "written_by": {
+          "kind": "value",
+          "type": "enum",
+          "values": [
+            "forfatter",
+            "agent",
+            "begge"
+          ],
+          "writers": [
+            "owner"
+          ]
+        },
+        "source_type": {
+          "kind": "value",
+          "type": "enum_list",
+          "values": [
+            "primær",
+            "sekundær",
+            "vitne",
+            "selskapets-tall",
+            "essayistisk"
+          ],
+          "writers": [
+            "agent",
+            "owner"
+          ]
+        },
+        "reading_target": {
+          "kind": "value",
+          "type": "integer",
+          "writers": [
+            "owner"
+          ]
+        },
+        "sources": {
+          "kind": "control",
+          "values": [
+            "ukontrollert",
+            "delvis",
+            "kontrollert",
+            "gjelder-ikke"
+          ],
+          "reset": "ukontrollert",
+          "writers": [
+            "agent",
+            "owner"
+          ]
+        },
+        "style": {
+          "kind": "control",
+          "values": [
+            "ukontrollert",
+            "flagget",
+            "ren"
+          ],
+          "reset": "ukontrollert",
+          "writers": [
+            "agent",
+            "owner"
+          ]
+        },
+        "reading_time": {
+          "kind": "computed",
+          "values": [
+            "innenfor",
+            "under",
+            "over"
+          ],
+          "from": "reading_target"
+        },
+        "accepted": {
+          "kind": "accepted",
+          "controls": [
+            "style",
+            "reading_time"
+          ],
+          "writers": [
+            "owner"
+          ]
+        }
+      },
+      "states": [
+        "skisse",
+        "utkast",
+        "til-kontroll",
+        "godkjent"
+      ],
+      "create": {
+        "states": [
+          "skisse",
+          "utkast"
+        ],
+        "writers": [
+          "agent",
+          "owner"
+        ],
+        "actor_field": {
+          "field": "written_by",
+          "values": {
+            "agent": "agent",
+            "owner": "forfatter"
+          }
+        }
+      },
+      "forward": [
+        {
+          "from": "skisse",
+          "to": "utkast"
+        },
+        {
+          "from": "utkast",
+          "to": "til-kontroll"
+        },
+        {
+          "from": "til-kontroll",
+          "to": "godkjent",
+          "requires": [
+            [
+              {
+                "field": "sources",
+                "in": [
+                  "kontrollert",
+                  "gjelder-ikke"
+                ]
+              }
+            ],
+            [
+              {
+                "field": "style",
+                "in": [
+                  "ren"
+                ]
+              },
+              {
+                "accepted": "style"
+              }
+            ],
+            [
+              {
+                "field": "reading_time",
+                "in": [
+                  "innenfor"
+                ]
+              },
+              {
+                "accepted": "reading_time"
+              }
+            ]
+          ]
+        }
+      ],
+      "backward": "any_earlier",
+      "regress": {
+        "godkjent": "til-kontroll"
+      },
+      "reading": {
+        "words_per_minute": 20,
+        "tolerance_percent": 20
+      }
+    }
+  }
+}

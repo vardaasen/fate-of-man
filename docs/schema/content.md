@@ -221,7 +221,7 @@ I Wrapped er `w = 200` og `p = 20`. Fixtures bruker `w = 20`, så korte tekster 
 ### Loggen (CE)
 - **CE-*:** Hver linje er et JSON-objekt som følger `content-event.schema.json`.
 - **CE1:** `id` i hver hendelse er lik filnavnet til loggen uten `.jsonl`.
-- **CE2:** Hver innholdsfil har en logg, og hver logg har en innholdsfil med samme `id`.
+- **CE2:** Hver innholdsfil har en logg, og hver logg har en innholdsfil med samme `id`. En fil som feiler CF-*, har ingen gyldig `id` og telles ikke med.
 - **CE3:** Filen er tom, eller slutter med LF, og har ingen tomme linjer.
 
 ### Grafen (CG)
@@ -247,16 +247,18 @@ Loggen spilles av fra start. For hver hendelse *e* gjelder:
 ### Grensen i `fate gate` (CB)
 Reglene gjelder hele diffen fra `base` til `head` på en fate-agentgren, slik `fate gate` vurderer den for plan-noder. De er normative her og implementeres ikke i FOM-13 snitt 3. «Ny hendelse» er en linje i en logg på `head` som ikke er med i loggen for samme id på `base`.
 
+CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen på `head` brukes aldri til å avgjøre hva agenten kan skrive; CB0 sørger for at de to er like.
+
+- **CB0:** `fate-content.json` finnes på `head` og er byte for byte lik den på `base`. Den kan ikke endres eller slettes på en fate-agentgren. For plan-noder står reglene i FateCore, men for fate-innhold står de som data i repoet (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), og en agent som kunne endre dem, kunne skrive om reglene den selv vurderes etter. Deklarasjonen endres bare av fate-eier på hovedgrenen, slik `approved` gjør.
 - **CB1:** Loggen på `base` er et prefiks av loggen på `head`, byte for byte, for hver id som har en logg på `base`. En logg som er borte på `head`, eller en hendelse som er endret eller slettet, bryter regelen.
 - **CB2:** Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive: `create` når `agent` står i `create.writers`, eller `set` av et felt der `agent` står i `writers`.
 - **CB3:** En innholdsfil som er ny på grenen, har en logg der den første hendelsen er `create` med `value` i `create.states`. Det tilsvarer at nye noder har `approved: false`.
 - **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8). Teksten kontrolleres da fra en annen gren eller av fate-eier.
 - **CB5:** `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
-- **CB6:** `fate-content.json` er byte for byte lik på `base` og `head`. Den kan ikke endres, slettes eller opprettes på en fate-agentgren. For plan-noder står reglene i FateCore; for fate-innhold står de i deklarasjonen (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), så en agent som kunne endre den, kunne skrive om reglene CB1–CB5 vurderes etter. Bare fate-eier endrer deklarasjonen, på hovedgrenen.
 
 I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate check plan` må for plan-noder.
 
-**Hva reglene tetter:** de fire første radene er forløp revisoren fant i FOM-13 snitt 1 (det femte, tilbakerulling, står under «Hva som står igjen»). De to siste kom til med hendelsesloggen og deklarasjonen.
+**Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De tre siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
 
 | Forløp | Regel | Fixture |
 | :--- | :--- | :--- |
@@ -265,7 +267,8 @@ I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate ch
 | Agenten oppretter en ny fil som `godkjent` | CB3 | `invalid/CB3-new-file-approved/` |
 | Agenten kontrollerer tekst den selv har endret i samme diff | CB4 | `invalid/CB4-control-own-edit/` |
 | Agenten sletter en hendelse | CB1 | `invalid/CB1-deleted-event/` |
-| Agenten skriver om deklarasjonen, for eksempel gir seg selv `writers` for `state` | CB6 | `invalid/CB6-declaration-changed/` |
+| Agenten gir seg selv rett til å skrive `state` i `writers` i deklarasjonen, og godkjenner | CB0 | `invalid/CB0-declaration-changed/` |
+| Agenten sletter deklarasjonen | CB0 | `invalid/CB0-declaration-deleted/` |
 
 **Hva som står igjen:**
 - **Tilbakerulling:** Ruller agenten `fate_text` tilbake til en tidligere godkjent tekst, stemmer avtrykket igjen, og godkjenningen gjelder på nytt. Det lukkes av vakten for forfatterens tekst i FOM-14.
@@ -281,21 +284,21 @@ Hver fixture i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i 
 4. CT, per logg som består CE, og der innholdsfilen består CF.
 5. CP, for filene der både filen og loggen består.
 
-I `fate gate` sjekkes CB6 først. Bryter grenen CB6, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5, og kontrollen av `head` (CD–CP) gjelder bare id-er uten brudd på CB.
+I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 mot deklarasjonen på `base`, og kontrollen av `head` (CD–CP) gjelder bare id-er uten brudd på CB.
 
 ## Kontrollen i snitt 3
 FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
 
 ## Regel → fixture
-Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `fate-content.json`, `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren. `valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden.
+Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `fate-content.json`, `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren. `valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå; feltet står bare der listen ikke er tom.
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |
-| CD-*, CD1–CD3 | `valid/project-basic/` | `invalid/CD-unknown-key/`, `CD1-undeclared-state/`, `CD2-unknown-field/`, `CD3-dir-is-plan/` |
+| CD-*, CD1–CD3 | `valid/project-basic/` | `invalid/CD-unknown-key/`, `CD1-undeclared-state/`, `CD2-unknown-field/`, `CD2-requires-value-not-declared/`, `CD2-field-named-id/`, `CD3-dir-is-plan/`, `CD3-log-dir-under-plan/` |
 | CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
 | CE-*, CE1–CE3 | `valid/project-basic/` | `invalid/CE-missing-text-hash/`, `CE1-id-mismatch/`, `CE2-missing-log/`, `CE3-no-final-newline/` |
 | CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-self-loop/` |
 | CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
 | CP1 | `valid/project-basic/` (`TX-6`: tilbakegang er ikke brudd) | `invalid/CP1-projection-mismatch/` |
-| CB1–CB6 | `valid/gate-agent-control/`, `valid/gate-agent-create/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB6-declaration-changed/` |
+| CB0–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB0-declaration-changed/`, `CB0-declaration-deleted/` |
 | `text_hash` | `valid/project-basic/` (avtrykkene i loggene) og testvektorene over | – |

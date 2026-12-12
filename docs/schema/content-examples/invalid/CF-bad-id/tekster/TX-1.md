@@ -3,9 +3,6 @@ id: tx-1
 title: "Elva flytter seg"
 chain: alfa
 requires: []
-state: til-kontroll
-written_by: forfatter
-reading_target: 1
 ---
 
 # tx-1 · Elva flytter seg
