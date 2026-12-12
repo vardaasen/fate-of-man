@@ -356,6 +356,25 @@ struct ContentCheckerTests {
         #expect(try project.rules() == [.cg2])
     }
 
+    /// Grafen for CG3 er per feltnavn: `requires` TX-1 → TX-2 og `related` TX-2 → TX-1 er ingen sykel.
+    @Test func cg3KanterFraUlikeFeltBlandesIkke() throws {
+        let decl = try Self.declaration { decl in
+            var types = decl["types"] as! [String: Any]
+            var text = types["text"] as! [String: Any]
+            var fields = text["fields"] as! [String: Any]
+            fields["related"] = ["kind": "edge", "target_types": ["text"], "acyclic": true]
+            text["fields"] = fields
+            types["text"] = text
+            decl["types"] = types
+        }
+        let project = try Self.basic(declaration: decl)
+        let rel = "tekster/TX-1.md"
+        let text = try String(contentsOf: project.root.appending(path: rel), encoding: .utf8)
+        try project.write(rel, text.replacingOccurrences(of: "requires: []\n", with: "requires: []\nrelated: [TX-2]\n"))
+        #expect(try project.rules() == [])
+        #expect(try project.check().edges.contains(ContentEdge(from: "TX-2", to: "TX-1")))
+    }
+
     /// `acyclic: false` tillater sykler.
     @Test func cg3BareForAcyclic() throws {
         let decl = try Self.field("requires") { $0["acyclic"] = false }

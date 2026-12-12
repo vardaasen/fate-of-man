@@ -253,7 +253,7 @@ Et eksempel kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` 
 ### Grafen (CG)
 - **CG1:** `id` er unik blant alle innholdsfilene i prosjektet.
 - **CG2:** Hver id i et felt av slaget `edge` er `id` til en innholdsfil av en type i `target_types`.
-- **CG3:** For hvert `edge`-felt med `acyclic: true` er grafen asyklisk, og ingen fil peker på seg selv.
+- **CG3:** For hvert `edge`-felt med `acyclic: true` er grafen asyklisk, og ingen fil peker på seg selv. Grafen er per feltnavn, på tvers av typene: to typer som peker på hverandre i `requires`, gir en sykel, mens kanter fra felt med forskjellige navn ikke blandes.
 
 Kanten *a* → *b* betyr at *b* har *a* i `requires`: leseren må ha lest *a* før *b*. Det er ikke arbeidsrekkefølge, og den er ikke `depends_on`. En tekst uten kanter i noen retning står alene og vises som enkeltstående.
 
@@ -334,7 +334,7 @@ Oppslaget gjelder bare eksemplene. I et prosjekt ligger deklarasjonen alltid i r
 | CD-*, CD1–CD3 | `valid/project-basic/` | `invalid/CD-unknown-key/`, `CD1-undeclared-state/`, `CD2-unknown-field/`, `CD2-requires-value-not-declared/`, `CD2-field-named-id/`, `CD3-dir-is-plan/`, `CD3-log-dir-under-plan/` |
 | CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
 | CE-*, CE1–CE3 | `valid/project-basic/` | `invalid/CE-missing-text-hash/`, `CE1-id-mismatch/`, `CE2-missing-log/`, `CE3-no-final-newline/` |
-| CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-self-loop/` |
+| CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-cycle-across-types/`, `CG3-self-loop/` |
 | CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT1-empty-log/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
 | CP1 | `valid/project-basic/` (`TX-6`: tilbakegang er ikke brudd) | `invalid/CP1-projection-mismatch/` |
 | CB0–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/`, `valid/gate-cb0-no-declaration/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB0-declaration-changed/`, `CB0-declaration-deleted/`, `CB0-declaration-created/`. En symlenket deklarasjon lages av testen. |

@@ -23,7 +23,8 @@ enum ContentGraphCheck {
         }
         // CG2, og kantene for CG3
         var edges: Set<ContentEdge> = []
-        var acyclic: [String: Set<String>] = [:]
+        /// Én graf per feltnavn, på tvers av typene: feltnavn → fra → til.
+        var acyclic: [String: [String: Set<String>]] = [:]
         for file in ok {
             guard let id = file.id else { continue }
             for (field, targets) in file.edges {
@@ -36,18 +37,20 @@ enum ContentGraphCheck {
                         continue
                     }
                     edges.insert(ContentEdge(from: target, to: id))
-                    if isAcyclic { acyclic[target, default: []].insert(id) }
+                    if isAcyclic { acyclic[field, default: [:]][target, default: []].insert(id) }
                 }
             }
         }
         result.edges = edges.sorted()
         // CG3
-        for (from, tos) in acyclic.sorted(by: { $0.key < $1.key }) where tos.contains(from) {
-            result.diagnostics.append(ContentDiagnostic(rule: .cg3, id: from, message: "`\(from)` peker på seg selv"))
-        }
-        if let cycle = firstCycle(acyclic) {
-            result.diagnostics.append(ContentDiagnostic(rule: .cg3, id: cycle.first,
-                                                        message: "sykel: \(cycle.joined(separator: " → "))"))
+        for (field, graph) in acyclic.sorted(by: { $0.key < $1.key }) {
+            for (from, tos) in graph.sorted(by: { $0.key < $1.key }) where tos.contains(from) {
+                result.diagnostics.append(ContentDiagnostic(rule: .cg3, id: from, message: "`\(from)` peker på seg selv i `\(field)`"))
+            }
+            if let cycle = firstCycle(graph) {
+                result.diagnostics.append(ContentDiagnostic(rule: .cg3, id: cycle.first,
+                                                            message: "sykel i `\(field)`: \(cycle.joined(separator: " → "))"))
+            }
         }
         return result
     }
