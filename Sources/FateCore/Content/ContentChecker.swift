@@ -8,9 +8,26 @@ public enum ContentChecker {
     /// Sjekker prosjektet med roten `root`. Kaster når deklarasjonen mangler, eller når en fil
     /// ikke kan leses (exit 2 i CLI-en).
     public static func check(root: String, reader: some RepoReader = FileSystemReader()) throws(ReadError) -> ContentReport {
-        // Bygges regel for regel i FOM-13 snitt 3, steg 2.
-        ContentReport(diagnostics: [], files: [], edges: [], standalone: [], groupsChecked: [])
+        let project = RootedReader(root: root, base: reader)
+        guard project.kind(of: "") == .directory else {
+            throw ReadError(path: root, message: "er ikke en katalog")
+        }
+        // Navnene listes og sammenlignes byte for byte, så `Fate-Content.json` ikke blir funnet
+        // som deklarasjonen på et filsystem som ikke skiller store og små bokstaver.
+        guard try project.list("").contains(where: { sameBytes($0, declarationName) }) else {
+            throw ReadError(path: declarationName, message: "finnes ikke; prosjektet har ingen deklarasjon av fate-innhold")
+        }
+        if project.isSymbolicLink(declarationName) {
+            return ContentReport(
+                diagnostics: [ContentDiagnostic(rule: .cl1, file: declarationName,
+                                                message: "deklarasjonen er en symlenke, ikke en vanlig fil")],
+                files: [], edges: [], standalone: [], groupsChecked: [.cl])
+        }
+        return ContentReport(diagnostics: [], files: [], edges: [], standalone: [], groupsChecked: [.cl])
     }
+
+    /// Like navn byte for byte (UTF-8), uten Unicode-ekvivalens.
+    static func sameBytes(_ a: String, _ b: String) -> Bool { Array(a.utf8) == Array(b.utf8) }
 }
 
 /// Avtrykket `sha256:<64 små heksadesimale tegn>`.

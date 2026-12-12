@@ -10,11 +10,17 @@ public protocol RepoReader: Sendable {
     func isExecutable(_ path: String) -> Bool
     /// Om stien selv er en symbolsk lenke (uten å følge den). `walk` går ikke inn i lenkede kataloger.
     func isSymbolicLink(_ path: String) -> Bool
+    /// Filens bytes uten dekoding, for regler som gjelder ugyldig UTF-8, BOM og linjeskift
+    /// (fate-innhold, `docs/schema/content.md`).
+    func data(_ path: String) throws(ReadError) -> [UInt8]
 }
 
 extension RepoReader {
     /// Lesere uten symlenker (git-snapshot, minne) har ingen.
     public func isSymbolicLink(_ path: String) -> Bool { false }
+
+    /// Lesere som bare har tekst (git-snapshot, minne), gir tekstens UTF-8.
+    public func data(_ path: String) throws(ReadError) -> [UInt8] { Array(try read(path).utf8) }
 }
 
 public enum PathKind: Sendable, Hashable { case file, directory, missing }
@@ -47,6 +53,13 @@ public struct FileSystemReader: RepoReader {
     public func list(_ directory: String) throws(ReadError) -> [String] {
         do { return try FileManager.default.contentsOfDirectory(atPath: directory) }
         catch { throw ReadError(path: directory, message: "kan ikke liste katalogen") }
+    }
+
+    public func data(_ path: String) throws(ReadError) -> [UInt8] {
+        guard let data = FileManager.default.contents(atPath: path) else {
+            throw ReadError(path: path, message: "kan ikke lese filen")
+        }
+        return Array(data)
     }
 
     public func isExecutable(_ path: String) -> Bool {
@@ -86,6 +99,11 @@ public struct RootedReader<Base: RepoReader>: RepoReader {
     }
 
     public func isExecutable(_ path: String) -> Bool { base.isExecutable(full(path)) }
+
+    public func data(_ path: String) throws(ReadError) -> [UInt8] {
+        do { return try base.data(full(path)) }
+        catch { throw ReadError(path: path, message: error.message) }
+    }
 
     public func isSymbolicLink(_ path: String) -> Bool { base.isSymbolicLink(full(path)) }
 }
