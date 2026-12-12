@@ -201,14 +201,15 @@ I Wrapped er `w = 200` og `p = 20`. Fixtures bruker `w = 20`, så korte tekster 
 - **CD-*:** `fate-content.json` følger `content-types.schema.json`.
 - **CD1:** Hver tilstand i `create.states`, `forward`, `regress` (nøkler og verdier) er i `states`.
 - **CD2:** Hvert felt som nevnes, finnes og har riktig slag:
-  - `requires` peker på felt av slaget `control`, `computed` eller `value`, og `accepted` peker på et felt i `accepted.controls`.
+  - Ingen felt i `fields` heter `id`, som er reservert i frontmatter.
+  - `requires` peker på felt av slaget `control`, `computed` eller `value`, og hver verdi i `in` står i feltets `values` (for `computed`: `innenfor`, `under` og `over`). `accepted` peker på et felt i `accepted.controls`.
   - `accepted.controls` peker på felt av slaget `control` eller `computed`.
   - `computed.from` peker på et `value`-felt med `type: integer`, og `reading` finnes.
   - `create.actor_field.field` peker på et `value`-felt med `type: enum`, og verdiene står i `values`.
   - `edge.target_types` peker på typer i `types`.
   - Typen har nøyaktig ett felt av slaget `state`, som heter `state`, og høyst ett av slaget `accepted`, som heter `accepted`.
   - `control.reset` står i `values`.
-- **CD3:** Katalogene er atskilt: ingen katalog står i `dirs` for to typer, ingen er `plan` eller ligger under `plan/`, og `log_dir` er ikke en av dem. To typer har ikke samme `id_prefix`.
+- **CD3:** Katalogene er atskilt: ingen katalog står i `dirs` for to typer, og `log_dir` er ikke en av dem. Verken en katalog i `dirs` eller `log_dir` er `plan` eller ligger under `plan/`. To typer har ikke samme `id_prefix`.
 
 ### Innholdsfilen (CF)
 - **CF-*:** `id` følger `content-frontmatter.schema.json`.
@@ -251,10 +252,11 @@ Reglene gjelder hele diffen fra `base` til `head` på en fate-agentgren, slik `f
 - **CB3:** En innholdsfil som er ny på grenen, har en logg der den første hendelsen er `create` med `value` i `create.states`. Det tilsvarer at nye noder har `approved: false`.
 - **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8). Teksten kontrolleres da fra en annen gren eller av fate-eier.
 - **CB5:** `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
+- **CB6:** `fate-content.json` er byte for byte lik på `base` og `head`. Den kan ikke endres, slettes eller opprettes på en fate-agentgren. For plan-noder står reglene i FateCore; for fate-innhold står de i deklarasjonen (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), så en agent som kunne endre den, kunne skrive om reglene CB1–CB5 vurderes etter. Bare fate-eier endrer deklarasjonen, på hovedgrenen.
 
 I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate check plan` må for plan-noder.
 
-**Hva reglene tetter** (forløpene fra revisoren i FOM-13 snitt 1):
+**Hva reglene tetter:** de fire første radene er forløp revisoren fant i FOM-13 snitt 1 (det femte, tilbakerulling, står under «Hva som står igjen»). De to siste kom til med hendelsesloggen og deklarasjonen.
 
 | Forløp | Regel | Fixture |
 | :--- | :--- | :--- |
@@ -263,6 +265,7 @@ I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate ch
 | Agenten oppretter en ny fil som `godkjent` | CB3 | `invalid/CB3-new-file-approved/` |
 | Agenten kontrollerer tekst den selv har endret i samme diff | CB4 | `invalid/CB4-control-own-edit/` |
 | Agenten sletter en hendelse | CB1 | `invalid/CB1-deleted-event/` |
+| Agenten skriver om deklarasjonen, for eksempel gir seg selv `writers` for `state` | CB6 | `invalid/CB6-declaration-changed/` |
 
 **Hva som står igjen:**
 - **Tilbakerulling:** Ruller agenten `fate_text` tilbake til en tidligere godkjent tekst, stemmer avtrykket igjen, og godkjenningen gjelder på nytt. Det lukkes av vakten for forfatterens tekst i FOM-14.
@@ -278,7 +281,7 @@ Hver fixture i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i 
 4. CT, per logg som består CE, og der innholdsfilen består CF.
 5. CP, for filene der både filen og loggen består.
 
-I `fate gate` sjekkes CB først. Kontrollen av `head` (CD–CP) gjelder bare id-er uten brudd på CB.
+I `fate gate` sjekkes CB6 først. Bryter grenen CB6, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5, og kontrollen av `head` (CD–CP) gjelder bare id-er uten brudd på CB.
 
 ## Kontrollen i snitt 3
 FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
@@ -294,5 +297,5 @@ Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslut
 | CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-self-loop/` |
 | CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
 | CP1 | `valid/project-basic/` (`TX-6`: tilbakegang er ikke brudd) | `invalid/CP1-projection-mismatch/` |
-| CB1–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/` |
+| CB1–CB6 | `valid/gate-agent-control/`, `valid/gate-agent-create/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB6-declaration-changed/` |
 | `text_hash` | `valid/project-basic/` (avtrykkene i loggene) og testvektorene over | – |

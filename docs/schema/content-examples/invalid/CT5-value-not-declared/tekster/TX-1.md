@@ -5,7 +5,6 @@ chain: alfa
 requires: []
 state: til-kontroll
 written_by: forfatter
-sources: ok
 reading_target: 1
 ---
 
