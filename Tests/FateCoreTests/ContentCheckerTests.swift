@@ -164,7 +164,8 @@ struct ContentCheckerTests {
     @Test func cf3UgyldigUTF8() throws {
         let project = try Self.sketch()
         try project.write("tekster/TX-5.md", bytes: Array(Self.sketchText.utf8) + [0xFF, 0x0A])
-        #expect(try project.rules() == [.cf3])
+        // Filen har ingen gyldig id, så loggen for TX-5 har ingen innholdsfil (CE2).
+        #expect(try project.rules() == [.cf3, .ce2])
     }
 
     @Test func cf3OverskriftenToGanger() throws {
@@ -182,10 +183,11 @@ struct ContentCheckerTests {
 
     @Test func cfUtenFrontmatterEllerMedSyntaksfeil() throws {
         let project = try Self.sketch()
+        // Filen har ingen gyldig id, så loggen for TX-5 har ingen innholdsfil (CE2).
         try project.write("tekster/TX-5.md", "# Bare tekst\n\n## Tekst\n\nHei.\n")
-        #expect(try project.rules() == [.cfSchema])
+        #expect(try project.rules() == [.cfSchema, .ce2])
         try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "chain: beta", with: "chain: [beta"))
-        #expect(try project.rules() == [.cfSchema])
+        #expect(try project.rules() == [.cfSchema, .ce2])
     }
 
     @Test func cf1FeilFormEllerManglendeFelt() throws {
@@ -208,5 +210,57 @@ struct ContentCheckerTests {
         try project.write("tekster/notater.txt", "ikke innhold\n")
         try project.write("tekster/under/TX-9.md", "ikke innhold\n")
         #expect(try project.check().diagnostics == [])
+    }
+
+    // MARK: CE
+
+    static let sketchLog = (try? String(contentsOf: contentExamplesDir.appending(path: "valid/project-basic/logg/TX-5.jsonl"),
+                                        encoding: .utf8)) ?? ""
+
+    /// Skissen med loggen erstattet av `log`.
+    static func sketch(log: String) throws -> Set<ContentRule> {
+        let project = try Self.sketch()
+        try project.write("logg/TX-5.jsonl", log)
+        return try project.rules()
+    }
+
+    static var hashOfSketch: String {
+        Self.sketchLog.firstMatch(of: /sha256:[0-9a-f]{64}/).map { String($0.output) } ?? ""
+    }
+
+    @Test func ce3LinjeskiftOgTommeLinjer() throws {
+        #expect(try Self.sketch(log: String(Self.sketchLog.dropLast())) == [.ce3])
+        #expect(try Self.sketch(log: Self.sketchLog + "\n") == [.ce3])
+        #expect(try Self.sketch(log: "\n" + Self.sketchLog) == [.ce3])
+    }
+
+    @Test func ceSkjemaetForEnHendelse() throws {
+        let hash = Self.hashOfSketch
+        #expect(hash.hasPrefix("sha256:"))
+        func line(_ json: String) -> String { json + "\n" }
+        #expect(try Self.sketch(log: line("{\"actor\": \"owner\", \"action\": \"create\"")) == [.ceSchema])
+        #expect(try Self.sketch(log: line("[]")) == [.ceSchema])
+        #expect(try Self.sketch(log: line("{\"actor\": \"robot\", \"action\": \"create\", \"id\": \"TX-5\", \"value\": \"skisse\", \"text_hash\": \"\(hash)\"}")) == [.ceSchema])
+        #expect(try Self.sketch(log: line("{\"actor\": \"owner\", \"action\": \"create\", \"id\": \"TX-5\", \"field\": \"state\", \"value\": \"skisse\", \"text_hash\": \"\(hash)\"}")) == [.ceSchema])
+        #expect(try Self.sketch(log: line("{\"actor\": \"owner\", \"action\": \"create\", \"id\": \"TX-5\", \"value\": 1, \"text_hash\": \"\(hash)\"}")) == [.ceSchema])
+        #expect(try Self.sketch(log: Self.sketchLog + line("{\"actor\": \"owner\", \"action\": \"set\", \"id\": \"TX-5\", \"value\": \"utkast\", \"text_hash\": \"\(hash)\"}")) == [.ceSchema])
+        #expect(try Self.sketch(log: Self.sketchLog + line("{\"actor\": \"owner\", \"action\": \"set\", \"id\": \"TX-5\", \"field\": \"state\", \"value\": \"utkast\", \"text_hash\": \"sha256:abc\"}")) == [.ceSchema])
+        #expect(try Self.sketch(log: Self.sketchLog + line("{\"actor\": \"owner\", \"action\": \"set\", \"id\": \"TX-5\", \"field\": \"state\", \"value\": \"utkast\", \"text_hash\": \"\(hash)\", \"tid\": 1}")) == [.ceSchema])
+        #expect(try Self.sketch(log: Self.sketchLog + line("{\"actor\": \"owner\", \"action\": \"set\", \"id\": \"TX-5\", \"field\": \"source_type\", \"value\": [\"a\", \"a\"], \"text_hash\": \"\(hash)\"}")) == [.ceSchema])
+    }
+
+    @Test func ce2LoggUtenInnholdsfil() throws {
+        let project = try Self.sketch()
+        try project.write("logg/TX-9.jsonl", Self.sketchLog.replacingOccurrences(of: "TX-5", with: "TX-9"))
+        #expect(try project.rules() == [.ce2])
+    }
+
+    @Test func cl1SymlenketLoggkatalog() throws {
+        let project = try Self.sketch()
+        let logs = project.root.appending(path: "logg")
+        let elsewhere = project.root.appending(path: "andre-logger")
+        try FileManager.default.moveItem(at: logs, to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: logs, withDestinationURL: elsewhere)
+        #expect(try project.rules() == [.cl1, .ce2])
     }
 }

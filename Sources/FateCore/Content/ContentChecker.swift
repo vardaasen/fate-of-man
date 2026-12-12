@@ -55,12 +55,42 @@ public enum ContentChecker {
         }
         diagnostics += files.flatMap(\.diagnostics)
 
+        // CL1 og CE: loggene.
+        var logs: [ParsedContentLog] = []
+        let logDir = declaration.logDir
+        if project.isSymbolicLink(logDir) {
+            diagnostics.append(ContentDiagnostic(rule: .cl1, file: logDir, message: "loggkatalogen er en symlenke"))
+        } else if project.kind(of: logDir) == .directory {
+            for name in try sortedNames(project.list(logDir)) where name.utf8.count > 6 && name.hasSuffix(".jsonl") {
+                let path = "\(logDir)/\(name)"
+                if project.isSymbolicLink(path) {
+                    diagnostics.append(ContentDiagnostic(rule: .cl1, file: path, message: "loggen er en symlenke, ikke en vanlig fil"))
+                    continue
+                }
+                guard project.kind(of: path) == .file else { continue }
+                logs.append(ParsedContentLog.check(id: String(name.dropLast(6)), path: path, bytes: try project.data(path)))
+            }
+        }
+        diagnostics += logs.flatMap(\.diagnostics)
+
+        // CE2: en logg per innholdsfil. En fil som feiler CF-*, har ingen id og telles ikke med.
+        let fileIds = Set(files.compactMap(\.id))
+        let logIds = Set(logs.map(\.id))
+        for file in files {
+            if let id = file.id, !logIds.contains(id) {
+                diagnostics.append(ContentDiagnostic(rule: .ce2, file: file.path, id: id, message: "innholdsfilen har ingen logg i \(logDir)/\(id).jsonl"))
+            }
+        }
+        for log in logs where !fileIds.contains(log.id) {
+            diagnostics.append(ContentDiagnostic(rule: .ce2, file: log.path, id: log.id, message: "loggen har ingen innholdsfil med id `\(log.id)`"))
+        }
+
         let results = files.map {
             ContentFileResult(path: $0.path, id: $0.id, type: $0.type.name, state: nil, effectiveState: nil,
                               readingTime: nil, stale: [], ok: $0.ok)
         }
         return ContentReport(diagnostics: diagnostics, files: results, edges: [], standalone: [],
-                             groupsChecked: [.cl, .cd, .cf])
+                             groupsChecked: [.cl, .cd, .cf, .ce])
     }
 
     /// Navnene sortert byte for byte (UTF-8), så rekkefølgen ikke avhenger av Unicode-sortering.
