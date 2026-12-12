@@ -61,3 +61,8 @@ swift test
 - [`docs/schema/content.md`](./docs/schema/content.md): skjemaet for fate-innhold ved siden av `plan/` (for eksempel tekstene i et skriveprosjekt), med hendelsesloggen og `examples`. `fate content check` kjører kontrollen.
 - [`docs/research/`](./docs/research/): kildemateriale, ikke regler. Blant annet seks retninger i agentisk koding: spesifikasjonsdrevet utvikling, context engineering, graf-minne og utviklerhåndverk, harness-runtime og AppSec, tilstandsmaskiner og orkestrering, og koordinering av flere agenter.
 - [`pool/README.md`](./pool/README.md): hva poolen inneholder og hva hver profil kopierer.
+
+## Lisens
+Fate of Man er lisensiert under [Apache License 2.0](./LICENSE). Et bidrag gjelder under samme lisens (§5 i lisensen), og lisensen gir ingen rett til navnet «Fate of Man» (§6).
+
+Malene i [`pool/`](./pool/) er lisensiert under [MIT No Attribution](./pool/LICENSE), fordi `fate init` kopierer dem inn i andre repoer. De kan kopieres og endres uten at lisensteksten følger med.
