@@ -72,7 +72,8 @@ Hvert snitt med en regel eller en ny utdata har en rød test før koden.
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
 - **Avgjort av fate-eier:**
   - **Gruppering (snitt 4):** Ja. Utlegget kan grupperes etter et felt, som `chain` i Wrapped, og kanter mellom gruppene vises annerledes. Snitt 4 er en fast del av noden.
-  - **#6:** #6 løses ikke i FOM-25. Det hører til en senere node for FateMonitor, sammen med `HasseCanvas` og spørsmålet om SVG uten `mmdc` og Chrome.
+  - **Feltet for gruppering (snitt 4):** Feltet gis til kommandoen, for eksempel `--group chain`. Gruppering er en måte å vise innholdet på, ikke en regel, så feltet står ikke i deklarasjonen.
+  - **#6:** #6 løses ikke i FOM-25, men i FOM-26, sammen med `HasseCanvas` og spørsmålet om SVG uten `mmdc` og Chrome.
 - **Spørsmål til fate-eier:**
   1. **Kommandoen og formatet, før snitt 2:** Egen kommando, for eksempel `fate content hasse`, eller en utvidelse av `fate hasse`? Tekst, `--mermaid` og `--json` som for plan-nodene?
   2. **Reduksjon, før snitt 2:** Hasse-reduksjon, der kanter som følger av andre ikke tegnes, eller alle kantene i `requires`, som `graphs.py` gjør i dag?
@@ -81,7 +82,7 @@ Hvert snitt med en regel eller en ny utdata har en rød test før koden.
   5. **Klasser, før snitt 3:** Skal boksene i Mermaid få klasse etter den effektive tilstanden (for eksempel `skisse`, `utkast`, `godkjent`), eller ingen klasse?
   6. **Filer uten gruppe, før snitt 4:** Hvor havner en fil som ikke har en verdi i feltet det grupperes etter: i en egen gruppe eller utenfor gruppene?
 - **Utenfor noden:**
-  - **FateMonitor og #6:** Visningen av forutsetningene i FateMonitor og #6 hører til en senere node for FateMonitor. Den noden må endre både `HasseLayout` og `HasseCanvas`:
+  - **FateMonitor og #6:** Visningen av forutsetningene i FateMonitor hører til en senere node for FateMonitor, og #6 hører til FOM-26. FOM-26 må endre både `HasseLayout` og `HasseCanvas`:
     - `HasseLayout` gir bare rang og rad. Den forsøker ikke å holde kantene korte eller å redusere kryssinger, og lange kanter får ingen mellompunkter.
     - `HasseCanvas` (`rects` og `draw(edges:)`) leser bare `layout.ranks`. Den tegner hver kant som en kurve fra midten av toppen på én boks til midten av bunnen på en annen.
     - En endring bare i `HasseLayout` gir derfor bare en ny rekkefølge innen hver rang. Kanten får ingen mellompunkter, og festepunktene spres ikke.
