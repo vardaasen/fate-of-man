@@ -85,6 +85,12 @@ enum MergeCommand {
         return outcome.ok ? 0 : 1
     }
 
+    /// `refs/heads/<gren>` og `<gren>` er samme gren.
+    private static func shortBranchName(_ name: String) -> String {
+        let prefix = "refs/heads/"
+        return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
+    }
+
     private static func execute(_ options: MergeOptions, runner: GitRunner) throws(GitError) -> MergeOutcome {
         guard let mainBranch = try runner.currentBranch() else {
             return .blocked(
@@ -93,10 +99,10 @@ enum MergeCommand {
             )
         }
 
-        guard options.source.branchName != mainBranch else {
+        guard shortBranchName(options.source.branchName) != mainBranch else {
             return .blocked(
                 reason: .sameBranch,
-                message: "grenen \(mainBranch) er sjekket ut selv; sjekk ut hovedgrenen før `fate merge \(mainBranch)`."
+                message: "\(mainBranch) er grenen som er sjekket ut, og `fate merge` fast-forwarder grenen som er sjekket ut; den må være hovedgrenen, ikke grenen som skal merges."
             )
         }
 
