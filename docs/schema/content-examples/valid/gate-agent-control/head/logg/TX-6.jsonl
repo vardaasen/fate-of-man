@@ -1,0 +1,7 @@
+{"actor": "owner", "action": "create", "id": "TX-6", "value": "utkast", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "owner", "action": "set", "id": "TX-6", "field": "reading_target", "value": 1, "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "owner", "action": "set", "id": "TX-6", "field": "state", "value": "til-kontroll", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "agent", "action": "set", "id": "TX-6", "field": "sources", "value": "kontrollert", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "agent", "action": "set", "id": "TX-6", "field": "source_type", "value": ["sekundær"], "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "agent", "action": "set", "id": "TX-6", "field": "style", "value": "ren", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "owner", "action": "set", "id": "TX-6", "field": "state", "value": "godkjent", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}

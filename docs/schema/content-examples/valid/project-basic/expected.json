@@ -1,0 +1,57 @@
+{
+  "edges": [
+    [
+      "TX-1",
+      "TX-2"
+    ],
+    [
+      "TX-2",
+      "TX-3"
+    ],
+    [
+      "TX-2",
+      "TX-4"
+    ]
+  ],
+  "standalone": [
+    "TX-5",
+    "TX-6"
+  ],
+  "content": {
+    "TX-1": {
+      "state": "godkjent",
+      "effective_state": "godkjent",
+      "reading_time": "innenfor"
+    },
+    "TX-2": {
+      "state": "til-kontroll",
+      "effective_state": "til-kontroll",
+      "reading_time": "innenfor"
+    },
+    "TX-3": {
+      "state": "godkjent",
+      "effective_state": "godkjent",
+      "reading_time": "innenfor"
+    },
+    "TX-4": {
+      "state": "til-kontroll",
+      "effective_state": "til-kontroll",
+      "reading_time": "innenfor"
+    },
+    "TX-5": {
+      "state": "skisse",
+      "effective_state": "skisse",
+      "reading_time": null
+    },
+    "TX-6": {
+      "state": "godkjent",
+      "effective_state": "til-kontroll",
+      "reading_time": "innenfor",
+      "stale": [
+        "state",
+        "sources",
+        "style"
+      ]
+    }
+  }
+}

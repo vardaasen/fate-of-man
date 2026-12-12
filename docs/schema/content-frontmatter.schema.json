@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fate of Man: frontmatter i en innholdsfil",
+  "description": "Den faste delen av filreglene CF-*: id-en. Resten av feltene deklareres av innholdstypen i fate-content.json og sjekkes etter CF1–CF4 i content.md.",
+  "type": "object",
+  "required": ["id"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$" }
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fate of Man: deklarasjon av fate-innhold (fate-content.json)",
+  "description": "Filreglene CD-* for fate-content.json. Reglene CD1–CD3, som krever oppslag mellom delene, står i content.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "log_dir", "types"],
+  "properties": {
+    "version": { "const": 1 },
+    "log_dir": { "$ref": "#/$defs/relDir" },
+    "types": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/contentType" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "value": { "type": "string", "pattern": "^[a-z0-9æøå][a-z0-9æøå-]*$" },
+    "values": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/value" } },
+    "relDir": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)*$"
+    },
+    "writers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["owner", "agent"] }
+    },
+    "contentType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dirs", "id_prefix", "fate_text", "fields", "states", "create", "forward", "backward", "regress"],
+      "properties": {
+        "dirs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/relDir" } },
+        "id_prefix": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*$" },
+        "fate_text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["heading"],
+          "properties": { "heading": { "type": "string", "pattern": "^#{1,6} [^ \\t].*[^ \\t]$|^#{1,6} [^ \\t]$" } }
+        },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/field" }
+        },
+        "states": { "$ref": "#/$defs/values" },
+        "create": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["states", "writers"],
+          "properties": {
+            "states": { "$ref": "#/$defs/values" },
+            "writers": { "$ref": "#/$defs/writers" },
+            "actor_field": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["field", "values"],
+              "properties": {
+                "field": { "$ref": "#/$defs/name" },
+                "values": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["owner", "agent"],
+                  "properties": { "owner": { "$ref": "#/$defs/value" }, "agent": { "$ref": "#/$defs/value" } }
+                }
+              }
+            }
+          }
+        },
+        "forward": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "$ref": "#/$defs/value" },
+              "to": { "$ref": "#/$defs/value" },
+              "requires": { "type": "array", "items": { "$ref": "#/$defs/clause" } }
+            }
+          }
+        },
+        "backward": { "enum": ["any_earlier", "none"] },
+        "regress": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/value" },
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "reading": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["words_per_minute", "tolerance_percent"],
+          "properties": {
+            "words_per_minute": { "type": "integer", "minimum": 1 },
+            "tolerance_percent": { "type": "integer", "minimum": 0, "maximum": 100 }
+          }
+        }
+      }
+    },
+    "clause": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "in"],
+            "properties": { "field": { "$ref": "#/$defs/name" }, "in": { "$ref": "#/$defs/values" } }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted"],
+            "properties": { "accepted": { "$ref": "#/$defs/name" } }
+          }
+        ]
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": ["kind"],
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["kind", "type"],
+          "properties": {
+            "kind": { "const": "plain" },
+            "type": { "enum": ["string", "integer"] },
+            "required": { "type": "boolean" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "target_types", "acyclic"],
+          "properties": {
+            "kind": { "const": "edge" },
+            "target_types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+            "acyclic": { "type": "boolean" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "writers"],
+          "properties": { "kind": { "const": "state" }, "writers": { "$ref": "#/$defs/writers" } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "type", "writers"],
+          "properties": {
+            "kind": { "const": "value" },
+            "type": { "enum": ["enum", "enum_list", "integer"] },
+            "values": { "$ref": "#/$defs/values" },
+            "writers": { "$ref": "#/$defs/writers" }
+          },
+          "if": { "properties": { "type": { "enum": ["enum", "enum_list"] } } },
+          "then": { "required": ["values"] },
+          "else": { "not": { "required": ["values"] } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "values", "reset", "writers"],
+          "properties": {
+            "kind": { "const": "control" },
+            "values": { "$ref": "#/$defs/values" },
+            "reset": { "$ref": "#/$defs/value" },
+            "writers": { "$ref": "#/$defs/writers" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "values", "from"],
+          "properties": {
+            "kind": { "const": "computed" },
+            "values": { "const": ["innenfor", "under", "over"] },
+            "from": { "$ref": "#/$defs/name" }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "controls", "writers"],
+          "properties": {
+            "kind": { "const": "accepted" },
+            "controls": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+            "writers": { "$ref": "#/$defs/writers" }
+          }
+        }
+      ]
+    }
+  }
+}

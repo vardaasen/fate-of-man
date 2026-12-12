@@ -1,0 +1,3 @@
+{"actor": "owner", "action": "create", "id": "TX-1", "value": "utkast"}
+{"actor": "owner", "action": "set", "id": "TX-1", "field": "reading_target", "value": 1, "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}
+{"actor": "owner", "action": "set", "id": "TX-1", "field": "state", "value": "til-kontroll", "text_hash": "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"}

@@ -1,0 +1,3 @@
+{"actor": "agent", "action": "create", "id": "TX-2", "value": "utkast", "text_hash": "sha256:2a11390f543b48e3e4054be59b46f290e009422fd9a93dd811bf62e945f63b0d"}
+{"actor": "owner", "action": "set", "id": "TX-2", "field": "reading_target", "value": 1, "text_hash": "sha256:2a11390f543b48e3e4054be59b46f290e009422fd9a93dd811bf62e945f63b0d"}
+{"actor": "owner", "action": "set", "id": "TX-2", "field": "state", "value": "til-kontroll", "text_hash": "sha256:2a11390f543b48e3e4054be59b46f290e009422fd9a93dd811bf62e945f63b0d"}

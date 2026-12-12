@@ -1,0 +1,7 @@
+{"actor": "owner", "action": "create", "id": "TX-3", "value": "utkast", "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "owner", "action": "set", "id": "TX-3", "field": "reading_target", "value": 1, "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "owner", "action": "set", "id": "TX-3", "field": "state", "value": "til-kontroll", "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "agent", "action": "set", "id": "TX-3", "field": "sources", "value": "kontrollert", "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "agent", "action": "set", "id": "TX-3", "field": "source_type", "value": ["sekundær"], "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "agent", "action": "set", "id": "TX-3", "field": "style", "value": "ren", "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
+{"actor": "owner", "action": "set", "id": "TX-3", "field": "state", "value": "godkjent", "text_hash": "sha256:9c8ba87c6f230e645a98f5068c045665ce68bd3d0b5e7ee5f9afaf64ce3b031b"}
