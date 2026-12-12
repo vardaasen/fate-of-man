@@ -350,6 +350,13 @@ struct ContentCheckerTests {
         #expect(try Self.ctRules(none) == [.ct2])
     }
 
+    /// En tom logg har ingen første hendelse som er `create`.
+    @Test func ct1TomLogg() throws {
+        let project = try Self.basic()
+        try project.write("logg/TX-2.jsonl", "")
+        #expect(try Self.ctRules(project) == [.ct1])
+    }
+
     @Test func ct1BareÉnCreate() throws {
         let project = try Self.basic()
         try Self.append(project, "TX-2", action: "create", value: "\"utkast\"")

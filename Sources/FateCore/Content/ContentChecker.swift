@@ -96,7 +96,7 @@ public enum ContentChecker {
         for (id, file) in graph.byId.sorted(by: { $0.key < $1.key }) {
             guard let log = okLogs[id], let hash = file.hash else { continue }
             let replay = ContentReplay(type: file.type, events: log.events, current: hash, normalized: file.normalized)
-            let ct = replay.check(file: log.path)
+            let ct = replay.check(file: log.path, id: id)
             diagnostics += ct
             guard ct.isEmpty else { continue }
             replays[id] = replay

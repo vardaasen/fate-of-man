@@ -259,7 +259,7 @@ Kanten *a* → *b* betyr at *b* har *a* i `requires`: leseren må ha lest *a* f�
 
 ### Avspillingen av loggen (CT)
 Loggen spilles av fra start. For hver hendelse *e* gjelder:
-- **CT1:** Den første hendelsen er `create`, og det er bare én `create`.
+- **CT1:** Den første hendelsen er `create`, og det er bare én `create`. En tom logg bryter CT1, fordi den ikke har noen første hendelse.
 - **CT2:** Tilstanden er lovlig:
   - `create` har `value` i `create.states`.
   - `set` av `state` går fra den effektive tilstanden ved `e.text_hash` til en tilstand som er et steg i `forward`, eller til en tidligere tilstand når `backward` er `any_earlier`.
@@ -335,7 +335,7 @@ Oppslaget gjelder bare eksemplene. I et prosjekt ligger deklarasjonen alltid i r
 | CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
 | CE-*, CE1–CE3 | `valid/project-basic/` | `invalid/CE-missing-text-hash/`, `CE1-id-mismatch/`, `CE2-missing-log/`, `CE3-no-final-newline/` |
 | CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-self-loop/` |
-| CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
+| CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT1-empty-log/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
 | CP1 | `valid/project-basic/` (`TX-6`: tilbakegang er ikke brudd) | `invalid/CP1-projection-mismatch/` |
 | CB0–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/`, `valid/gate-cb0-no-declaration/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB0-declaration-changed/`, `CB0-declaration-deleted/`, `CB0-declaration-created/`. En symlenket deklarasjon lages av testen. |
 | `text_hash` | `valid/project-basic/` (avtrykkene i loggene) og testvektorene over | – |

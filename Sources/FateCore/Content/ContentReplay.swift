@@ -91,8 +91,11 @@ struct ContentReplay {
     }
 
     /// CT1–CT5, med én diagnose per hendelse som bryter en regel.
-    func check(file: String) -> [ContentDiagnostic] {
+    func check(file: String, id: String) -> [ContentDiagnostic] {
         var out: [ContentDiagnostic] = []
+        guard !events.isEmpty else {
+            return [ContentDiagnostic(rule: .ct1, file: file, id: id, message: "loggen er tom; den første hendelsen må være create")]
+        }
         for (i, e) in events.enumerated() {
             func add(_ rule: ContentRule, _ message: String) {
                 out.append(ContentDiagnostic(rule: rule, file: file, id: e.id, line: e.line, message: message))
