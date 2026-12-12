@@ -209,6 +209,7 @@ For et felt av slaget `computed` med `from: f` og `reading: {words_per_minute: w
   - `innenfor` når `n · 100 ≥ t · w · (100 − p)` og `n · 100 ≤ t · w · (100 + p)`
   - `under` når `n · 100 < t · w · (100 − p)`
   - `over` ellers
+- **Store tall:** Produktene regnes eksakt. Et produkt som er større enn det største heltallet implementasjonen har, er større enn `n · 100`, så kontrollen gir et svar og krasjer ikke. Et heltall i loggen som er større enn 2⁶³ − 1, følger ikke skjemaet (CE-*).
 
 I Wrapped er `w = 200` og `p = 20`. Eksemplene bruker `w = 20`, så korte tekster kan være `innenfor` et mål på ett minutt.
 

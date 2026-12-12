@@ -69,9 +69,35 @@ struct ContentReplay {
         guard let reading = type.reading else { return "innenfor" }
         let n = FateText.words(normalized)
         let w = reading.wordsPerMinute, p = reading.tolerancePercent
-        if n * 100 < target * w * (100 - p) { return "under" }
-        if n * 100 <= target * w * (100 + p) { return "innenfor" }
+        // Målet kommer fra loggen og `w` fra deklarasjonen, så produktene kan bli større enn `Int`.
+        // Alle faktorene er ≥ 0, og et produkt som ikke får plass, er større enn `n · 100`.
+        let words = Self.product([n, 100])
+        let lower = Self.product([target, w, 100 - p])
+        let upper = Self.product([target, w, 100 + p])
+        if Self.less(words, lower) { return "under" }
+        if !Self.less(upper, words) { return "innenfor" }
         return "over"
+    }
+
+    /// Produktet av ikke-negative heltall, eller `nil` når det ikke får plass i `Int`.
+    static func product(_ factors: [Int]) -> Int? {
+        if factors.contains(0) { return 0 }
+        var result = 1
+        for f in factors {
+            let (r, overflow) = result.multipliedReportingOverflow(by: f)
+            if overflow { return nil }
+            result = r
+        }
+        return result
+    }
+
+    /// `a < b`, der `nil` er større enn alle heltall.
+    static func less(_ a: Int?, _ b: Int?) -> Bool {
+        switch (a, b) {
+        case (let a?, let b?): a < b
+        case (_?, nil): true
+        case (nil, _): false
+        }
     }
 
     func satisfied(_ clause: [ContentRequirement], _ prior: ArraySlice<ContentEvent>, at hash: TextHash) -> Bool {

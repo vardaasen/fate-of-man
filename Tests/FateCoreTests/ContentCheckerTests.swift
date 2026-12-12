@@ -452,6 +452,25 @@ struct ContentCheckerTests {
         #expect(try approve(target: 3) == [.ct3])
     }
 
+    /// Store heltall i loggen eller deklarasjonen gir et svar, ikke overflyt (krasj).
+    @Test func lesetidenFlyterIkkeOver() throws {
+        for target in ["9000000000000000000", "\(Int.max)"] {
+            let project = try Self.basic()
+            try Self.append(project, "TX-2", field: "reading_target", value: target)
+            let report = try project.check()
+            #expect(report.files.first { $0.id == "TX-2" }?.readingTime == "under", "\(target)")
+        }
+        let fast = try Self.basic(declaration: Self.textType { type in
+            type["reading"] = ["words_per_minute": Int.max, "tolerance_percent": 100]
+        })
+        try Self.append(fast, "TX-2", field: "reading_target", value: "\(Int.max)")
+        #expect(try fast.check().files.first { $0.id == "TX-2" }?.readingTime == "innenfor")
+        // Et heltall utenfor Int er ikke en gyldig hendelse.
+        let huge = try Self.basic()
+        try Self.append(huge, "TX-2", field: "reading_target", value: "99999999999999999999")
+        #expect(try huge.rules() == [.ceSchema])
+    }
+
     @Test func ct5HeltallOgLister() throws {
         let project = try Self.basic()
         try Self.append(project, "TX-2", field: "reading_target", value: "\"lang\"")
