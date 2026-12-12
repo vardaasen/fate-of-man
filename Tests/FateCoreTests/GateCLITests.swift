@@ -591,6 +591,30 @@ struct GateCLITests {
         #expect(try repo.git(["branch", "--show-current"]) == "feat/same")
     }
 
+    @Test func sammeGrenGjelderFulltRefNavnOgHovedgrenenSelv() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        let mainOID = try repo.commit("init")
+
+        // 1. `fate merge main` med main sjekket ut: meldingen forutsetter ikke at en annen gren er hovedgrenen.
+        let main = try runFate(["merge", "main", "--repo", repo.path])
+        #expect(main.exitCode == 1, "stdout: \(main.stdout)")
+        #expect(main.stdout.hasPrefix("BLOKKERT [same-branch]"))
+        #expect(!main.stdout.contains("sjekk ut hovedgrenen før"))
+        #expect(main.stdout.contains("grenen som er sjekket ut"))
+
+        // 2. Fullt ref-navn til grenen som er sjekket ut.
+        try repo.git(["checkout", "-q", "-b", "feat/same"])
+        try repo.write("Sources/Same.swift", "let same = true\n")
+        let sameOID = try repo.commit("arbeid")
+        let full = try runFate(["merge", "refs/heads/feat/same", "--repo", repo.path, "--json"])
+        #expect(full.exitCode == 1)
+        let env = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(full.stdout.utf8))
+        #expect(env.data.block_reason == "same-branch")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == sameOID)
+        #expect(try repo.git(["rev-parse", "main"]) == mainOID)
+    }
+
     @Test func mergeBlokkererNarIngentingErAMerge() throws {
         // Planen er ugyldig, så `fate gate` avviser også et tomt spenn. Grunnen må likevel
         // være nothing-to-merge: sjekken kommer før gate.
