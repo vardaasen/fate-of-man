@@ -22,6 +22,7 @@ struct InitOptions: Equatable {
 /// En kommando som er tolket fra argv.
 enum Command: Equatable {
     case check(path: String, format: OutputFormat)
+    case contentCheck(root: String, format: OutputFormat)
     case front(path: String, format: OutputFormat)
     case hasse(path: String, format: OutputFormat)
     case scan(repo: String, format: OutputFormat, pool: String?, profile: String?)
@@ -47,6 +48,8 @@ enum Arguments {
 
     Bruk:
       fate check [plan-katalog|fil] [--json]        F og I1; for en katalog også G1–G5 (standard: plan)
+      fate content check [repo] [--json]            Kontrollen av fate-innhold (CL, CD, CF, CE, CG, CT, CP i
+                                                    docs/schema/content.md) i et øyeblikksbilde (standard: .)
       fate front [plan-katalog] [--json]            Eligible og Executable
       fate hasse [plan-katalog] [--json|--mermaid]  Hasse-kanter og topologisk rekkefølge
       fate scan [repo] [--json] [--pool <katalog>] [--profile <navn>]
@@ -100,6 +103,17 @@ enum Arguments {
         case "check":
             let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json"])
             return .check(path: path, format: format)
+        case "content":
+            guard rest.first == "check" else {
+                throw UsageError(message: rest.first.map { "ukjent underkommando `\($0)` for `content`" }
+                    ?? "`content` krever en underkommando (check)")
+            }
+            let args = Array(rest.dropFirst())
+            guard args.filter({ $0 == "--json" }).count <= 1 else {
+                throw UsageError(message: "--json er gitt flere ganger for `content check`")
+            }
+            let (path, format) = try pathAndFormat("content check", args, allowed: ["--json"])
+            return .contentCheck(root: args.contains(where: { !$0.hasPrefix("-") }) ? path : ".", format: format)
         case "front":
             let (path, format) = try pathAndFormat(sub, rest, allowed: ["--json"])
             return .front(path: path, format: format)

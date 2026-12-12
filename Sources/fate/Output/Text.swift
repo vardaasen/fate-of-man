@@ -27,6 +27,45 @@ enum TextOutput {
         return lines.joined(separator: "\n")
     }
 
+    /// `fate content check`: én linje per innholdsfil med bruddene under, så bruddene uten fil
+    /// (deklarasjonen, logger uten fil og sykler) og til slutt en oppsummering. Tekst fra
+    /// prosjektet renses for kontrolltegn.
+    static func contentCheck(_ report: ContentReport) -> String {
+        var lines: [String] = []
+        var shown = Set<Int>()
+        let diagnostics = Array(report.diagnostics.enumerated())
+        func line(_ d: ContentDiagnostic) -> String {
+            let at = d.line.map { " (linje \($0))" } ?? ""
+            let file = d.file.map { "\($0): " } ?? ""
+            return TextCell.sanitize("      [\(d.rule.rawValue)] \(file)\(d.message)\(at)")
+        }
+        for file in report.files {
+            let mine = diagnostics.filter { _, d in d.file == file.path || (file.id != nil && d.id == file.id) }
+            shown.formUnion(mine.map(\.offset))
+            var head = "\(file.ok ? "ok  " : "FEIL")  \(file.path)  \(file.id ?? "–")"
+            if let state = file.state {
+                head += "  \(state)"
+                if let effective = file.effectiveState, effective != state { head += ", effektivt \(effective)" }
+            }
+            if let time = file.readingTime { head += "  lesetid \(time)" }
+            if !file.stale.isEmpty { head += "  stale: \(file.stale.joined(separator: ", "))" }
+            lines.append(TextCell.sanitize(head))
+            lines += mine.map { line($0.element) }
+        }
+        let rest = diagnostics.filter { !shown.contains($0.offset) }
+        for (file, group) in Dictionary(grouping: rest, by: { $0.element.file ?? "" }).sorted(by: { $0.key < $1.key }) {
+            lines.append(TextCell.sanitize("FEIL  \(file.isEmpty ? "grafregler" : file)"))
+            lines += group.map { line($0.element) }
+        }
+        let rules = report.rulesChecked.map(\.rawValue).joined(separator: ", ")
+        var summary = "\(report.files.count) filer, \(report.diagnostics.count) brudd (regler: \(rules))"
+        if !report.rulesSkipped.isEmpty {
+            summary += "; ikke sjekket: \(report.rulesSkipped.map(\.rawValue).joined(separator: ", "))"
+        }
+        lines.append(summary)
+        return lines.joined(separator: "\n")
+    }
+
     /// Brukes av front/hasse når katalogen ikke består reglene.
     static func invalid(_ report: CheckReport) -> String {
         (["Plan-katalogen bryter reglene; kjør `fate check` for detaljer:"] + report.diagnostics.map(diagnosticLine))

@@ -51,6 +51,22 @@ struct JSONGoldenTests {
         try Self.compare(name, exitCode: res.exitCode, stdout: res.stdout)
     }
 
+    /// `fate content check --json` på eksempler for fate-innhold, kopiert til en midlertidig katalog
+    /// med den felles deklarasjonen, og kjørt fra kopien så stiene blir relative.
+    static let contentCases: [(name: String, example: String)] = [
+        ("content-check-valid-project-basic", "valid/project-basic"),
+        ("content-check-invalid-CT3-requirements-unmet", "invalid/CT3-requirements-unmet"),
+        ("content-check-invalid-CD1-undeclared-state", "invalid/CD1-undeclared-state"),
+    ]
+
+    @Test(arguments: contentCases.map(\.name))
+    func innhold(_ name: String) throws {
+        let example = try #require(Self.contentCases.first { $0.name == name }?.example)
+        let temp = try ContentExamples.copy(contentExamplesDir.appending(path: example), useShared: true)
+        let res = try fate(["content", "check", "--json"], cwd: temp.url.appending(path: "project").path(percentEncoded: false))
+        try Self.compare(name, exitCode: res.exitCode, stdout: res.stdout)
+    }
+
     /// `fate scan` på et lite repo med én ugyldig node, så både `plan_invalid` og
     /// `diagnostics` er med.
     @Test func scanMedUgyldigPlan() throws {

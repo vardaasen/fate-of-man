@@ -1,0 +1,53 @@
+exit: 1
+{
+  "command" : "content check",
+  "data" : {
+    "edges" : [
+
+    ],
+    "files" : [
+
+    ],
+    "rules_checked" : [
+      "CL1",
+      "CD-*",
+      "CD1",
+      "CD2",
+      "CD3"
+    ],
+    "rules_skipped" : [
+      "CF-*",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CE-*",
+      "CE1",
+      "CE2",
+      "CE3",
+      "CG1",
+      "CG2",
+      "CG3",
+      "CT1",
+      "CT2",
+      "CT3",
+      "CT4",
+      "CT5",
+      "CP1"
+    ],
+    "standalone" : [
+
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "fate-content.json",
+      "id" : null,
+      "line" : null,
+      "message" : "types.text.forward[1].to: tilstanden `klar` står ikke i states",
+      "rule" : "CD1"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}

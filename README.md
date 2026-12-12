@@ -40,6 +40,7 @@ swift test
 | Kommando | Hva den gjør |
 | :--- | :--- |
 | `fate check` | Validerer nodene mot skjemaet: feltene, I1 og grafreglene G1–G5. |
+| `fate content check` | Kontrollerer fate-innhold i et prosjekt mot deklarasjonen `fate-content.json`: filene, loggene, kantene og overgangene (CL–CP i `docs/schema/content.md`). |
 | `fate front` | Viser fate-fronten: nodene som er `executable`, og resten av dem som er `eligible`. |
 | `fate hasse` | Viser Hasse-kantene og den topologiske rekkefølgen, også som Mermaid. |
 | `fate scan` | Skanner et repo uten å skrive: de fem `layer`-ene, `contract_drift`, _Avoid_-termer og profil. |
@@ -57,6 +58,6 @@ swift test
 - [`docs/kontrollflyt-5-lag.md`](./docs/kontrollflyt-5-lag.md): de fem `layer`-ene og om hvert håndheves som `myk_regel` eller `hard_port`.
 - [`docs/decisions.md`](./docs/decisions.md): arkitekturbeslutningene (ADR).
 - [`docs/schema/`](./docs/schema/plan-node.md): frontmatter-skjemaet for nodene, med fixtures.
-- [`docs/schema/content.md`](./docs/schema/content.md): skjemaet for fate-innhold ved siden av `plan/` (for eksempel tekstene i et skriveprosjekt), med hendelsesloggen og fixtures. Kontrollen kommer i FOM-13 snitt 3.
+- [`docs/schema/content.md`](./docs/schema/content.md): skjemaet for fate-innhold ved siden av `plan/` (for eksempel tekstene i et skriveprosjekt), med hendelsesloggen og fixtures. `fate content check` kjører kontrollen.
 - [`docs/research/`](./docs/research/): kildemateriale, ikke regler. Blant annet seks retninger i agentisk koding: spesifikasjonsdrevet utvikling, context engineering, graf-minne og utviklerhåndverk, harness-runtime og AppSec, tilstandsmaskiner og orkestrering, og koordinering av flere agenter.
 - [`pool/README.md`](./pool/README.md): hva poolen inneholder og hva hver profil kopierer.

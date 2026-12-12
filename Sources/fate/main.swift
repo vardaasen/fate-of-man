@@ -59,6 +59,22 @@ func run(_ args: [String]) -> Int32 {
         }
         return report.ok ? 0 : 1
 
+    case .contentCheck(let root, let format):
+        let report: ContentReport
+        do throws(ReadError) {
+            report = try ContentChecker.check(root: root)
+        } catch {
+            printError(TextCell.sanitize("fate: \(error.path): \(error.message)"))
+            return 2
+        }
+        if format == .json {
+            print(JSONOutput.render(Envelope(command: "content check", ok: report.ok,
+                                             diagnostics: report.diagnostics, data: ContentCheckData(report))))
+        } else {
+            print(TextOutput.contentCheck(report))
+        }
+        return report.ok ? 0 : 1
+
     case .front(let path, let format):
         return withGraph("front", path, format, json: { FrontData($0) }, text: TextOutput.front)
 

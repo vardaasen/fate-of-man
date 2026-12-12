@@ -3,14 +3,24 @@ import Foundation
 
 /// Felles JSON-konvolutt for alle kommandoer (`fate/v1`). Stabil og Nushell-vennlig:
 /// `fate front --json | from json | get data.executable`.
-struct Envelope<Data: Encodable>: Encodable {
+struct Envelope<Diag: Encodable, Data: Encodable>: Encodable {
     let schema = "fate/v1"
     let command: String
     let ok: Bool
-    let diagnostics: [Diagnostic]
+    let diagnostics: [Diag]
     let data: Data
 
     private enum CodingKeys: String, CodingKey { case schema, command, ok, diagnostics, data }
+}
+
+extension Envelope where Diag == Diagnostic {
+    /// For kommandoer med plan-diagnoser, eller ingen (`diagnostics: []`).
+    init(command: String, ok: Bool, diagnostics: [Diagnostic], data: Data) {
+        self.command = command
+        self.ok = ok
+        self.diagnostics = diagnostics
+        self.data = data
+    }
 }
 
 /// Én node som rad i en tabell. Alle felt finnes i hver rad.
@@ -39,6 +49,57 @@ struct NodeSummary: Encodable {
         dependsOn = node.dependsOn.ids
         tools = node.tools.tools
         file = graph.path(id)!
+    }
+}
+
+/// `fate content check --json`: filene, kantene og de enkeltstående id-ene. Alle felt finnes i
+/// hver rad; tomme felt er `null`.
+struct ContentCheckData: Encodable {
+    struct File: Encodable {
+        let r: ContentFileResult
+
+        private enum CodingKeys: String, CodingKey {
+            case path, id, type, state, stale, ok
+            case effectiveState = "effective_state"
+            case readingTime = "reading_time"
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(r.path, forKey: .path)
+            try c.encode(r.id, forKey: .id)
+            try c.encode(r.type, forKey: .type)
+            try c.encode(r.state, forKey: .state)
+            try c.encode(r.effectiveState, forKey: .effectiveState)
+            try c.encode(r.readingTime, forKey: .readingTime)
+            try c.encode(r.stale, forKey: .stale)
+            try c.encode(r.ok, forKey: .ok)
+        }
+    }
+
+    struct Edge: Encodable {
+        let from: String
+        let to: String
+    }
+
+    let files: [File]
+    let edges: [Edge]
+    let standalone: [String]
+    let rulesChecked: [ContentRule]
+    let rulesSkipped: [ContentRule]
+
+    private enum CodingKeys: String, CodingKey {
+        case files, edges, standalone
+        case rulesChecked = "rules_checked"
+        case rulesSkipped = "rules_skipped"
+    }
+
+    init(_ report: ContentReport) {
+        files = report.files.map(File.init)
+        edges = report.edges.map { Edge(from: $0.from, to: $0.to) }
+        standalone = report.standalone
+        rulesChecked = report.rulesChecked
+        rulesSkipped = report.rulesSkipped
     }
 }
 

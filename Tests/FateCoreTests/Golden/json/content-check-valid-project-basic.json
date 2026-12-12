@@ -1,0 +1,133 @@
+exit: 0
+{
+  "command" : "content check",
+  "data" : {
+    "edges" : [
+      {
+        "from" : "TX-1",
+        "to" : "TX-2"
+      },
+      {
+        "from" : "TX-2",
+        "to" : "TX-3"
+      },
+      {
+        "from" : "TX-2",
+        "to" : "TX-4"
+      }
+    ],
+    "files" : [
+      {
+        "effective_state" : "godkjent",
+        "id" : "TX-1",
+        "ok" : true,
+        "path" : "tekster/TX-1.md",
+        "reading_time" : "innenfor",
+        "stale" : [
+
+        ],
+        "state" : "godkjent",
+        "type" : "text"
+      },
+      {
+        "effective_state" : "til-kontroll",
+        "id" : "TX-2",
+        "ok" : true,
+        "path" : "tekster/TX-2.md",
+        "reading_time" : "innenfor",
+        "stale" : [
+
+        ],
+        "state" : "til-kontroll",
+        "type" : "text"
+      },
+      {
+        "effective_state" : "godkjent",
+        "id" : "TX-3",
+        "ok" : true,
+        "path" : "tekster/TX-3.md",
+        "reading_time" : "innenfor",
+        "stale" : [
+
+        ],
+        "state" : "godkjent",
+        "type" : "text"
+      },
+      {
+        "effective_state" : "til-kontroll",
+        "id" : "TX-4",
+        "ok" : true,
+        "path" : "tekster/TX-4.md",
+        "reading_time" : "innenfor",
+        "stale" : [
+
+        ],
+        "state" : "til-kontroll",
+        "type" : "text"
+      },
+      {
+        "effective_state" : "skisse",
+        "id" : "TX-5",
+        "ok" : true,
+        "path" : "tekster/TX-5.md",
+        "reading_time" : null,
+        "stale" : [
+
+        ],
+        "state" : "skisse",
+        "type" : "text"
+      },
+      {
+        "effective_state" : "til-kontroll",
+        "id" : "TX-6",
+        "ok" : true,
+        "path" : "tekster/TX-6.md",
+        "reading_time" : "innenfor",
+        "stale" : [
+          "sources",
+          "state",
+          "style"
+        ],
+        "state" : "godkjent",
+        "type" : "text"
+      }
+    ],
+    "rules_checked" : [
+      "CL1",
+      "CD-*",
+      "CD1",
+      "CD2",
+      "CD3",
+      "CF-*",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CE-*",
+      "CE1",
+      "CE2",
+      "CE3",
+      "CG1",
+      "CG2",
+      "CG3",
+      "CT1",
+      "CT2",
+      "CT3",
+      "CT4",
+      "CT5",
+      "CP1"
+    ],
+    "rules_skipped" : [
+
+    ],
+    "standalone" : [
+      "TX-5",
+      "TX-6"
+    ]
+  },
+  "diagnostics" : [
+
+  ],
+  "ok" : true,
+  "schema" : "fate/v1"
+}

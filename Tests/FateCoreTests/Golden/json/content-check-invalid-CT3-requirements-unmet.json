@@ -1,0 +1,72 @@
+exit: 1
+{
+  "command" : "content check",
+  "data" : {
+    "edges" : [
+
+    ],
+    "files" : [
+      {
+        "effective_state" : null,
+        "id" : "TX-1",
+        "ok" : false,
+        "path" : "tekster/TX-1.md",
+        "reading_time" : null,
+        "stale" : [
+
+        ],
+        "state" : null,
+        "type" : "text"
+      }
+    ],
+    "rules_checked" : [
+      "CL1",
+      "CD-*",
+      "CD1",
+      "CD2",
+      "CD3",
+      "CF-*",
+      "CF1",
+      "CF2",
+      "CF3",
+      "CF4",
+      "CE-*",
+      "CE1",
+      "CE2",
+      "CE3",
+      "CG1",
+      "CG2",
+      "CG3",
+      "CT1",
+      "CT2",
+      "CT3",
+      "CT4",
+      "CT5",
+      "CP1"
+    ],
+    "rules_skipped" : [
+
+    ],
+    "standalone" : [
+
+    ]
+  },
+  "diagnostics" : [
+    {
+      "file" : "logg/TX-1.jsonl",
+      "id" : "TX-1",
+      "line" : 4,
+      "message" : "kravet sources i [kontrollert, gjelder-ikke] for til-kontroll → godkjent er ikke oppfylt",
+      "rule" : "CT3"
+    },
+    {
+      "file" : "logg/TX-1.jsonl",
+      "id" : "TX-1",
+      "line" : 4,
+      "message" : "kravet style i [ren] eller accepted har style for til-kontroll → godkjent er ikke oppfylt",
+      "rule" : "CT3"
+    }
+  ],
+  "ok" : false,
+  "schema" : "fate/v1"
+}
