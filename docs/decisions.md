@@ -125,9 +125,13 @@
   - Begge blir taktiske noder i snitt 4, med `approved: false`.
 - **Konsekvenser:**
   - `plan-node.md` og kontrollen av plan-noder er uendret. Fate-innhold har ingen `depends_on`, `eligible`, `executable` eller fate-front.
-  - FOM-13 snitt 3 lander kontrollen av et øyeblikksbilde (CD–CP i `content.md`). CB-reglene krever diff-motoren i `fate gate` og bygges i en egen taktisk node eller i FOM-14, som avhenger av både FOM-13 og FOM-16.
+  - FOM-13 snitt 3 lander kontrollen av et øyeblikksbilde (CD–CP i `content.md`). CB-reglene (CB0–CB5) krever diff-motoren i `fate gate` og bygges i en egen taktisk node, «fate gate for innhold», som avhenger av FOM-13 og FOM-16. Noden opprettes i snitt 4 med `approved: false`. De legges ikke i FOM-14.
   - FOM-14 kan bygge på `fate_text` (hva som er fate-eiers tekst) og `writers` (hvem som kan sette hvert felt). Tilbakerulling til en tidligere godkjent tekst lukkes der, ikke av avtrykket.
   - Felt av slaget `plain` og `edge` (for eksempel `requires`) står i frontmatter og vernes ikke av CB-reglene. Om agenten skal kunne endre dem på en fate-agentgren, avgjøres i FOM-14 eller i noden for Hasse-utlegg.
   - Fate-eier setter ikke lenger tilstanden ved å redigere frontmatter. Hendelsen legges til i loggen, for hånd på hovedgrenen til en skrivevei i `fate` eller FateMonitor finnes. Skriveveien er en senere node.
   - Wrapped må gjøres til et git-repo, dele kildestatusen i `sources` og `source_type`, gi lesetiden nytt navn (`reading_target`), få `fate-content.json` og en logg per tekst, og flytte «Berører:» til `touches` når den noden kommer. `scripts/graphs.py` kan bli tynnere: tegningen blir igjen, og kontrollen flyttes inn i Fate.
   - Nye begreper står i [`begreper.md`](./begreper.md#innhold).
+  - **_Avoid_-radene hører til FOM-13 snitt 3**, sammen med endringen i `AvoidTermTests`, som låser tabellen ord for ord:
+    - «fingeravtrykk» om `text_hash`, til forskjell fra `FileFingerprint`
+    - «node» om innhold
+    - «overgang» om bindetekst
