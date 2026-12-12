@@ -633,6 +633,33 @@ struct GateCLITests {
         #expect(try repo.git(["rev-parse", "HEAD"]) == mainOID)
     }
 
+    @Test func mergeBlokkererGrenSomAlleredeErIHovedgrenen() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        _ = try repo.commit("init")
+
+        // feat/old merges inn, og hovedgrenen får en commit etterpå (som når status: done committes).
+        try repo.git(["checkout", "-q", "-b", "feat/old"])
+        try repo.write("Sources/Old.swift", "let old = true\n")
+        _ = try repo.commit("gammelt arbeid")
+        try repo.git(["checkout", "-q", "main"])
+        try repo.git(["merge", "-q", "--ff-only", "feat/old"])
+        try repo.write("Notes.md", "etter merge\n")
+        let mainOID = try repo.commit("hovedgrenen går videre")
+
+        let text = try runFate(["merge", "feat/old", "--repo", repo.path])
+        #expect(text.exitCode == 1, "stdout: \(text.stdout)")
+        #expect(text.stdout.hasPrefix("BLOKKERT [nothing-to-merge]"))
+        #expect(!text.stdout.contains("rebase"))
+
+        let json = try runFate(["merge", "feat/old", "--repo", repo.path, "--json"])
+        #expect(json.exitCode == 1)
+        let env = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(json.stdout.utf8))
+        #expect(env.data.status == "blocked")
+        #expect(env.data.block_reason == "nothing-to-merge")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainOID)
+    }
+
     // MARK: - pre-merge-commit og GIT_DIR-rensing (FOM-17 Snitt 2)
 
     @Test func preMergeCommitHookGodtarLovligOgAvviserUlovligMerge() throws {
