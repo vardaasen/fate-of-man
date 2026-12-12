@@ -90,7 +90,7 @@ Hvert snitt med en regel har eksempler i `docs/schema/content-examples/` og en r
         - *Kontrakten:* Endret liste og endret bindetekst gir samme tilbakegang, og skillet fra tabellen «Rute» forsvinner.
         - *Gaten:* Den trenger ikke noe nytt utover CB5 for det felles avtrykket.
   3. **Nøstede ruter, før snitt 2:** Hvor dypt kan ruter nøstes? Er en sykel mellom ruter et brudd?
-  4. **Merknader, før snitt 3:** Hva skjer når en forutsetning mangler i ruten eller kommer senere i den (beslutning 5)? Utgangspunktet er en merknad. Hvordan vises merknader i `fate content check`, i tekst og i JSON, og påvirker de exit-koden?
+  4. **Merknader, før snitt 3:** Hva skjer når en forutsetning mangler i ruten eller kommer senere i den (beslutning 5)? Utgangspunktet er en merknad. Hvordan vises merknader i `fate content check`, i tekst og i JSON, og påvirker de exit-koden? Skal feltet for merknader i JSON utelates når det er tomt? Da er golden-filene i snitt 3 uendret.
   5. **Samme tekst flere ganger, før snitt 4:** Er det en merknad (beslutning 6), og telles lesetiden hver gang?
   6. **Lesetiden, før snitt 5:** Telles bindeteksten med i rutens lesetid? Hva er lesetiden for en tekst som ennå ikke har noen ord?
   7. **Bindeteksten, før snitt 6:** Er bindeteksten rutens `fate_text`, under én overskrift eller én per mellomrom? Hva blir det nye navnet på `overganger-skrevet` (beslutning 7)?
