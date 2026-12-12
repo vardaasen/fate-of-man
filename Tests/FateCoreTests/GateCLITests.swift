@@ -546,6 +546,51 @@ struct GateCLITests {
         #expect(usageErr.exitCode == 2)
     }
 
+    // MARK: - samme gren og ingenting å merge (FOM-20 snitt 1)
+
+    @Test func mergeBlokkererGrenenSomErSjekketUt() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        _ = try repo.commit("init")
+        let clone = try ClonedGitRepo(from: repo)
+
+        try repo.git(["checkout", "-q", "-b", "feat/same"])
+        try repo.write("Sources/Same.swift", "let same = true\n")
+        let sameOID = try repo.commit("arbeid på agentgrenen")
+
+        // 1. Lokal gren: agentgrenen selv er sjekket ut.
+        let text = try runFate(["merge", "feat/same", "--repo", repo.path])
+        #expect(text.exitCode == 1, "stdout: \(text.stdout)")
+        #expect(text.stdout.hasPrefix("BLOKKERT [same-branch]"))
+        #expect(text.stdout.contains("hovedgrenen"))
+        #expect(!text.stdout.contains("MERGED"))
+
+        let json = try runFate(["merge", "feat/same", "--repo", repo.path, "--json"])
+        #expect(json.exitCode == 1)
+        let env = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(json.stdout.utf8))
+        #expect(!env.ok)
+        #expect(env.data.status == "blocked")
+        #expect(env.data.block_reason == "same-branch")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == sameOID)
+
+        // 2. --from: grenen i klonen har samme navn som grenen som er sjekket ut.
+        try clone.git(["checkout", "-q", "-b", "feat/same"])
+        try clone.write("Sources/Other.swift", "let other = true\n")
+        _ = try clone.commit("arbeid i klonen")
+
+        let fromText = try runFate(["merge", "feat/same", "--from", clone.path, "--repo", repo.path])
+        #expect(fromText.exitCode == 1, "stdout: \(fromText.stdout)")
+        #expect(fromText.stdout.hasPrefix("BLOKKERT [same-branch]"))
+
+        let fromJSON = try runFate(["merge", "feat/same", "--from", clone.path, "--repo", repo.path, "--json"])
+        #expect(fromJSON.exitCode == 1)
+        let fromEnv = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(fromJSON.stdout.utf8))
+        #expect(fromEnv.data.status == "blocked")
+        #expect(fromEnv.data.block_reason == "same-branch")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == sameOID)
+        #expect(try repo.git(["branch", "--show-current"]) == "feat/same")
+    }
+
     // MARK: - pre-merge-commit og GIT_DIR-rensing (FOM-17 Snitt 2)
 
     @Test func preMergeCommitHookGodtarLovligOgAvviserUlovligMerge() throws {
