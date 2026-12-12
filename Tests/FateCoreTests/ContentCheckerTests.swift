@@ -318,4 +318,72 @@ struct ContentCheckerTests {
         try Self.setRequires(strict, "TX-1", "[TX-3]")
         #expect(try strict.rules() == [.cg3])
     }
+
+    // MARK: CT
+
+    /// Avtrykket i den første hendelsen i loggen for `id`.
+    static func hash(in project: ContentProject, _ id: String) throws -> String {
+        let log = try String(contentsOf: project.root.appending(path: "logg/\(id).jsonl"), encoding: .utf8)
+        return try #require(log.firstMatch(of: /sha256:[0-9a-f]{64}/)).output.description
+    }
+
+    /// Legger en hendelse til loggen for `id`, med avtrykket av teksten nå.
+    static func append(_ project: ContentProject, _ id: String, actor: String = "owner", action: String = "set",
+                       field: String? = nil, value: String) throws {
+        let hash = try Self.hash(in: project, id)
+        let fieldPart = field.map { "\"field\": \"\($0)\", " } ?? ""
+        let line = "{\"actor\": \"\(actor)\", \"action\": \"\(action)\", \"id\": \"\(id)\", \(fieldPart)\"value\": \(value), \"text_hash\": \"\(hash)\"}\n"
+        let url = project.root.appending(path: "logg/\(id).jsonl")
+        try project.write("logg/\(id).jsonl", try String(contentsOf: url, encoding: .utf8) + line)
+    }
+
+    static func ctRules(_ project: ContentProject) throws -> Set<ContentRule> {
+        try project.rules().filter { $0.group == .ct }
+    }
+
+    @Test func ct2BakoverBareMedAnyEarlier() throws {
+        let project = try Self.basic()
+        try Self.append(project, "TX-2", field: "state", value: "\"utkast\"")
+        #expect(try Self.ctRules(project) == [])
+        let none = try Self.basic(declaration: Self.textType { $0["backward"] = "none" })
+        try Self.append(none, "TX-2", field: "state", value: "\"utkast\"")
+        #expect(try Self.ctRules(none) == [.ct2])
+    }
+
+    @Test func ct1BareÉnCreate() throws {
+        let project = try Self.basic()
+        try Self.append(project, "TX-2", action: "create", value: "\"utkast\"")
+        #expect(try Self.ctRules(project) == [.ct1])
+    }
+
+    @Test func ct4FeltSomIkkeSettesMedHendelse() throws {
+        for field in ["reading_time", "title", "requires", "tone"] {
+            let project = try Self.basic()
+            try Self.append(project, "TX-2", field: field, value: "\"innenfor\"")
+            #expect(try Self.ctRules(project) == [.ct4], "\(field)")
+        }
+    }
+
+    /// Kravene til `godkjent` regnes med den effektive lesetiden ved avtrykket av teksten nå.
+    @Test func ct3Lesetiden() throws {
+        func approve(target: Int) throws -> Set<ContentRule> {
+            let project = try Self.basic()
+            try Self.append(project, "TX-2", field: "reading_target", value: "\(target)")
+            try Self.append(project, "TX-2", actor: "agent", field: "sources", value: "\"kontrollert\"")
+            try Self.append(project, "TX-2", actor: "agent", field: "style", value: "\"ren\"")
+            try Self.append(project, "TX-2", field: "state", value: "\"godkjent\"")
+            return try Self.ctRules(project)
+        }
+        #expect(try approve(target: 1) == [])
+        #expect(try approve(target: 3) == [.ct3])
+    }
+
+    @Test func ct5HeltallOgLister() throws {
+        let project = try Self.basic()
+        try Self.append(project, "TX-2", field: "reading_target", value: "\"lang\"")
+        #expect(try Self.ctRules(project) == [.ct5])
+        let list = try Self.basic()
+        try Self.append(list, "TX-2", actor: "agent", field: "source_type", value: "[\"ukjent\"]")
+        #expect(try Self.ctRules(list) == [.ct5])
+    }
 }

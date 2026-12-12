@@ -89,12 +89,20 @@ public enum ContentChecker {
         let graph = ContentGraphCheck.check(files)
         diagnostics += graph.diagnostics
 
+        // CT, per logg som består CE, og der innholdsfilen består CF (den første med id-en).
+        let okLogs = Dictionary(uniqueKeysWithValues: logs.filter(\.ok).map { ($0.id, $0) })
+        for (id, file) in graph.byId.sorted(by: { $0.key < $1.key }) {
+            guard let log = okLogs[id], let hash = file.hash else { continue }
+            let replay = ContentReplay(type: file.type, events: log.events, current: hash, normalized: file.normalized)
+            diagnostics += replay.check(file: log.path)
+        }
+
         let results = files.map {
             ContentFileResult(path: $0.path, id: $0.id, type: $0.type.name, state: nil, effectiveState: nil,
                               readingTime: nil, stale: [], ok: $0.ok)
         }
         return ContentReport(diagnostics: diagnostics, files: results, edges: graph.edges, standalone: [],
-                             groupsChecked: [.cl, .cd, .cf, .ce, .cg])
+                             groupsChecked: [.cl, .cd, .cf, .ce, .cg, .ct])
     }
 
     /// Navnene sortert byte for byte (UTF-8), så rekkefølgen ikke avhenger av Unicode-sortering.
