@@ -116,10 +116,11 @@ enum MergeCommand {
             targetOID = try runner.fetchBranch(from: source, branch: branch)
         }
 
-        guard targetOID != expectedMainOID else {
+        // Samme commit eller en forfar til hovedgrenen: grenen har ingen commits utover den.
+        guard try !runner.isAncestor(targetOID, of: expectedMainOID) else {
             return .blocked(
                 reason: .nothingToMerge,
-                message: "agentgrenen \(options.source.branchName) (\(targetOID.short)) peker på samme commit som \(mainBranch); ingenting å merge."
+                message: "agentgrenen \(options.source.branchName) (\(targetOID.short)) har ingen commits utover \(mainBranch) (\(expectedMainOID.short)); ingenting å merge."
             )
         }
 
