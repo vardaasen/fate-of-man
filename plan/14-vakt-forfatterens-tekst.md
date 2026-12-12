@@ -4,7 +4,7 @@ title: "Vakten skiller arbeid på en node fra endringer i forfatterens tekst"
 level: tactical
 status: backlog
 approved: false
-depends_on: ["FOM-13", "FOM-16"]
+depends_on: ["FOM-13", "FOM-16", "FOM-21"]
 tools: ["read", "edit", "bash"]
 ---
 

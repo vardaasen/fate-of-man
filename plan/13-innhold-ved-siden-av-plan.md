@@ -33,7 +33,7 @@ Målet for FOM-13 er å lande kontrakten slik at et prosjekt kan deklarere innho
      - `golden` defineres for seg: lagret utdata fra CLI-en som ny kode må gi likt (engelsk faguttrykk: golden files).
      - «fixture» føres inn i _Avoid_-tabellen sammen med radene fra ADR-006, og byttes ut i dokumentene. `FixtureFileTests` får et navn som stemmer med `examples`.
 Oppfølgingsnodene fra punkt 3 og 4 under Mål og fra ADR-006 lages med `approved: false`, én node per snitt, så hvert snitt har én ting revisoren kan vurdere. Noden for gaten kommer først, fordi loggene ikke er vernet på en fate-agentgren før CB-reglene finnes.
-- [ ] **Snitt 4: Noden «fate gate for innhold».** CB0–CB5 fra `docs/schema/content.md`, bygd på diff-motoren i `fate gate`, med de 12 eksemplene som venter i `content-examples/`. Avhenger av FOM-13 og FOM-16 (ADR-006). Issue #31 om kataloger som mangler, nevnes i noden som beslektet.
+- [x] **Snitt 4: Noden «fate gate for innhold».** CB0–CB5 fra `docs/schema/content.md`, bygd på diff-motoren i `fate gate`, med de 12 eksemplene som venter i `content-examples/`. Avhenger av FOM-13 og FOM-16 (ADR-006). Issue #31 om kataloger som mangler, nevnes i noden som beslektet.
 - [ ] **Snitt 5: Noden for kobling fra plan-noder til innhold.** Det valgfrie feltet `touches` med id-er og grafregelen for det (beslutning 4).
 - [ ] **Snitt 6: Noden for ruter.** Ordnede lister med tekst-id-er, nøstede ruter, tilstandene for ruter, tilbakegang når en tekst går tilbake, og spørsmålene som er utsatt i beslutning 5–7.
 - [ ] **Snitt 7: Noden for Hasse-utlegg av forutsetninger.** Nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående.

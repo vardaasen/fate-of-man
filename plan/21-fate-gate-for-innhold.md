@@ -70,9 +70,9 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - **Beslektede issues:** De nevnes her, men løses ikke i noden.
   - **#31:** `fate content check` gir exit 0 med 0 filer når en deklarert katalog mangler. Gaten leser de samme katalogene fra git-trærne, så svaret på #31 gjelder også kontrollen av `head` i snitt 7.
   - **#33:** Hvilken gren er hovedgrenen i `fate merge`? `fate gate` får hovedgrenen med `--main`, men `fate merge` bruker grenen som er sjekket ut. CB-reglene vurderer `base`, og den følger av hovedgrenen.
-- **Spørsmål til fate-eier:**
-  - **Regelnavn, før snitt 1:** Hvilket navn får CB-reglene i `GateRule` og JSON? `CB0`–`CB5`, som i `content.md`, eller kebab-case som de andre gate-reglene, for eksempel `protect-approved`?
-  - **Kontrollen av `head`, før snitt 7:** Gir et brudd på CL–CP i `head` en egen `GateRule` per regel, eller én regel med `ContentRule` i meldingen?
+- **Avgjort av fate-eier:**
+  - **Regelnavn (snitt 1):** CB-reglene heter `CB0`–`CB5` i `GateRule` og i JSON, som i `content.md`, i eksempelnavnene og som id-ene i `fate check plan` (F, I1, G1 …). Navnene i kebab-case gjelder bare de eksisterende gate-reglene.
+  - **Brudd i `head` (snitt 7):** Et brudd på CL–CP i `head` er én `GateRule` som bærer `ContentRule` som verdi, ikke ett tilfelle per regel og ikke regelen i meldingsteksten (AGENTS.md §3). I JSON skrives regelen som id-en i `content.md`, for eksempel `CL1` eller `CT2`.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
