@@ -37,11 +37,13 @@ public enum ContentChecker {
         var files: [ParsedContentFile] = []
         for type in declaration.types {
             for dir in type.dirs {
-                if project.isSymbolicLink(dir) {
-                    diagnostics.append(ContentDiagnostic(rule: .cl1, file: dir, message: "katalogen er en symlenke"))
+                switch try lookupDirectory(dir, in: project) {
+                case .missing: continue
+                case .symlink(let at):
+                    diagnostics.append(ContentDiagnostic(rule: .cl1, file: at, message: "katalogen `\(dir)` går gjennom en symlenke"))
                     continue
+                case .found: break
                 }
-                guard project.kind(of: dir) == .directory else { continue }
                 for name in try sortedNames(project.list(dir)) where name.utf8.count > 3 && name.hasSuffix(".md") {
                     let path = "\(dir)/\(name)"
                     if project.isSymbolicLink(path) {
@@ -58,9 +60,11 @@ public enum ContentChecker {
         // CL1 og CE: loggene.
         var logs: [ParsedContentLog] = []
         let logDir = declaration.logDir
-        if project.isSymbolicLink(logDir) {
-            diagnostics.append(ContentDiagnostic(rule: .cl1, file: logDir, message: "loggkatalogen er en symlenke"))
-        } else if project.kind(of: logDir) == .directory {
+        switch try lookupDirectory(logDir, in: project) {
+        case .missing: break
+        case .symlink(let at):
+            diagnostics.append(ContentDiagnostic(rule: .cl1, file: at, message: "loggkatalogen `\(logDir)` går gjennom en symlenke"))
+        case .found:
             for name in try sortedNames(project.list(logDir)) where name.utf8.count > 6 && name.hasSuffix(".jsonl") {
                 let path = "\(logDir)/\(name)"
                 if project.isSymbolicLink(path) {
@@ -131,6 +135,26 @@ public enum ContentChecker {
             return ContentDiagnostic(rule: .cp1, file: file.path, id: file.id, line: entry.line,
                                      message: "`\(entry.key)` er \(written?.display ?? "ugyldig") i frontmatter, men \(logged) i loggen")
         }
+    }
+
+    enum DirectoryLookup: Equatable {
+        case found
+        case missing
+        /// Leddet (stien fra roten) som er en symlenke.
+        case symlink(at: String)
+    }
+
+    /// Finner en katalog i `dirs` eller `log_dir` ledd for ledd fra roten: hvert ledd må stå i
+    /// katalogen over med nøyaktig de samme bytene, og ingen av dem kan være en symlenke (CL1).
+    static func lookupDirectory(_ path: String, in project: some RepoReader) throws(ReadError) -> DirectoryLookup {
+        var prefix = ""
+        for part in path.split(separator: "/").map(String.init) {
+            guard try project.list(prefix).contains(where: { sameBytes($0, part) }) else { return .missing }
+            prefix = prefix.isEmpty ? part : "\(prefix)/\(part)"
+            if project.isSymbolicLink(prefix) { return .symlink(at: prefix) }
+            guard project.kind(of: prefix) == .directory else { return .missing }
+        }
+        return .found
     }
 
     /// Navnene sortert byte for byte (UTF-8), så rekkefølgen ikke avhenger av Unicode-sortering.

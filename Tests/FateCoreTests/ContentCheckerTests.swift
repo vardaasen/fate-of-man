@@ -264,6 +264,54 @@ struct ContentCheckerTests {
         #expect(try project.rules() == [.cl1, .ce2])
     }
 
+    /// Skissen med tekstene i `sub/tekster` og loggene i `sub/logg`, der `sub` er en symlenke
+    /// til `ekte`. Begge katalogene i deklarasjonen har da en symlenke i et mellomledd.
+    static func sketchBehindLink(dirs: String, logDir: String) throws -> ContentProject {
+        let decl = try Self.declaration { decl in
+            decl["log_dir"] = logDir
+            var types = decl["types"] as! [String: Any]
+            var text = types["text"] as! [String: Any]
+            text["dirs"] = [dirs]
+            types["text"] = text
+            decl["types"] = types
+        }
+        let project = try ContentProject(declaration: decl)
+        try project.write("ekte/tekster/TX-5.md", Self.sketchText)
+        try project.write("ekte/logg/TX-5.jsonl", Self.sketchLog)
+        try FileManager.default.createSymbolicLink(at: project.root.appending(path: "sub"),
+                                                   withDestinationURL: project.root.appending(path: "ekte"))
+        return project
+    }
+
+    @Test func cl1SymlenkeIMellomleddForDirs() throws {
+        let project = try Self.sketchBehindLink(dirs: "sub/tekster", logDir: "ekte/logg")
+        #expect(try project.rules() == [.cl1, .ce2])
+        #expect(try project.check().diagnostics.first { $0.rule == .cl1 }?.file == "sub")
+    }
+
+    @Test func cl1SymlenkeIMellomleddForLogDir() throws {
+        let project = try Self.sketchBehindLink(dirs: "ekte/tekster", logDir: "sub/logg")
+        #expect(try project.rules() == [.cl1, .ce2])
+    }
+
+    @Test func utenSymlenkeBestårUnderkatalogene() throws {
+        let project = try Self.sketchBehindLink(dirs: "ekte/tekster", logDir: "ekte/logg")
+        #expect(try project.rules() == [])
+    }
+
+    /// `Tekster/` og `Logg/` er ikke `tekster` og `logg`, heller ikke på et filsystem som ikke
+    /// skiller store og små bokstaver.
+    @Test func katalogeneFinnesBareMedNøyaktigNavn() throws {
+        let upperTexts = try Self.sketch()
+        try FileManager.default.moveItem(at: upperTexts.root.appending(path: "tekster"),
+                                         to: upperTexts.root.appending(path: "Tekster"))
+        #expect(try upperTexts.rules() == [.ce2])
+        let upperLogs = try Self.sketch()
+        try FileManager.default.moveItem(at: upperLogs.root.appending(path: "logg"),
+                                         to: upperLogs.root.appending(path: "Logg"))
+        #expect(try upperLogs.rules() == [.ce2])
+    }
+
     // MARK: CG
 
     /// En kopi av `valid/project-basic` med `declaration` som deklarasjon.

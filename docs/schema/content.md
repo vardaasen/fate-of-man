@@ -215,13 +215,13 @@ I Wrapped er `w = 200` og `p = 20`. Eksemplene bruker `w = 20`, så korte tekste
 ## Regler
 
 ### Vanlige filer (CL)
-- **CL1:** `fate-content.json`, katalogene i `dirs` og `log_dir`, hver innholdsfil og hver logg er en vanlig fil eller katalog, ikke en symlenke. I git er en fil modus `100644` eller `100755`, ikke `120000`. En symlenket deklarasjon stopper kontrollen. En symlenket innholdsfil eller logg sjekkes ikke videre og har ingen id. Den andre halvdelen av paret gir da også CE2, som når en fil feiler CF-*. En test for CL1 med én regel bruker derfor en innholdsfil uten logg, eller en logg uten innholdsfil.
+- **CL1:** `fate-content.json`, katalogene i `dirs` og `log_dir` med hvert ledd i stien (`sub` i `sub/tekster`), hver innholdsfil og hver logg er en vanlig fil eller katalog, ikke en symlenke. I git er en fil modus `100644` eller `100755`, ikke `120000`. En symlenket deklarasjon stopper kontrollen. En symlenket innholdsfil eller logg sjekkes ikke videre og har ingen id. Den andre halvdelen av paret gir da også CE2, som når en fil feiler CF-*. En test for CL1 med én regel bruker derfor en innholdsfil uten logg, eller en logg uten innholdsfil.
 
 Et eksempel kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` gjør den til en vanlig fil med lenkemålet som innhold. Testene for CL1 i snitt 3, og for CB0 i noden «fate gate for innhold», lager derfor symlenken selv, i en midlertidig katalog eller et midlertidig git-repo.
 
 ### Filene leses fra git-trærne
 - **I `fate gate`** leses `base` og `head` fra git-trærne, slik `GateEngine` leser `plan/`, og ikke fra arbeidstreet. Stiene sammenlignes byte for byte. `Fate-Content.json` er derfor ikke deklarasjonen, selv om APFS ikke skiller mellom store og små bokstaver og ikke kan ha begge i arbeidstreet. En symlenke er i et git-tre bare lenkemålet, med modus `120000`.
-- **Kontrollen av et øyeblikksbilde** finner filene ved å liste katalogene og sammenligne navnene byte for byte, ikke ved å åpne en sti. Slik finner den heller ikke `Fate-Content.json` som `fate-content.json`.
+- **Kontrollen av et øyeblikksbilde** finner filene ved å liste katalogene og sammenligne navnene byte for byte, ikke ved å åpne en sti. Slik finner den heller ikke `Fate-Content.json` som `fate-content.json`. Katalogene i `dirs` og `log_dir` slås opp på samme måte, ledd for ledd fra roten, så `Tekster/` ikke blir funnet som `tekster`.
 
 ### Deklarasjonen (CD)
 - **CD-*:** `fate-content.json` følger `content-types.schema.json`.
