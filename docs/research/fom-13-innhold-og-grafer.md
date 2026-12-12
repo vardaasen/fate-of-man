@@ -8,7 +8,7 @@ Forslag til kontrakt for FOM-13 snitt 1. Dette er kildemateriale, ikke regler: i
 - Issue #3 (med kommentaren om krav til tilstander, kontroller, overganger og eierskap), #13, #24 (med kommentaren om rydding) og #26.
 - `docs/schema/plan-node.md`, `docs/begreper.md`, `docs/decisions.md` og `docs/research/triagering-3-agenter.md`.
 - Wrapped-prosjektet: alle 34 filer i `noder/`, alle 7 i `ruter/`, alle 17 i `plan/`, `scripts/graphs.py` og CLAUDE.md. Tallene om Wrapped under er talt fra filene, ikke hentet fra issuene.
-- RailTrack: AGENTS.md (reglene 1–11), `plan/` (RT-06 og RT-20), `docs/02b-brukerreiser.md`, `docs/03-systemdokumentasjon.md`, `docs/00b-begreps-og-kodekart.md`, `docs/01-kundemote.md` (begynnelsen), `docs/progress.md` (søk) og kildene til hjelpediagrammene i `backlog/` (fremdrifts-Hasse som Mermaid, brukerflyt og systemdesign).
+- RailTrack: AGENTS.md (reglene 1–11), `plan/` (RT-06 og RT-20), `docs/02b-brukerreiser.md`, `docs/03-systemdokumentasjon.md`, `docs/00b-begreps-og-kodekart.md`, `docs/01-kundemote.md` (beslutningskartet), `backlog/brukerflyt.md` og linje 91 i `docs/05-oppfolgingsmote.md` (fra et søk, resten av filen er ikke lest), `docs/progress.md` (søk) og kildene til hjelpediagrammene i `backlog/` (fremdrifts-Hasse som Mermaid, brukerflyt og systemdesign).
 - Doorstop, et verktøy for krav som tekstfiler, i dokumentasjonen på doorstop.readthedocs.io (sidene om `item`, `document` og `tree`).
 
 **Gjengitt fra andre, ikke lest selv:**
@@ -61,16 +61,16 @@ Forslag til kontrakt for FOM-13 snitt 1. Dette er kildemateriale, ikke regler: i
 - **Diagram som kode:** Hjelpediagrammene er Mermaid i Markdown (`flowchart`, `stateDiagram-v2`, `erDiagram`), gjort om til PNG for rapporten. De ligger i `docs/` og i en mappe i `backlog/` som ikke er versjonert. Hvilket verktøy som laget PNG-ene, er ikke kontrollert. I Wrapped er det `mmdc`.
 - **Fire slags diagrammer:**
   - Fremdrifts-Hasse (planen, nedenfra og opp, med fargeklasser for ferdig, på fronten og venter).
-  - Beslutningskart fra kundemøtet: Hasse-form med nivåene N0–N2, og nodetilstandene «avklart», «utelukket» og «åpen» merket ✓, – og ?.
+  - Beslutningskart fra kundemøtet: Hasse-form med nivåene N0–N3 og en sidenode (P), og nodetilstandene «avklart», «utelukket» og «åpen» merket ✓, – og ?.
   - Brukerreiser og use-cases (`UJ-01`–`UJ-06`, `UC-L1`–`UC-L4`).
   - Arkitektur: komponenter, tilstandsmaskinen for avvik og ER-modellen.
 - **Id-er og sporbarhet:** Alt viktig har faste id-er (`BR-*`, `FR-*`, `END-*`, `UJ-*`, `UC-L*`, `TC-*`, `ADR-*`, `AVV-*`, `KI-*`). Hver brukerreise har en linje «Kravsporing: BR-…, FR-…», altså kanter fra innhold til innhold i fritekst, slik «Berører:» er i Wrapped.
 - **Diagrammene styrte:**
   - Regel 10 i RailTrack sier at diagrammene er «ledende, ikke etterarbeid», og at ingen UI-endring implementeres før brukerreisen og diagrammet «er på plass og godkjent».
-  - Dokumentet har en versjon i toppen (1.0 → 1.2), og endringer kom gjennom endringsbestillinger (`END-01`–`03`) før koding. Det er tilbakegang: diagrammet ble endret, og godkjenningen ble gitt på nytt.
+  - Brukerflyten har versjon i toppen: 1.0 i `backlog/brukerflyt.md` og 1.2 i `docs/02b-brukerreiser.md` («ledende brukerflyt oppdatert etter oppfølgingsmøte 2 med `END-01`, `END-02` og `END-03`, *før* implementasjon»). Endringene kom altså gjennom endringsbestillinger før koding. Det er tilbakegang: diagrammet ble endret, og godkjenningen ble gitt på nytt.
   - Dette står i motsetning til #13, der diagrammene er «hjelpemidler som ikke styrer noe».
 - **Håndtegnet mot generert:** Fremdrifts-Hasse ble først skrevet for hånd i Mermaid med fargeklasser. RT-20 krever at diagrammet lages på nytt fra `fate hasse --mermaid`, med presiseringen at «`plan/` er eneste kilde til sannhet». Et håndtegnet diagram av noe som finnes som data, drev bort fra dataene.
-- **Regler med nummer:** RailTrack viser til reglene med nummer («før koding (Regel 10)»). Det er regel-id-er uten at noen kontroll leser dem. Triageringen fant 10 regler i prosa og ingen hard port (variant E).
+- **Regler med nummer:** RailTrack viser til reglene med nummer («før koding (Regel 10)» i `docs/05-oppfolgingsmote.md`). Det er regel-id-er uten at noen kontroll leser dem. Triageringen fant 10 regler i prosa og ingen hard port (variant E).
 
 ### Doorstop (lest)
 - Ett element per fil (YAML, eller Markdown med frontmatter), med id = prefiks + tall fra filnavnet, og dokumenter med `parent`.
@@ -85,18 +85,19 @@ Ordbruken følger `docs/begreper.md`: identifikatoren er begrepet der den finnes
 | Foreslått begrep | Slag | Definisjon | Merknad |
 | :--- | :--- | :--- | :--- |
 | fate-innhold | fate-begrep | Filer med id, kanter og tilstander som ikke er arbeid: ingen `executable`, ingen `depends_on`, ingen fate-front | «innhold» alene er for vanlig til å bli en snevrere term |
-| innholdstype | fate-begrep, blir identifikator (`content_type`) med koden | En deklarert sort fate-innhold, med egne felt, kanter, tilstander og overganger. I Wrapped: tekst og rute | Kan skilles fra `level` og `layer` |
+| fate-innholdstype | fate-begrep, blir identifikator (`content_type`) med koden | En deklarert sort fate-innhold, med egne felt, kanter, tilstander og overganger. I Wrapped: tekst og rute | Kan skilles fra `level` og `layer` |
 | `forutsetter` / forutsetning | faguttrykk (relasjon), identifikator i Wrapped | *B* forutsetter *A* når leseren må ha lest *A* før *B*. Ikke arbeidsrekkefølge | Må ikke gjenbruke `depends_on`, fordi `eligible` og `executable` bygger på den |
-| rute | fate-begrep, blir identifikator | Ordnet liste med id-er (tekster eller andre ruter) i lesefølge | En rute er ikke en kant i forutsetningsgrafen, men en sekvens |
+| fate-rute | fate-begrep, blir identifikator | Ordnet liste med id-er (tekster eller andre ruter) i lesefølge | En rute er ikke en kant i forutsetningsgrafen, men en sekvens |
 | `tilstand` | identifikator (i innholdstypen) | Der innholdet står i sin egen tilstandsmaskin | Skilles fra `status` på `node` |
 | overgang | faguttrykk | Et lovlig steg i tilstandsmaskinen, med krav og en eier | **Kollisjon:** #3 bruker «overganger» også om teksten *mellom* tekstene i en rute (`overganger-skrevet`). Forslag: kall den teksten «bindetekst», og la overgang bety bare tilstandsovergang, som i `plan-node.md` |
-| tilbakegang | fate-begrep, fate-tilbakegang | En overgang bakover som *følger av* en endring (teksten eller en tekst i ruten er endret), ikke av en handling fra fate-eier | Det som skiller innhold fra `node`, som aldri går tilbake fra `done` |
+| fate-tilbakegang | fate-begrep | En overgang bakover som *følger av* en endring (teksten eller en tekst i ruten er endret), ikke av en handling fra fate-eier | Det som skiller innhold fra `node`, som aldri går tilbake fra `done` |
 | kontroll | identifikator i innholdstypen (`kilder`, `stil`, `lesetid`) | En vurdering av innholdet som agenten eller maskinen setter, og som slutter å gjelde når innholdet endres | |
 | `godtatt` | identifikator | Liste over kontroller der fate-eier har godtatt avviket som kontrollen viser nå | Ikke det samme som `approved` (lov til å arbeide) eller `godkjent` (se under) |
 | `godkjent` (tilstand) | identifikator i innholdstypen | Sluttilstanden der fate-eier har godtatt innholdet etter kontrollene | Nærmere `done` enn `approved`. _Avoid_-raden om «godkjent» gjelder ja fra en agent; her setter bare fate-eier den, og ordet brukes bare som identifikator |
-| fate-fingeravtrykk | fate-begrep | SHA-256 av innholdets tekst, lagret når en kontroll ble satt. Avvik betyr at kontrollen ikke gjelder lenger | Fra Doorstop sitt `reviewed` |
-| kobling fra node til innhold | fate-begrep, fate-kobling; blir identifikator (`touches`) med koden | At en `node` i `plan/` berører bestemte id-er i fate-innholdet | Erstatter «Berører:» i brødteksten |
-| eier av et felt | fate-begrep | Hvem som kan sette feltet: fate-eier, agent eller maskin (beregnes og lagres ikke) | I Wrapped er forfatteren fate-eier, så kontrakten trenger ikke en egen forfatterrolle |
+| fate-tekstavtrykk | fate-begrep | SHA-256 av fate-teksten (se fate-tekst), lagret sammen med hver vurdering: agentens kontroller og fate-eiers `tilstand` og `godtatt`. En vurdering med et annet avtrykk enn teksten har nå, gjelder ikke | Fra Doorstop sitt `reviewed`. Ikke det samme som fingeravtrykket i `PlanWriter` (ADR-003 og ADR-004, typen `FileFingerprint`, for eksempel `FileCheck.fingerprint`), som er SHA-256 av hele filen i minnet for stale-vern ved skriving og aldri lagres i filen |
+| fate-tekst | fate-begrep | Den delen av en fil i fate-innholdet som er fate-eiers tekst, slik fate-innholdstypen deklarerer den (i Wrapped: delen under `## Tekst`; i en rute: bindetekstene). Grunnlaget for fate-tekstavtrykk, ordtallet til `lesetid` og vakten i FOM-14 | Resten av filen er frontmatter eller metadata med egne felteiere |
+| fate-kobling (fra node til innhold) | fate-begrep; blir identifikator (`touches`) med koden | At en `node` i `plan/` berører bestemte id-er i fate-innholdet | Erstatter «Berører:» i brødteksten |
+| fate-felteier | fate-begrep | Hvem som kan sette feltet: fate-eier, agent eller maskin (beregnes og lagres ikke) | I Wrapped er forfatteren fate-eier, så kontrakten trenger ikke en egen forfatterrolle |
 
 ## 2. Tilstander og overganger
 
@@ -111,37 +112,57 @@ Tilstandene og kontrollene er de fra #3. Det nye her er hvem som setter hva, utt
 | `utkast → til-kontroll` | – | fate-eier |
 | `til-kontroll → godkjent` | `kilder ∈ {kontrollert, gjelder-ikke}`, `stil == ren` eller `stil ∈ godtatt`, `lesetid == innenfor` eller `lesetid ∈ godtatt` | fate-eier |
 | hvilken som helst → tidligere | – | fate-eier |
-| `godkjent → til-kontroll` (tilbakegang) | Teksten er endret etter kontroll (fingeravtrykket stemmer ikke) | maskin, som følge av endringen |
+| `godkjent → til-kontroll` (tilbakegang) | Teksten er endret etter at fate-eier satte `godkjent` (avtrykket på `tilstand` stemmer ikke) | maskin, som følge av endringen |
 
 | Felt | Eier | Ved endring av teksten |
 | :--- | :--- | :--- |
-| `tilstand` | fate-eier (agenten bare ved bestilt opprettelse) | `godkjent` → `til-kontroll` |
+| `tilstand` (med avtrykk fra `til-kontroll`) | fate-eier (agenten bare ved bestilt opprettelse) | `godkjent` → `til-kontroll` |
 | `skrevet-av` | agent ved opprettelse; fate-eier setter `forfatter` eller `begge` | uendret |
 | `kildetype`, `kilder`, `stil` | agent | `kilder` og `stil` → `ukontrollert` |
-| `godtatt`, `lesetid-mål` | fate-eier | `godtatt` tømmes |
+| `godtatt` (med avtrykk) | fate-eier | `godtatt` tømmes |
+| `lesetid-mål` | fate-eier | uendret |
 | `lesetid` | maskin (beregnes, lagres ikke) | beregnes på nytt |
 
 ### Rute
+
+Rutene er en taktisk oppfølgingsnode etter FOM-13 (`plan/13`, punkt 3 under Mål), ikke en del av kontrakten i snitt 2. Tabellen er med som grunnlag for den noden og for å vise at kontrakten kan bære dem.
 
 | Fra → til | Krav | Hvem |
 | :--- | :--- | :--- |
 | (ny) → `forslag` | – | agent eller fate-eier |
 | `forslag → rekkefølge-bestemt` | – | fate-eier |
 | `rekkefølge-bestemt → overganger-skrevet` | Bindetekstene finnes | fate-eier |
-| `overganger-skrevet → godkjent` | Alle tekstene i ruten, også i underruter, er `godkjent`, og kontrollene av bindetekstene er oppfylt som for tekster | fate-eier |
-| `godkjent → overganger-skrevet` (tilbakegang) | Bindetekstene er endret, eller en tekst i ruten har gått tilbake | maskin |
-| `→ rekkefølge-bestemt` (tilbakegang) | Tekstlisten eller rekkefølgen er endret | maskin |
+| `overganger-skrevet → godkjent` | Alle tekstene i ruten, også i underruter, er `godkjent`. Kontrollene av bindetekstene er oppfylt etter de samme vilkårene som for tekster. Rutens `lesetid` (summen av tekstene og bindetekstene) er `innenfor` mot rutens `lesetid-mål`, eller `lesetid ∈ godtatt` | fate-eier |
+| `godkjent → overganger-skrevet` (tilbakegang) | En tekst i ruten har gått tilbake | maskin |
+| `godkjent → overganger-skrevet` (tilbakegang) | Bindetekstene er endret. I tillegg blir kontrollene av bindetekstene `ukontrollert`, og `godtatt` tømmes | maskin |
+| `overganger-skrevet` eller `godkjent` → `rekkefølge-bestemt` (tilbakegang) | Tekstlisten eller rekkefølgen er endret. En rute i `forslag` eller `rekkefølge-bestemt` blir stående | maskin |
+
+### Hva som er fate-eiers tekst
+FOM-14 (`plan/14`) avhenger av at kontrakten sier både hvor innholdet ligger og hva i filen som er forfatterens tekst. Det må derfor stå i fate-innholdstypen:
+- **Fate-teksten** er en deklarert del av filen. I Wrapped er det delen under `## Tekst` for en tekst, og bindetekstene for en rute. Den har ingen egen seksjon i rutene ennå; de har bare `## Lesefølge`.
+- **Frontmatter** har felt med hver sin felteier (tabellen over).
+- **Metadata i brødteksten:** En tekst i Wrapped har seks punkter før `## Tekst`: Lesetid, Sentralt problem, Karakterer, Belegg, Fra dagens tekst og Kildestatus. De er verken fate-tekst eller frontmatter i dag. Forslag:
+  - Kildestatus blir `kilder` og `kildetype` i frontmatter.
+  - Lesetid blir `lesetid-mål`.
+  - Sentralt problem, Karakterer, Belegg og Fra dagens tekst blir enten frontmatter-felt med fate-eier som eier, eller notater uten eier som ikke telles med i avtrykket.
+  - Valget er spørsmål 12.
+- **Ordtallet** til `lesetid`, avtrykket og vakten i FOM-14 regnes av fate-teksten alene. Ellers ville en endring i Belegg nullstille kildekontrollen og telle med i lesetiden.
 
 ### Hvordan tilbakegangen oppdages
 Overgangene kan, som for plan-noder, ikke sjekkes fra ett øyeblikksbilde. Tre måter:
 
-1. **Fate-fingeravtrykk i filen (anbefalt):** Når agenten setter `kilder` eller `stil`, lagres SHA-256 av teksten sammen med kontrollen. `fate check` ser i ett øyeblikksbilde at fingeravtrykket ikke stemmer, og rapporterer kontrollene som utgått og tilstanden som tilbakegått.
+1. **Fate-tekstavtrykk i filen (anbefalt):** Hver vurdering lagres med avtrykket av fate-teksten den ble gjort på. Det gjelder agentens kontroller (`kilder`, `stil`) og like mye fate-eiers egne vurderinger: `tilstand` fra `til-kontroll` og fremover, og `godtatt`. En vurdering gjelder bare når avtrykket er lik avtrykket av teksten nå. `fate check` ser det i ett øyeblikksbilde.
+   - **Hvorfor også fate-eiers vurderinger:** Har bare kontrollene avtrykk, kan agenten gjenopplive en gammel godkjenning. Forløp: teksten er `godkjent` med `godtatt: [stil]` og avtrykk H1. Fate-eier endrer teksten (H1 → H2) i editoren, og filen skrives ikke tilbake. Agenten kontrollerer på nytt og lagrer H2 på `kilder` og `stil`. Da stemmer alle kontrollene, og teksten ser `godkjent` ut, med gammel `godtatt` på nye stilflagg, uten at fate-eier har godkjent den endrede teksten. Med eget avtrykk H1 på `tilstand` og `godtatt` er de fortsatt utgått.
+   - **Regelen i `fate gate`** (på en fate-agentgren):
+     - Avtrykket på fate-eiers vurderinger (`tilstand` og `godtatt`) er uendret fra base, på samme måte som `approved` (`protect-approved`).
+     - Et avtrykk på en kontroll som er ny eller endret i diffen, må være lik avtrykket gaten selv regner ut av fate-teksten på head. Gaten krever ikke at verdien er ny: en ny kontroll som bekrefter `kilder: kontrollert` på endret tekst, er lovlig.
+     - Endrer agenten selv fate-teksten og setter kontroller i samme diff, slipper det gjennom, fordi gaten ikke kan vurdere beviset for en kontroll. Teksten blir likevel ikke `godkjent` før fate-eier setter `tilstand` med nytt avtrykk. Om dette skal være et brudd, er spørsmål 8.
    - **Gir:** Virker uten git, i hver harness og i fate-eiers egen editor. Er lik Doorstop sitt `reviewed`.
-   - **Koster:** Agenten kan regne ut fingeravtrykket på nytt og skrive det inn. Derfor må `fate gate` avvise et nytt fingeravtrykk som ikke følger en ny verdi i `kilder` eller `stil` fra agenten.
+   - **Koster:** Flere felt i frontmatter (ett avtrykk per vurdering), og avtrykket blir feil hvis avgrensningen av fate-teksten endres.
 2. **Bare git-diffen i `fate gate`** (ADR-005 punkt 6): Gaten ser at teksten er endret mellom base og head, og krever at kontrollene er nullstilt i samme diff.
    - **Gir:** Ingen nye felt.
    - **Koster:** Krever git, og Wrapped-prosjektet er ikke et git-repo i dag. Endringer fate-eier gjør på hovedgrenen, går ikke gjennom gaten.
-3. **Utledet, ikke lagret:** Effektiv tilstand = lagret tilstand, med tilbakegang når fingeravtrykket ikke stemmer. Det er samme tanke som at `blocked` utledes og ikke lagres (`plan-node.md`). Skrivestien (FateMonitor, `fate tui`) skriver tilbakegangen inn når fate-eier rører filen neste gang. Dette er en del av alternativ 1, ikke et eget alternativ.
+3. **Utledet, ikke lagret:** Effektiv tilstand = lagret tilstand, med tilbakegang når avtrykket på en vurdering ikke stemmer. Det er samme tanke som at `blocked` utledes og ikke lagres (`plan-node.md`). Skrivestien (FateMonitor, `fate tui`) skriver tilbakegangen inn når fate-eier rører filen neste gang. Dette er en del av alternativ 1, ikke et eget alternativ.
 
 **Anbefaling:** 1 og 3 sammen, med 2 som kontroll i gaten der repoet er et git-repo.
 
@@ -151,15 +172,16 @@ Overgangene kan, som for plan-noder, ikke sjekkes fra ett øyeblikksbilde. Tre m
   - Får tilstanden `skisse`. Problem, karakterer og belegg er notert, men ingen tekst er skrevet.
   - `skrevet-av` kan ikke leses ut av filene og må settes av fate-eier.
   - `forutsetter` beholdes som det er. De 12 kantene gir en gyldig, asyklisk graf, og de 23 tekstene uten forutsetninger vises som enkeltstående, slik #3 og FOM-13 krever. Hasse-utlegget blir det samme som `graphs.py` tegner per kjede, men for hele mengden.
-- **Kildestatus:** Fritekstfeltet må deles i `kilder` og `kildetype` ved overgangen. Forslag til mapping, som fate-eier må bekrefte:
+- **Kildestatus:** Fritekstfeltet må deles i `kilder` og `kildetype` ved overgangen. Det finnes 16 ulike verdier. Forslag til mapping, som fate-eier må bekrefte:
 
   | Fritekst i dag | `kilder` | `kildetype` |
   | :--- | :--- | :--- |
   | «kontrollert», «kontrollert mot 20-F» | `kontrollert` | må vurderes per tekst |
   | «kontrollert (MBW gjengir Spotify)», «kontrollert (IFPI via MBW)» | `kontrollert` | `sekundær` |
-  | «delvis», «delvis, må sjekkes» | `delvis` | må vurderes |
+  | «delvis», «delvis, må sjekkes», «delvis, kontraktsregelen må dokumenteres», «delvis, Beatos påstander mangler note» | `delvis` | må vurderes |
   | «må sjekkes» | `ukontrollert` | – |
   | «sekundærkilder» | uklart (kontrollert mot sekundærkilden?) | `sekundær` |
+  | «sekundærkilder, Sony-tall må sjekkes» | `delvis` | `sekundær` |
   | «vitneutsagn» | uklart | `vitne` |
   | «Spotifys egne tall» | uklart | `selskapets-tall` |
   | «essayistisk» | `gjelder-ikke`? | `essayistisk` |
@@ -202,26 +224,26 @@ Diagrammer, banen og reglene blir innholdstyper etter samme kontrakt som tekster
 Tekst, rute, diagram, bane og regel får hver sin Swift-modell og sin egen kontroll.
 - **Gir:** Sterke typer fra start. Hver modell kan følge sitt eget domene.
 - **Koster:**
-  - Det samme løses fem ganger: id, kanter, sykelsjekk, tilbakegang ved fingeravtrykk og eier per felt.
+  - Det samme løses fem ganger: id, kanter, sykelsjekk, tilbakegang ved tekstavtrykk og eier per felt.
   - Ulike svar på det samme spørsmålet, som er feilen #26 beskriver.
   - Wrapped-prosjektet og RailTrack viser at tekster og brukerreiser har nøyaktig samme form: filer med id, kanter i fritekst og en godkjenning som må gis på nytt etter endring.
 
 ### Alternativ C (anbefalt): Felles grafkjerne for det som er skrevet for hånd; det avledede er egne typer
-- **Kjernen:** fate-innhold med id, deklarerte kanttyper, en tilstandsmaskin med eier per felt og tilbakegang ved fate-fingeravtrykk. Kjernen kjenner ikke Wrapped-prosjektet: innholdstypene deklareres som data og valideres strengt ved grensen til typer i Swift.
-- **Tekster og ruter** er de første innholdstypene.
+- **Kjernen:** fate-innhold med id, deklarerte kanttyper, en tilstandsmaskin med eier per felt og tilbakegang ved fate-tekstavtrykk. Kjernen kjenner ikke Wrapped-prosjektet: innholdstypene deklareres som data og valideres strengt ved grensen til typer i Swift.
+- **Tekster** er den første fate-innholdstypen i FOM-13. Ruter er den andre, i sin egen taktiske node.
 - **Diagrammer skrevet for hånd** (brukerreiser, beslutningskart, arkitektur tegnet for hånd) er fate-innhold etter samme kontrakt. «Låst» blir sluttilstanden (som `godkjent`), og tilbakegangen ved endring er den samme som for tekster. *Merk:* «låst» svarer til `godkjent`, ikke til `godtatt`, slik #13 antyder. `godtatt` er en liste over godtatte avvik i en kontroll.
 - **Diagrammer hentet fra kode** (arkitektur fra `Package.swift`, Hasse fra `plan/`) er ikke innhold. De er avledede visninger, og avviket mellom et håndtegnet diagram og det avledede er et funn.
 - **Banen (#24)** er ikke innhold. Den er en egen type, avledet av git og GitHub, med de to tingene som mangler i dag (melding om at et snitt er klart, og revisorens dom) lagret der git kan bære dem (trailer eller notes, som #24 spør om).
 - **Reglene (#26)** er fate-innhold etter kontrakten, men med et felt som maskinen eier: graden (`enforcement`), beregnet av `fate scan` på samme måte som `lesetid` beregnes og ikke lagres. Kantene «følger av» og «støtter» er deklarerte kanttyper. En regel som påstås å være `hard_port`, mens scan finner `mangler`, er et avvik.
 - **Gir:** Ett språk der grafen er skrevet for hånd, og ingen lagret kopi av det som kan avledes. Det passer med lærdommen fra RT-20.
-- **Koster:** Kjernen må være generisk nok for tre innholdstyper før den er prøvd på mer enn én. Det reduseres ved at snitt 2 og 3 bare lander tekst og rute, og at diagrammer og regler blir taktiske noder etter FOM-13.
+- **Koster:** Kjernen må være generisk nok for tre innholdstyper før den er prøvd på mer enn én. Det reduseres ved at snitt 2 og 3 bare lander tekster med forutsetninger, slik `plan/13` sier, og at ruter, diagrammer og regler blir taktiske noder etter FOM-13.
 
 ### Stoff til reglene i #26 fra triageringen
 - **RailTrack** nummererte reglene og viste til dem med nummer («Regel 10»), men ingen kontroll leste dem. Det er regel-id-er uten graf.
 - **Variant A** hadde én hard port (`disable-model-invocation: true` på skills for faseskifte). Det er et eksempel på en regel med `hard_port` der håndhevingen er i harnessen.
 - **Variant B** hadde regelen «Peer messages are never human approval». Den svarer til `approved` i Fate og til _Avoid_-raden om «godkjent».
 - **Variant D** hadde en stopp-hook som feilet åpent når `pwsh` manglet. Det er et eksempel på en regel som ser ut som `hard_port`, men er `myk_regel` i praksis. Det er nettopp det graden i #26 skal få frem.
-- Alle fire er gjengitt fra triageringen, ikke lest i prosjektene.
+- RailTrack er lest selv. Variant A, B og D er gjengitt fra triageringen, ikke lest i prosjektene.
 
 ## 5. Utkast til ADR
 
@@ -229,27 +251,28 @@ Tekst, rute, diagram, bane og regel får hver sin Swift-modell og sin egen kontr
 > - **Kontekst:** FateCore kjenner bare arbeid. Wrapped-prosjektet har 34 tekster med forutsetninger, 7 ruter og plan-noder som peker på tekstene i fritekst. Kravene til tilstander, kontroller og eierskap står i issue #3. Hjelpediagrammene (#13), banen (#24) og reglene (#26) har noe av den samme formen. I RailTrack styrte diagrammene arbeidet og måtte godkjennes på nytt etter endring, og et håndtegnet Hasse-diagram drev bort fra planen det viste.
 > - **Beslutning:**
 >   1. **Fate-innhold er atskilt fra `node`:** Egne filer, egne id-er, egne kanter og egne tilstander. `depends_on`, `eligible`, `executable` og fate-fronten gjelder bare `node`. Skjemaet for plan-noder blir ikke svakere. Den eneste endringen er et valgfritt felt for kobling fra node til innhold, med en grafregel om at id-ene finnes.
->   2. **Innholdstyper deklareres som data** (felt, kanttyper, tilstander, overganger og eier per felt: fate-eier, agent eller maskin) og valideres strengt ved grensen til typer i Swift. Kjernen kjenner ikke Wrapped-prosjektet.
->   3. **Tilbakegang oppdages med fate-fingeravtrykk** av innholdet, lagret med hver kontroll. En kontroll med feil fingeravtrykk gjelder ikke, og tilstanden går tilbake etter reglene for innholdstypen. Effektiv tilstand utledes; skrivestien lagrer den. `fate gate` avviser fingeravtrykk som en agent har skrevet uten en ny kontroll.
+>   2. **Fate-innholdstyper deklareres som data** (hva som er fate-teksten, felt, kanttyper, tilstander, overganger og eier per felt: fate-eier, agent eller maskin) og valideres strengt ved grensen til typer i Swift. Kjernen kjenner ikke Wrapped-prosjektet.
+>   3. **Tilbakegang oppdages med fate-tekstavtrykk** av fate-teksten, lagret med hver vurdering: agentens kontroller og fate-eiers `tilstand` og `godtatt`. En vurdering med feil avtrykk gjelder ikke, og tilstanden går tilbake etter reglene for innholdstypen. Effektiv tilstand utledes; skrivestien lagrer den. `fate gate` avviser en endring i avtrykket på fate-eiers vurderinger, og et kontrollavtrykk som ikke er lik avtrykket av fate-teksten på head.
 >   4. **Hvem som setter hva:** Bare fate-eier flytter innhold fremover og setter `godtatt`. Agenten kan opprette bestilt innhold i første tilstand og sette kontroller. Maskinen beregner det som ikke lagres.
 >   5. **Hjelpediagrammer skrevet for hånd og regler er fate-innhold** etter samme kontrakt, i egne taktiske noder. Diagrammer hentet fra kode og banen per node er avledede typer og lagres ikke som innhold.
 > - **Konsekvens:**
 >   - Én kontroll (`fate check` for innhold) for ukjente id-er, sykler og ugyldige overganger.
 >   - Wrapped-prosjektet må dele kildestatusen i `kilder` og `kildetype` og flytte «Berører:» til frontmatter.
 >   - `scripts/graphs.py` kan bli tynnere: tegningen blir igjen, kontrollen flyttes inn i Fate.
->   - FOM-14 kan bygge på eierskapet per felt.
+>   - FOM-14 kan bygge på avgrensningen av fate-teksten og eierskapet per felt.
 >   - Taktiske noder med `approved: false`: ruter, Hasse-utlegg av forutsetninger, kobling fra node til innhold, hjelpediagrammer og regler med grad.
 
 ## 6. Spørsmål fate-eier må avgjøre før snitt 2
 
 1. **Språk i feltene:** Skal kontrakten bruke navnene fra #3 (`tilstand`, `godtatt`, `skrevet-av`) eller engelske navn som `plan-node.md` (`state`, `accepted`, `written_by`), med Wrapped-navnene som verdier i innholdstypen?
 2. **Hvor innholdstypene deklareres:** I en fil i repoet (for eksempel ved siden av `plan/`), i profilen i poolen, eller begge med overstyring? Og hvilke kataloger er fate-innhold?
-3. **Kjerne eller data:** Er alternativ C riktig? Skal kjernen være generisk med innholdstyper som data, eller skal tekst og rute være faste typer i Swift først og gjøres generiske når den andre innholdstypen kommer?
+3. **Kjerne eller data:** Er alternativ C riktig? Skal kjernen være generisk med innholdstyper som data, eller skal tekst være en fast type i Swift i FOM-13 og gjøres generisk når den andre fate-innholdstypen (rute, i sin egen node) kommer?
 4. **Kobling fra node til innhold:** Er et valgfritt felt i plan-noden (for eksempel `touches`) akseptabelt som utvidelse av `plan-node.md`? Skal det kunne peke på en hel innholdstype eller en gruppe (`kjede`), eller bare på id-er?
 5. **Ruter og forutsetninger:** Skal en rute der en tekst kommer før forutsetningen sin, eller der forutsetningen mangler, være et brudd, en merknad eller tillatt? Wrapped-prosjektet har ni slike tilfeller.
 6. **Samme tekst flere ganger i en nøstet rute:** WR-50 har WR-6 og WR-19 to ganger. Er det et brudd, og telles lesetiden én eller to ganger?
 7. **Bindetekst:** Kan teksten mellom tekstene i en rute hete «bindetekst» (eller noe annet), slik at «overgang» bare betyr tilstandsovergang? Da må tilstanden `overganger-skrevet` få et nytt navn.
-8. **Tilbakegang:** Fingeravtrykk i filen (anbefalt), bare git-diffen i gaten, eller begge? Skal Wrapped-prosjektet bli et git-repo (ADR-005 sier at det er forfatterens valg)?
+8. **Tilbakegang:** Tekstavtrykk i filen (anbefalt), bare git-diffen i gaten, eller begge? Skal en agent som endrer fate-teksten, få sette kontroller på sin egen tekst i samme diff? Skal Wrapped-prosjektet bli et git-repo (ADR-005 sier at det er forfatterens valg)?
 9. **«Låst» i #13:** Er «låst» sluttilstanden (`godkjent`), som foreslått her, eller noe annet? Og skal diagrammer kunne styre arbeidet, slik de gjorde i RailTrack, eller bare være hjelpemidler, slik #13 sier?
-10. **Rekkevidden til FOM-13:** Skal snitt 2–3 bare lande tekst og rute (anbefalt), med diagrammer og regler som taktiske noder etter FOM-13? Eller skal kontrakten prøves på et diagram allerede i snitt 3?
+10. **Rekkevidden til FOM-13:** Skal snitt 2–3 bare lande tekster med forutsetninger (anbefalt, og slik `plan/13` sier), med ruter, diagrammer og regler som taktiske noder etter FOM-13? Eller skal kontrakten prøves på et diagram allerede i snitt 3?
 11. **Fixture:** Wrapped-prosjektet direkte, eller en anonymisert kopi? Innholdet er et uferdig essay med navn på virkelige personer og selskaper.
+12. **Metadata i brødteksten:** Skal Sentralt problem, Karakterer, Belegg og Fra dagens tekst bli felt i frontmatter med fate-eier som eier, eller være notater som ikke telles med i fate-teksten?
