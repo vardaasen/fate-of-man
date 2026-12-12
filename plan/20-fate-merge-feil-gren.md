@@ -2,7 +2,7 @@
 id: FOM-20
 title: "fate merge melder ikke MERGED når ingenting er merget"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-16"]
 tools: ["read", "edit", "bash"]
