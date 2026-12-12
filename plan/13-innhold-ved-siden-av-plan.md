@@ -32,7 +32,13 @@ Målet for FOM-13 er å lande kontrakten slik at et prosjekt kan deklarere innho
      - `examples` defineres i `docs/begreper.md`: mappene `valid/` og `invalid/` med eksempler som en implementasjon må godta eller avvise med regelen i mappenavnet (engelsk faguttrykk: conformance suite). Definisjonen forklarer enkelt hva eksemplene er, hvorfor de finnes, og at de hører til Fate og ikke til prosjektene som bruker Fate.
      - `golden` defineres for seg: lagret utdata fra CLI-en som ny kode må gi likt (engelsk faguttrykk: golden files).
      - «fixture» føres inn i _Avoid_-tabellen sammen med radene fra ADR-006, og byttes ut i dokumentene. `FixtureFileTests` får et navn som stemmer med `examples`.
-- [ ] **Snitt 4: Oppfølgingsnodene.** De taktiske nodene med `approved: false` fra punkt 3 under Mål, og fra punkt 4 der ADR-en gjør diagrammer eller regler til innhold.
+Oppfølgingsnodene fra punkt 3 og 4 under Mål og fra ADR-006 lages med `approved: false`, én node per snitt, så hvert snitt har én ting revisoren kan vurdere. Noden for gaten kommer først, fordi loggene ikke er vernet på en fate-agentgren før CB-reglene finnes.
+- [ ] **Snitt 4: Noden «fate gate for innhold».** CB0–CB5 fra `docs/schema/content.md`, bygd på diff-motoren i `fate gate`, med de 12 eksemplene som venter i `content-examples/`. Avhenger av FOM-13 og FOM-16 (ADR-006). Issue #31 om kataloger som mangler, nevnes i noden som beslektet.
+- [ ] **Snitt 5: Noden for kobling fra plan-noder til innhold.** Det valgfrie feltet `touches` med id-er og grafregelen for det (beslutning 4).
+- [ ] **Snitt 6: Noden for ruter.** Ordnede lister med tekst-id-er, nøstede ruter, tilstandene for ruter, tilbakegang når en tekst går tilbake, og spørsmålene som er utsatt i beslutning 5–7.
+- [ ] **Snitt 7: Noden for Hasse-utlegg av forutsetninger.** Nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående.
+- [ ] **Snitt 8: Noden for hjelpediagrammer skrevet for hånd.** En egen innholdstype etter ADR-006, med «låst» som sluttilstand (#13).
+- [ ] **Snitt 9: Noden for reglene.** En egen innholdstype etter ADR-006, med graden som felt av slaget `computed` og «følger av» og «støtter» som `edge` (#26).
 
 ## Beslutninger før snitt 2
 Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-grafer.md` (snitt 1, PR #28). Numrene følger spørsmålene. Snitt 2 og 3 bygger på disse, og ADR-en i snitt 2 begrunner dem.
@@ -61,4 +67,6 @@ Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-
   - ruter (ordnede lister med tekst-id-er, inkludert nøstede ruter, tilstandene for ruter og regelen om at en godkjent rute går tilbake når en tekst i den går tilbake)
   - Hasse-utlegg av forutsetninger (nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående)
   - kobling fra plan-noder til innhold
+  - «fate gate for innhold» (CB0–CB5, ADR-006)
+  - hjelpediagrammer skrevet for hånd og reglene, som egne innholdstyper (ADR-006)
 - [ ] `swift test` er grønn, og eksisterende tester for plan-noder har uendret oppførsel. Et testnavn kan endres etter punkt 3 i snitt 3.
