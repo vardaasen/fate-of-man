@@ -14,6 +14,12 @@ public enum GateEngine {
         var flaggedMachinePaths: Set<String> = []
         var flaggedTransitionPaths: Set<String> = []
 
+        // 0. CB0: deklarasjonen av fate-innhold er lik på base og head. Uten deklarasjon på noen av
+        //    sidene gjelder ingen CB-regler, og gaten gir samme resultat som før.
+        if let v = checkDeclaration(base: input.baseDeclaration, head: input.headDeclaration) {
+            violations.append(v)
+        }
+
         let baseGraph = loadGraph(input.basePlan)
         let mainGraph = loadGraph(input.mainPlan)
 
@@ -138,6 +144,34 @@ public enum GateEngine {
     }
 
     // MARK: - Enkeltregler
+
+    /// CB0: finnes `fate-content.json` på `base` eller `head`, må den finnes på begge, være byte for
+    /// byte lik og være en vanlig fil (`100644` eller `100755`) begge steder.
+    static func checkDeclaration(base: TreeEntry?, head: TreeEntry?) -> GateViolation? {
+        let path = ContentChecker.declarationName
+        let problem: String
+        switch (base, head) {
+        case (nil, nil):
+            return nil
+        case (nil, .some):
+            problem = "agenten kan ikke opprette deklarasjonen av fate-innhold"
+        case (.some, nil):
+            problem = "agenten kan ikke slette deklarasjonen av fate-innhold"
+        case (.some(let b), .some(let h)):
+            if !b.mode.isFile || !h.mode.isFile {
+                problem = "deklarasjonen må være en vanlig fil (100644 eller 100755) på begge sider, men har modus \(b.mode.rawValue) på base og \(h.mode.rawValue) på head"
+            } else if b.bytes != h.bytes {
+                problem = "agenten kan ikke endre deklarasjonen av fate-innhold"
+            } else {
+                return nil
+            }
+        }
+        return GateViolation(
+            rule: .cb0,
+            path: path,
+            message: "\(path): \(problem); den endres bare av fate-eier på hovedgrenen."
+        )
+    }
 
     private static func checkProtectApproved(
         _ change: FileChange,

@@ -75,7 +75,9 @@ enum GateCommand {
             headPlan: headPlan,
             mainPlan: mainPlan,
             changes: changes,
-            commits: commits
+            commits: commits,
+            baseDeclaration: try runner.treeEntry(at: baseOID, path: ContentChecker.declarationName),
+            headDeclaration: try runner.treeEntry(at: headOID, path: ContentChecker.declarationName)
         )
     }
 }

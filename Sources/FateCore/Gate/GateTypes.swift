@@ -1,3 +1,5 @@
+import Foundation
+
 // Typemodell for grensekontroll på git-diff (`fate gate` og `fate merge`, ADR-005 / FOM-16).
 // Ingen prosesskall her; `FateCore` vurderer rene dataøyeblikksbilder og differ.
 
@@ -35,6 +37,32 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case planDeleted = "plan-deleted"
     case planInvalid = "plan-invalid"
     case noMachinePaths = "no-machine-paths"
+    /// Deklarasjonen av fate-innhold er lik på `base` og `head` (`docs/schema/content.md`).
+    case cb0 = "CB0"
+}
+
+/// Modusen til en oppføring i et git-tre.
+public enum GitTreeMode: String, Sendable, Hashable {
+    case regular = "100644"
+    case executable = "100755"
+    case symlink = "120000"
+    case tree = "040000"
+    case gitlink = "160000"
+
+    /// En vanlig fil, kjørbar eller ikke. Symlenker, kataloger og undermoduler er det ikke.
+    public var isFile: Bool { self == .regular || self == .executable }
+}
+
+/// En oppføring i et git-tre ved en commit: modusen og bytene. For en symlenke er bytene
+/// lenkemålet; en katalog og en undermodul har ingen bytes.
+public struct TreeEntry: Sendable, Hashable {
+    public let mode: GitTreeMode
+    public let bytes: Data
+
+    public init(mode: GitTreeMode, bytes: Data) {
+        self.mode = mode
+        self.bytes = bytes
+    }
 }
 
 /// Innholdet i en ny eller endret fil. Binærfiler skannes ikke for maskinstier.
@@ -145,6 +173,9 @@ public struct GateInput: Sendable, Hashable {
     /// Hver commit i `baseOID..headOID` (for per-commit-kontroll av `no-machine-paths`,
     /// `protect-approved` og statusoverganger).
     public let commits: [CommitDiff]
+    /// `fate-content.json` på `base` og `head`, eller `nil` når stien ikke finnes i treet (CB0).
+    public let baseDeclaration: TreeEntry?
+    public let headDeclaration: TreeEntry?
 
     public init(
         baseOID: CommitOID,
@@ -154,7 +185,9 @@ public struct GateInput: Sendable, Hashable {
         headPlan: PlanSnapshot,
         mainPlan: PlanSnapshot,
         changes: [FileChange],
-        commits: [CommitDiff]
+        commits: [CommitDiff],
+        baseDeclaration: TreeEntry? = nil,
+        headDeclaration: TreeEntry? = nil
     ) {
         self.baseOID = baseOID
         self.headOID = headOID
@@ -164,6 +197,8 @@ public struct GateInput: Sendable, Hashable {
         self.mainPlan = mainPlan
         self.changes = changes
         self.commits = commits
+        self.baseDeclaration = baseDeclaration
+        self.headDeclaration = headDeclaration
     }
 }
 

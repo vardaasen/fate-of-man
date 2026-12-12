@@ -24,6 +24,7 @@ enum GitError: Error, Sendable, Equatable {
     case invalidOID(ref: String, output: String)
     case invalidDiffOutput(String)
     case unreadablePlanFile(oid: CommitOID, path: String)
+    case invalidTreeOutput(oid: CommitOID, path: String, output: String)
     case rejectedIndex(path: String, reason: String)
 
     var message: String {
@@ -39,6 +40,8 @@ enum GitError: Error, Sendable, Equatable {
                 : "git \(cmd) feilet (exit \(code)): \(stderr)"
         case .invalidOID(let ref, let output):
             return "kunne ikke oppløse `\(ref)` til en gyldig commit-OID (fikk `\(output)`)"
+        case .invalidTreeOutput(let oid, let path, let output):
+            return "uventet utdata fra `git ls-tree` for \(path) ved \(oid.rawValue): `\(output)`"
         case .invalidDiffOutput(let detail):
             return "kunne ikke tolke git diff (\(detail))"
         case .unreadablePlanFile(let oid, let path):
@@ -298,6 +301,31 @@ struct GitRunner: Sendable {
             return .binary
         }
         return .text(text)
+    }
+
+    /// Leser modus og bytes for `path` i treet ved `oid` med `git ls-tree` og `git cat-file blob`, eller
+    /// `nil` når stien ikke finnes. Navnet sammenlignes byte for byte. Kataloger og undermoduler
+    /// får tomme bytes; for en symlenke er bytene lenkemålet.
+    func treeEntry(at oid: CommitOID, path: String) throws(GitError) -> TreeEntry? {
+        let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", path]).stdout
+        let records = output.split(separator: 0, omittingEmptySubsequences: true)
+        let matches = records.filter { record in
+            guard let tab = record.firstIndex(of: 0x09) else { return false }
+            return Data(record[record.index(after: tab)...]) == Data(path.utf8)
+        }
+        guard let record = matches.first else { return nil }
+        let invalid = GitError.invalidTreeOutput(oid: oid, path: path, output: String(decoding: record, as: UTF8.self))
+        guard matches.count == 1, let tab = record.firstIndex(of: 0x09) else { throw invalid }
+        let fields = record[record.startIndex..<tab].split(separator: 0x20)
+        guard fields.count == 3,
+              let mode = GitTreeMode(rawValue: String(decoding: fields[0], as: UTF8.self)) else {
+            throw invalid
+        }
+        guard mode == .regular || mode == .executable || mode == .symlink else {
+            return TreeEntry(mode: mode, bytes: Data())
+        }
+        let object = String(decoding: fields[2], as: UTF8.self)
+        return TreeEntry(mode: mode, bytes: try run(["cat-file", "blob", object]).stdout)
     }
 
     /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`.
