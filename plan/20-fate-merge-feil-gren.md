@@ -2,7 +2,7 @@
 id: FOM-20
 title: "fate merge melder ikke MERGED når ingenting er merget"
 level: tactical
-status: active
+status: done
 approved: true
 depends_on: ["FOM-16"]
 tools: ["read", "edit", "bash"]
@@ -21,13 +21,15 @@ Et kontrollverktøy som melder at noe er gjort når det ikke er gjort, svikter i
 2. **Ingenting å merge:** Når agentgrenen ikke har commits utover hovedgrenen, melder `fate merge` det med en egen grunn og exit 1. Den melder ikke MERGED.
 
 ## Snitt
-- [ ] **Snitt 1: Nekt samme gren og ingenting å merge.** Punkt 1 og 2, med en rød test for hvert punkt før koden, både for tekst og `--json`. `fate help` og README oppdateres hvis utdataene endres.
+- [x] **Snitt 1: Nekt samme gren og ingenting å merge.** Punkt 1 og 2, med en rød test for hvert punkt før koden, både for tekst og `--json`. `fate help` og README oppdateres hvis utdataene endres.
+  - [x] Grunnene er `same-branch` (også for `refs/heads/<gren>`) og `nothing-to-merge`. `nothing-to-merge` gjelder også en gren som allerede er merget og ligger bak hovedgrenen (revisor, runde 1).
+  - README og `fate help` kontrollert: ingen endring. PR #32.
 
 ## Notat
-Spørsmål til fate-eier, avgjøres før et eventuelt snitt 2: Hvordan skal `fate merge` vite hvilken gren som er hovedgrenen? `fate gate` krever `--main <ref>`, men `fate merge` har det ikke. Mulige svar er `--main` som i `fate gate`, en innstilling i repoet, eller grenen `origin/HEAD` peker på. Snitt 1 avhenger ikke av svaret.
+Spørsmålet om hvordan `fate merge` skal vite hvilken gren som er hovedgrenen, er flyttet til issue #33, fordi løsningen ikke er avgjort. Står en annen agentgren sjekket ut, blir den fortsatt behandlet som hovedgren.
 
 ## Definition of Done
-- [ ] `fate merge` nekter når grenen som skal merges, er sjekket ut, med exit 1 og en egen grunn i tekst og JSON.
-- [ ] `fate merge` melder aldri MERGED med 0 commits.
-- [ ] Hver regel har en test som var rød før rettingen. Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel.
-- [ ] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.
+- [x] `fate merge` nekter når grenen som skal merges, er sjekket ut, med exit 1 og en egen grunn i tekst og JSON.
+- [x] `fate merge` melder aldri MERGED med 0 commits.
+- [x] Hver regel har en test som var rød før rettingen. Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel.
+- [x] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.
