@@ -234,6 +234,17 @@ struct ContentCheckerTests {
         #expect(try Self.sketch(log: "\n" + Self.sketchLog) == [.ce3])
     }
 
+    /// CRLF er ikke linjeskiftet i en logg. Testen lager filen selv, fordi `core.autocrlf=input`
+    /// ville gjort CRLF om til LF i et eksempel i git.
+    @Test func ce3CRLF() throws {
+        let crlf = Self.sketchLog.replacingOccurrences(of: "\n", with: "\r\n")
+        #expect(try Self.sketch(log: crlf) == [.ce3])
+        // CR som blanktegn inne i en linje, utenfor en streng.
+        let inside = Self.sketchLog.replacingOccurrences(of: "\"actor\":", with: "\r\"actor\":")
+        #expect(inside != Self.sketchLog)
+        #expect(try Self.sketch(log: inside) == [.ce3])
+    }
+
     @Test func ceSkjemaetForEnHendelse() throws {
         let hash = Self.hashOfSketch
         #expect(hash.hasPrefix("sha256:"))

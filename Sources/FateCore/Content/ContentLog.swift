@@ -28,7 +28,13 @@ struct ParsedContentLog: Sendable {
         func add(_ rule: ContentRule, line: Int? = nil, _ message: String) {
             log.diagnostics.append(ContentDiagnostic(rule: rule, file: path, id: id, line: line, message: message))
         }
-        // CE3: tom, eller slutter med LF, uten tomme linjer.
+        // CE3: tom, eller slutter med LF, uten tomme linjer og uten CR. JSONSerialization godtar
+        // CR som blanktegn, så CRLF ville ellers sluppet gjennom.
+        if let cr = bytes.firstIndex(of: FateText.cr) {
+            let line = bytes[..<cr].filter { $0 == FateText.lf }.count + 1
+            add(.ce3, line: line, "loggen har vognretur (CR); linjeskiftet er LF")
+            return log
+        }
         if !bytes.isEmpty {
             let lines = bytes.split(separator: FateText.lf, omittingEmptySubsequences: false)
             if bytes.last != FateText.lf {

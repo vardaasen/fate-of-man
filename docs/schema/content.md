@@ -102,7 +102,7 @@ En innholdsfil er Markdown med YAML-frontmatter, i en katalog fra `dirs`.
 Sannheten om `state`, `value`, `control` og `accepted` er en [fate-hendelseslogg](../begreper.md#fate-hendelseslogg) som bare kan få nye hendelser (beslutning 13). Frontmatter er en [fate-projeksjon](../begreper.md#fate-projeksjon) av den.
 
 - **Plassering:** Én logg per innholds-id, i `<log_dir>/<id>.jsonl`. Begrunnelsen står i ADR-006.
-- **Format:** UTF-8 uten BOM. Én hendelse per linje, som et JSON-objekt (JSON Lines). Hver linje slutter med LF, også den siste (CE3). Tomme linjer er ikke lov.
+- **Format:** UTF-8 uten BOM. Én hendelse per linje, som et JSON-objekt (JSON Lines). Hver linje slutter med LF, også den siste (CE3). Tomme linjer og CR (også i CRLF) er ikke lov.
 - **Rekkefølge:** Linjenes rekkefølge er hendelsenes rekkefølge. Det finnes ikke tidsstempel; git har tiden.
 - **Bare nye hendelser:** En hendelse endres eller slettes aldri. Det håndheves på fate-agentgrenen av `fate gate` (CB1). Feil rettes med en ny hendelse.
 
@@ -249,7 +249,7 @@ Et eksempel kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` 
 - **CE-*:** Hver linje er et JSON-objekt som følger `content-event.schema.json`.
 - **CE1:** `id` i hver hendelse er lik filnavnet til loggen uten `.jsonl`.
 - **CE2:** Hver innholdsfil har en logg, og hver logg har en innholdsfil med samme `id`. En fil som feiler CF-*, har ingen gyldig `id` og telles ikke med.
-- **CE3:** Filen er tom, eller slutter med LF, og har ingen tomme linjer.
+- **CE3:** Filen er tom, eller slutter med LF, og har ingen tomme linjer og ingen CR (U+000D). En logg med CRLF bryter derfor CE3, selv om JSON godtar CR som blanktegn.
 
 ### Grafen (CG)
 - **CG1:** `id` er unik blant alle innholdsfilene i prosjektet.
