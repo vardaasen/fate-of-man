@@ -119,6 +119,8 @@ Hvert snitt med en regel har eksempler i `docs/schema/content-examples/` og en r
      - et felt av slaget `value` med `enum_list`.
 
      Hva er graden når en regel har flere håndhevere med ulik grad?
+
+     Et konkret tilfelle (fra #15): `fate scan` gir i dag L5 `hard_port` med dekning `all_actors` for hver `.yml`-fil i `.github/workflows` (`Scanner.swift`), selv om beviset sier at den bare blokkerer hvis branch-beskyttelsen krever det. `docs/kontrollflyt-5-lag.md` kaller L5 myk regel ett sted og regner CI som `all_actors` et annet. Svaret må si om CI uten verifisert branch-beskyttelse gir `hard_port` eller `myk_regel`, med samme begrunnelse som for git-hooks i ADR-005.
   - **Spørsmål 5. Graden i `fate content check`, før snitt 2:** Hvordan vises en grad som ikke er beregnet? Kan fate-eier godta `mangler` med `accepted`, som for lesetiden, når en regel bevisst bare er et ønske?
   - **Spørsmål 6. Utdataene fra `fate scan`, før snitt 3:** Får JSON-formen et nytt felt for reglene, og skrives det når det ikke finnes regelfiler? Gjør en regel med `mangler` skanningen rød, eller vises den bare?
   - **Spørsmål 7. Projeksjonen, før snitt 5 (nytt):** Hvilken kommando skriver projeksjonen inn i AGENTS.md, og hvor meldes et avvik: i `fate scan`, i en test, eller begge? Hvordan ser markørene ut?

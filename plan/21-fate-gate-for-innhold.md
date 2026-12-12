@@ -73,6 +73,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - **Avgjort av fate-eier:**
   - **Regelnavn (snitt 1):** CB-reglene heter `CB0`–`CB5` i `GateRule` og i JSON, som i `content.md`, i eksempelnavnene og som id-ene i `fate check plan` (F, I1, G1 …). Navnene i kebab-case gjelder bare de eksisterende gate-reglene.
   - **Brudd i `head` (snitt 7):** Et brudd på CL–CP i `head` er én `GateRule` som bærer `ContentRule` som verdi, ikke ett tilfelle per regel og ikke regelen i meldingsteksten (AGENTS.md §3). I JSON skrives regelen som id-en i `content.md`, for eksempel `CL1` eller `CT2`.
+  - **Lesingen av git-trærne (snitt 1, fra #20):** Gaten leser filene i trærne med én `git cat-file --batch` per tre, ikke én `git cat-file blob` per fil. I dag starter gaten én prosess per endret fil per commit, i tillegg til plan-filene i tre øyeblikksbilder, og med fate-innhold blir det flere filer. Snitt 1 bygger lesingen av git-trærne og tar det med der. Utdataene fra `fate gate` er uendret.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.

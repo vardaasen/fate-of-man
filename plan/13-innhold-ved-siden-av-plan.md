@@ -2,7 +2,7 @@
 id: FOM-13
 title: "Innhold ved siden av plan/: egne id-er, kanter og tilstander"
 level: strategic
-status: active
+status: done
 approved: true
 depends_on: ["FOM-04"]
 tools: ["read", "edit", "bash"]
@@ -38,7 +38,7 @@ Oppfølgingsnodene fra punkt 3 og 4 under Mål og fra ADR-006 lages med `approve
 - [x] **Snitt 6: Noden for ruter.** Ordnede lister med tekst-id-er, nøstede ruter, tilstandene for ruter, tilbakegang når en tekst går tilbake, og spørsmålene som er utsatt i beslutning 5–7.
 - [x] **Snitt 7: Noden for Hasse-utlegg av forutsetninger.** Nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående.
 - [x] **Snitt 8: Noden for hjelpediagrammer skrevet for hånd.** En egen innholdstype etter ADR-006, med «låst» som sluttilstand (#13).
-- [ ] **Snitt 9: Noden for reglene.** En egen innholdstype etter ADR-006, med graden som felt av slaget `computed` og «følger av» og «støtter» som `edge` (#26).
+- [x] **Snitt 9: Noden for reglene.** En egen innholdstype etter ADR-006, med graden som felt av slaget `computed` og «følger av» og «støtter» som `edge` (#26).
 
 ## Beslutninger før snitt 2
 Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-grafer.md` (snitt 1, PR #28). Numrene følger spørsmålene. Snitt 2 og 3 bygger på disse, og ADR-en i snitt 2 begrunner dem.
@@ -58,15 +58,15 @@ Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-
 13. **Lagring av tilstand:** Alternativ 4. Sannheten er en hendelseslogg som bare kan få nye hendelser, og frontmatter er en projeksjon av den. Loggen ligger i filer i git. Aktøren følger av grenen, slik `approved` gjør i dag: hendelsene til fate-eier kommer fra hovedgrenen, og på en fate-agentgren kan bare agentens hendelsestyper legges til, uten at eksisterende hendelser endres eller slettes. `fate gate` er grensen; vakten trengs ikke for loggen, så linje 188 i research-fila rettes i ADR-en. En egen identitet per agent, eventuelt i en database, er en senere utvidelse.
 
 ## Definition of Done
-- [ ] Et prosjekt kan deklarere innhold ved siden av `plan/` (egne id-er, kanter og tilstander i samsvar med kravene i issue vardaasen/fate-of-man#3). Kontrakten er normativt beskrevet i `docs/schema/`, med gyldige og ugyldige eksempler.
-- [ ] En første kontroll av innholdet, tilsvarende `fate check plan`, avviser ukjente id-er, sykler og ugyldige tilstandsoverganger. Hver regel har et eksempel i `invalid/`.
-- [ ] `swift test` kjører alle eksemplene for innhold, og en test sikrer at reglene i skjemaene og eksemplene dekker hverandre, både for innhold og for plan-noder.
-- [ ] Et syntetisk eksempel med samme struktur som Wrapped passerer kontrollen (beslutning 11), der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
-- [ ] Beslutningen er logget som ADR i `docs/decisions.md`, og nye begreper står i `docs/begreper.md`. ADR-en sier om hjelpediagrammene (#13) og reglene (#26) er innhold etter kontrakten, eller egne typer.
-- [ ] FOM-13 oppretter taktiske noder i `plan/` med `approved: false` for:
+- [x] Et prosjekt kan deklarere innhold ved siden av `plan/` (egne id-er, kanter og tilstander i samsvar med kravene i issue vardaasen/fate-of-man#3). Kontrakten er normativt beskrevet i `docs/schema/`, med gyldige og ugyldige eksempler.
+- [x] En første kontroll av innholdet, tilsvarende `fate check plan`, avviser ukjente id-er, sykler og ugyldige tilstandsoverganger. Hver regel har et eksempel i `invalid/`.
+- [x] `swift test` kjører alle eksemplene for innhold, og en test sikrer at reglene i skjemaene og eksemplene dekker hverandre, både for innhold og for plan-noder.
+- [x] Et syntetisk eksempel med samme struktur som Wrapped passerer kontrollen (beslutning 11), der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
+- [x] Beslutningen er logget som ADR i `docs/decisions.md`, og nye begreper står i `docs/begreper.md`. ADR-en sier om hjelpediagrammene (#13) og reglene (#26) er innhold etter kontrakten, eller egne typer.
+- [x] FOM-13 oppretter taktiske noder i `plan/` med `approved: false` for:
   - ruter (ordnede lister med tekst-id-er, inkludert nøstede ruter, tilstandene for ruter og regelen om at en godkjent rute går tilbake når en tekst i den går tilbake)
   - Hasse-utlegg av forutsetninger (nedenfra og opp, der bare forutsetninger blir kanter og tekster uten forutsetninger vises som enkeltstående)
   - kobling fra plan-noder til innhold
   - «fate gate for innhold» (CB0–CB5, ADR-006)
   - hjelpediagrammer skrevet for hånd og reglene, som egne innholdstyper (ADR-006)
-- [ ] `swift test` er grønn, og eksisterende tester for plan-noder har uendret oppførsel. Et testnavn kan endres etter punkt 3 i snitt 3.
+- [x] `swift test` er grønn, og eksisterende tester for plan-noder har uendret oppførsel. Et testnavn kan endres etter punkt 3 i snitt 3.
