@@ -69,6 +69,20 @@ struct ContentCLITests {
         #expect(!res.stdout.unicodeScalars.contains { $0.value == 0x1B })
     }
 
+    /// `content.md` beskriver kommandoen, exit-kodene og JSON-formen.
+    @Test func skjemaetBeskriverKommandoen() {
+        let doc = readText(repoRoot.appending(path: "docs/schema/content.md"))
+        #expect(doc.contains("fate content check [repo] [--json]"))
+        for key in ["`files`", "`edges`", "`standalone`", "`rules_checked`", "`rules_skipped`", "`fate/v1`",
+                    "`effective_state`", "`reading_time`", "`stale`"] {
+            #expect(doc.contains(key), "\(key)")
+        }
+        for exit in ["**0**", "**1**", "**2**"] {
+            #expect(doc.contains(exit), "\(exit)")
+        }
+        #expect(!doc.contains("avgjøres i snitt 3"))
+    }
+
     @Test func hjelpetekstenNevnerKommandoen() throws {
         let res = try fate(["help"], cwd: repoRoot.path(percentEncoded: false))
         #expect(res.stdout.contains("fate content check [repo] [--json]"))

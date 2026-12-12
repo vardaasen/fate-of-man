@@ -314,8 +314,23 @@ Hvert eksempel i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene 
 
 I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 mot deklarasjonen på `base`, og kontrollen av `head` (CL1–CP) gjelder bare id-er uten brudd på CB.
 
-## Kontrollen i snitt 3
-FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
+## Kontrollen: `fate content check`
+FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006).
+
+Kommandoen er `fate content check [repo] [--json]`, med `.` som standard for `repo`. Den leser filene i arbeidstreet og skriver ingenting.
+
+**Exit:**
+- **0**: ingen brudd.
+- **1**: ett eller flere brudd.
+- **2**: bruks- eller lesefeil, også når `fate-content.json` mangler i roten.
+
+**Tekst:** Én linje per innholdsfil (`ok` eller `FEIL`, stien, id-en, tilstanden, den effektive tilstanden når den er en annen, lesetiden og `stale`), med bruddene under. Brudd uten innholdsfil (deklarasjonen, logger uten fil og sykler) står for seg. Til slutt en linje med antall filer og brudd, reglene som ble sjekket, og reglene som ikke ble sjekket. Tekst fra prosjektet renses for kontrolltegn.
+
+**JSON** (`--json`) står i den felles konvolutten `fate/v1`, med `command: "content check"`, `ok` og `diagnostics`. Hver diagnose har `rule`, `file`, `id`, `line` og `message`, og et tomt felt er `null`. `data` har:
+- `files`: én rad per innholdsfil, med `path`, `id`, `type`, `state` (projeksjonen), `effective_state`, `reading_time`, `stale` og `ok`. `state`, `effective_state` og `reading_time` er `null` når filen eller loggen ikke består.
+- `edges`: kantene `{from, to}`, sortert.
+- `standalone`: id-ene uten kanter i noen retning, sortert.
+- `rules_checked` og `rules_skipped`: reglene i rekkefølgen over. En regel hoppes over når en tidligere gruppe stopper kontrollen (CL1 for deklarasjonen, CD).
 
 ## Regel → eksempel
 Eksemplene er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren.
