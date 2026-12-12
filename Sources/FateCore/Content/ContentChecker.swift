@@ -23,7 +23,16 @@ public enum ContentChecker {
                                                 message: "deklarasjonen er en symlenke, ikke en vanlig fil")],
                 files: [], edges: [], standalone: [], groupsChecked: [.cl])
         }
-        return ContentReport(diagnostics: [], files: [], edges: [], standalone: [], groupsChecked: [.cl])
+        let declaration: ContentDeclaration
+        switch ContentDeclaration.parse(try project.data(declarationName), file: declarationName) {
+        case .failure(let violations):
+            return ContentReport(diagnostics: violations.diagnostics, files: [], edges: [], standalone: [],
+                                 groupsChecked: [.cl, .cd])
+        case .success(let parsed):
+            declaration = parsed
+        }
+        _ = declaration
+        return ContentReport(diagnostics: [], files: [], edges: [], standalone: [], groupsChecked: [.cl, .cd])
     }
 
     /// Like navn byte for byte (UTF-8), uten Unicode-ekvivalens.
