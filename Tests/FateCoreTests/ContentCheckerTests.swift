@@ -263,4 +263,59 @@ struct ContentCheckerTests {
         try FileManager.default.createSymbolicLink(at: logs, withDestinationURL: elsewhere)
         #expect(try project.rules() == [.cl1, .ce2])
     }
+
+    // MARK: CG
+
+    /// En kopi av `valid/project-basic` med `declaration` som deklarasjon.
+    static func basic(declaration: String? = nil) throws -> ContentProject {
+        let project = try ContentProject(declaration: declaration)
+        let basic = contentExamplesDir.appending(path: "valid/project-basic")
+        for dir in ["tekster", "logg"] {
+            for name in try FileManager.default.contentsOfDirectory(atPath: basic.appending(path: dir).path(percentEncoded: false)) {
+                try project.write("\(dir)/\(name)", String(contentsOf: basic.appending(path: "\(dir)/\(name)"), encoding: .utf8))
+            }
+        }
+        return project
+    }
+
+    static func setRequires(_ project: ContentProject, _ id: String, _ requires: String) throws {
+        let rel = "tekster/\(id).md"
+        let text = try String(contentsOf: project.root.appending(path: rel), encoding: .utf8)
+        let changed = text.replacing(#/requires: \[[^\]]*\]/#, with: "requires: \(requires)")
+        try project.write(rel, changed)
+    }
+
+    @Test func cgKanteneIProsjektet() throws {
+        let report = try Self.basic().check()
+        #expect(report.edges == [ContentEdge(from: "TX-1", to: "TX-2"), ContentEdge(from: "TX-2", to: "TX-3"),
+                                 ContentEdge(from: "TX-2", to: "TX-4")])
+    }
+
+    @Test func cg2MålAvFeilType() throws {
+        let decl = try Self.declaration { decl in
+            var types = decl["types"] as! [String: Any]
+            var note = types["text"] as! [String: Any]
+            note["dirs"] = ["notater"]
+            note["id_prefix"] = "NO"
+            types["note"] = note
+            decl["types"] = types
+        }
+        let project = try Self.basic(declaration: decl)
+        try project.write("notater/NO-1.md", Self.sketchText.replacingOccurrences(of: "TX-5", with: "NO-1"))
+        try project.write("logg/NO-1.jsonl", Self.sketchLog.replacingOccurrences(of: "TX-5", with: "NO-1"))
+        #expect(try project.rules() == [])
+        try Self.setRequires(project, "TX-5", "[NO-1]")
+        #expect(try project.rules() == [.cg2])
+    }
+
+    /// `acyclic: false` tillater sykler.
+    @Test func cg3BareForAcyclic() throws {
+        let decl = try Self.field("requires") { $0["acyclic"] = false }
+        let project = try Self.basic(declaration: decl)
+        try Self.setRequires(project, "TX-1", "[TX-3]")
+        #expect(try project.rules() == [])
+        let strict = try Self.basic()
+        try Self.setRequires(strict, "TX-1", "[TX-3]")
+        #expect(try strict.rules() == [.cg3])
+    }
 }
