@@ -23,15 +23,32 @@ FateCore kjenner bare arbeid: noder i `plan/` med `depends_on` og statusene `bac
 Målet for FOM-13 er å lande kontrakten slik at et prosjekt kan deklarere innhold ved siden av `plan/`, uten at modellen for plan-noder i `docs/schema/plan-node.md` blir svakere, og slik at FOM-14 kan bygge på kontrakten uten å vente på resten. Wrapped er testtilfellet. `scripts/graphs.py` i Wrapped gjør noe av dette i dag utenfor Fate.
 
 ## Snitt
-- [ ] **Snitt 1: Research og forslag til kontrakt.** Les issue #3, #13, #24 og #26, Wrapped (`noder/`, `ruter/`, `plan/` og `scripts/graphs.py`) og det fate-eier gir fra tidligere prosjekter. Lever et forslag i `docs/research/` med begrepene, tilstandene og overgangene, og et utkast til ADR. Ingen kode. Stopp til fate-eier har bestemt seg.
+- [x] **Snitt 1: Research og forslag til kontrakt.** Les issue #3, #13, #24 og #26, Wrapped (`noder/`, `ruter/`, `plan/` og `scripts/graphs.py`) og det fate-eier gir fra tidligere prosjekter. Lever et forslag i `docs/research/` med begrepene, tilstandene og overgangene, og et utkast til ADR. Ingen kode. Stopp til fate-eier har bestemt seg.
 - [ ] **Snitt 2: Kontrakten.** Skjemaet i `docs/schema/` med gyldige og ugyldige fixtures, ADR-en i `docs/decisions.md` og begrepene i `docs/begreper.md`, etter beslutningen fra snitt 1.
-- [ ] **Snitt 3: Kontrollen.** Den første kontrollen av innholdet, med en rød test per regel, og Wrapped eller en anonymisert kopi som fixture.
+- [ ] **Snitt 3: Kontrollen.** Den første kontrollen av innholdet, med en rød test per regel, og en syntetisk fixture med samme struktur som Wrapped (beslutning 11).
 - [ ] **Snitt 4: Oppfølgingsnodene.** De taktiske nodene med `approved: false` fra punkt 3 under Mål, og fra punkt 4 der ADR-en gjør diagrammer eller regler til innhold.
+
+## Beslutninger før snitt 2
+Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-grafer.md` (snitt 1, PR #28). Numrene følger spørsmålene. Snitt 2 og 3 bygger på disse, og ADR-en i snitt 2 begrunner dem.
+
+1. **Feltnavn:** Kontrakten bruker engelske feltnavn, som `docs/schema/plan-node.md`. Tilstandene (`skisse`, `utkast`, `godkjent` …) er verdier som innholdstypen deklarerer, så Wrapped beholder sine navn.
+2. **Deklarasjon:** Innholdstypene og hvilke kataloger som er fate-innhold, deklareres i en fil i prosjektets repo. Poolen gir bare en mal.
+3. **Kjerne:** Alternativ C. Kjernen leser innholdstypene som data. FOM-13 bygger bare det tekster trenger.
+4. **Kobling fra node til innhold:** Et valgfritt felt `touches` i plan-noden, først bare med id-er. Hører til oppfølgingsnoden.
+5. **Ruter og forutsetninger:** Utsatt til oppfølgingsnoden for ruter. Utgangspunkt: en forutsetning som mangler eller kommer etter, gir en merknad, ikke et brudd.
+6. **Samme tekst flere ganger i en rute:** Utsatt til ruter. Utgangspunkt: en merknad, og lesetiden telles hver gang teksten leses.
+7. **Bindetekst:** Teksten mellom tekstene i en rute heter bindetekst, og «overgang» betyr bare tilstandsovergang. Nytt navn på `overganger-skrevet` avgjøres i noden for ruter.
+8. **Kontroll av egen tekst:** `fate gate` avviser kontroller på fate-tekst som er endret i samme diff. Teksten kontrolleres da fra en annen gren eller av fate-eier. Wrapped blir et git-repo, lokalt og uten krav om remote; det gjør fate-eier selv.
+9. **«Låst» i #13:** Det samme som `godkjent`. Diagrammer er hjelpemidler og styrer ikke arbeidet.
+10. **Rekkevidde:** Snitt 2 og 3 lander bare tekster med forutsetninger. Ruter, diagrammer og regler blir taktiske noder.
+11. **Fixture:** En liten syntetisk fixture med samme struktur som Wrapped, uten ekte navn. Wrapped brukes som manuell akseptansetest lokalt og versjoneres ikke i fate-of-man.
+12. **Metadata i brødteksten:** Sentralt problem, Karakterer, Belegg og Fra dagens tekst er notater som ikke telles med i fate-teksten. Kildestatus blir `kilder` og `kildetype`, og Lesetid blir `lesetid-mål`, med engelske feltnavn etter beslutning 1.
+13. **Lagring av tilstand:** Alternativ 4. Sannheten er en hendelseslogg som bare kan få nye hendelser, og frontmatter er en projeksjon av den. Loggen ligger i filer i git. Aktøren følger av grenen, slik `approved` gjør i dag: hendelsene til fate-eier kommer fra hovedgrenen, og på en fate-agentgren kan bare agentens hendelsestyper legges til, uten at eksisterende hendelser endres eller slettes. `fate gate` er grensen; vakten trengs ikke for loggen, så linje 188 i research-fila rettes i ADR-en. En egen identitet per agent, eventuelt i en database, er en senere utvidelse.
 
 ## Definition of Done
 - [ ] Et prosjekt kan deklarere innhold ved siden av `plan/` (egne id-er, kanter og tilstander i samsvar med kravene i issue vardaasen/fate-of-man#3). Kontrakten er normativt beskrevet i `docs/schema/`, med gyldige og ugyldige fixtures.
 - [ ] En første kontroll av innholdet, tilsvarende `fate check plan`, avviser ukjente id-er, sykler og ugyldige tilstandsoverganger. Hver regel har en fixture i `invalid/`.
-- [ ] Wrapped (eller en anonymisert kopi i fixtures) passerer kontrollen, der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
+- [ ] En syntetisk fixture med samme struktur som Wrapped passerer kontrollen (beslutning 11), der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
 - [ ] Beslutningen er logget som ADR i `docs/decisions.md`, og nye begreper står i `docs/begreper.md`. ADR-en sier om hjelpediagrammene (#13) og reglene (#26) er innhold etter kontrakten, eller egne typer.
 - [ ] FOM-13 oppretter taktiske noder i `plan/` med `approved: false` for:
   - ruter (ordnede lister med tekst-id-er, inkludert nøstede ruter, tilstandene for ruter og regelen om at en godkjent rute går tilbake når en tekst i den går tilbake)
