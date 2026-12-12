@@ -203,6 +203,18 @@ struct ContentCheckerTests {
     }
 
     /// Filnavnet er fritt, og bare `.md`-filer direkte i katalogen er innholdsfiler.
+    /// Hver verdi i et felt av slaget `edge` følger mønsteret for id (CF1), før målet slås opp (CG2).
+    @Test func cf1EdgeMedUgyldigId() throws {
+        for bad in ["[tx-1]", "[\"TX 1\"]", "[\"\"]", "[TX-1x]"] {
+            let project = try Self.sketch()
+            try Self.setRequires(project, "TX-5", bad)
+            #expect(try project.rules() == [.cf1], "\(bad)")
+        }
+        let missing = try Self.sketch()
+        try Self.setRequires(missing, "TX-5", "[TX-99]")
+        #expect(try missing.rules() == [.cg2])
+    }
+
     @Test func filnavnetErFritt() throws {
         let project = try Self.sketch()
         try FileManager.default.moveItem(at: project.root.appending(path: "tekster/TX-5.md"),

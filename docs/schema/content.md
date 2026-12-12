@@ -240,7 +240,7 @@ Et eksempel kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` 
 
 ### Innholdsfilen (CF)
 - **CF-*:** `id` følger `content-frontmatter.schema.json`.
-- **CF1:** Hvert felt i frontmatter er `id` eller et deklarert felt, og verdien har riktig form: `plain` etter `type`, `edge` som liste av unike id-er, projiserte felt etter sitt slag og sine `values`. Påkrevde `plain`-felt finnes.
+- **CF1:** Hvert felt i frontmatter er `id` eller et deklarert felt, og verdien har riktig form: `plain` etter `type`, `edge` som liste av unike id-er som hver følger mønsteret for id (en verdi som ikke er en id, er CF1, ikke CG2), projiserte felt etter sitt slag og sine `values`. Påkrevde `plain`-felt finnes.
 - **CF2:** `id` begynner med `id_prefix` for typen som eier katalogen, og `-`.
 - **CF3:** Filen er gyldig UTF-8, og overskriften fra `fate_text.heading` står nøyaktig én gang utenfor kodeblokker.
 - **CF4:** Ingen felt av slaget `computed` står i frontmatter. De beregnes og lagres ikke.
@@ -348,7 +348,7 @@ Oppslaget gjelder bare eksemplene. I et prosjekt ligger deklarasjonen alltid i r
 | :--- | :--- | :--- |
 | CL1 | `valid/project-basic/` | Ingen; testen lager symlenken selv (se CL1) |
 | CD-*, CD1–CD3 | `valid/project-basic/` | `invalid/CD-unknown-key/`, `CD1-undeclared-state/`, `CD2-unknown-field/`, `CD2-requires-value-not-declared/`, `CD2-field-named-id/`, `CD3-dir-is-plan/`, `CD3-log-dir-under-plan/` |
-| CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
+| CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF1-edge-not-an-id/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
 | CE-*, CE1–CE3 | `valid/project-basic/` | `invalid/CE-missing-text-hash/`, `CE1-id-mismatch/`, `CE2-missing-log/`, `CE3-no-final-newline/` |
 | CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-cycle-across-types/`, `CG3-self-loop/` |
 | CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT1-empty-log/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |

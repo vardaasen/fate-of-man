@@ -122,8 +122,9 @@ struct ParsedContentFile: Sendable {
                 }
             case .edge:
                 let ids = ContentValue(entry.value)
-                guard case .list(let l)? = ids, Set(l).count == l.count else {
-                    add(.cf1, line: entry.line, "`\(entry.key)` må være en liste av unike id-er")
+                guard case .list(let l)? = ids, Set(l).count == l.count,
+                      l.allSatisfy({ ContentSchema.matches($0, ContentSchema.idPattern) }) else {
+                    add(.cf1, line: entry.line, "`\(entry.key)` må være en liste av unike id-er (\(ContentSchema.idPattern))")
                     continue
                 }
             default:
