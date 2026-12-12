@@ -6,11 +6,11 @@ Normativ definisjon av [fate-innhold](../begreper.md#fate-innhold): filer med eg
   - [`content-types.schema.json`](./content-types.schema.json) dekker filreglene CD-* for deklarasjonen.
   - [`content-frontmatter.schema.json`](./content-frontmatter.schema.json) dekker den faste delen av CF-* (id-en). Resten av feltene deklareres av typen.
   - [`content-event.schema.json`](./content-event.schema.json) dekker CE-* for én hendelse.
-- **Reglene som krever oppslag** (CD1–CD3, CF1–CF4, CE1–CE3, CG*, CT*, CP1 og CB*) kan ikke uttrykkes i JSON Schema og er definert bare her.
+- **Reglene som krever oppslag** (CL1, CD1–CD3, CF1–CF4, CE1–CE3, CG*, CT*, CP1 og CB*) kan ikke uttrykkes i JSON Schema og er definert bare her.
 - **Fasit:** [`content-examples/`](./content-examples/). En implementasjon er korrekt når den godtar alt i `valid/` og avviser hver fixture i `invalid/` med nøyaktig den regelen filnavnet angir. Fixtures ligger ikke i `examples/`, fordi testene for plan-noder leser alt der.
 - **Modellen for plan-noder** ([`plan-node.md`](./plan-node.md)) er uendret. Fate-innhold har ingen `depends_on`, `eligible`, `executable` eller fate-front, og en innholdsfil er ikke en `node`.
 
-Regelprefikset er `C` (content), med en bokstav til for gruppen: `CD` deklarasjonen, `CF` innholdsfilen, `CE` loggen, `CG` grafen, `CT` avspillingen av loggen, `CP` projeksjonen og `CB` grensen i `fate gate`.
+Regelprefikset er `C` (content), med en bokstav til for gruppen: `CL` vanlige filer (ikke symlenker), `CD` deklarasjonen, `CF` innholdsfilen, `CE` loggen, `CG` grafen, `CT` avspillingen av loggen, `CP` projeksjonen og `CB` grensen i `fate gate`.
 
 ## Filene i et prosjekt
 
@@ -137,8 +137,14 @@ Aktøren følger av grenen, slik `approved` gjør:
 2. **Linjeskift:** CRLF (`0D 0A`) blir LF (`0A`), og så blir en CR (`0D`) som står alene, LF.
 3. **Linjer:** Teksten deles på LF.
 4. **Frontmatter:** Er første linje `---`, hører alt til og med neste linje som er `---`, til frontmatter og hoppes over.
-5. **Overskriften:** Overskriftslinjen er den linjen som, etter at mellomrom (`20`) og tabulatorer (`09`) på slutten er fjernet, er lik `fate_text.heading`. Den må finnes nøyaktig én gang utenfor kodeblokker (CF3). En kodeblokk begynner og slutter med en linje som, etter innrykk, begynner med ` ``` ` eller `~~~`.
-6. **Seksjonen:** `fate_text` er linjene etter overskriftslinjen, til (men ikke med) neste linje utenfor en kodeblokk som er en ATX-overskrift (`#`–`######` og et mellomrom) med samme eller lavere nivå enn `heading`, eller til slutten av filen.
+5. **Overskriften:** Overskriftslinjen er den linjen som, etter at mellomrom (`20`) og tabulatorer (`09`) på slutten er fjernet, er lik `fate_text.heading`. Den må finnes nøyaktig én gang utenfor kodeblokker (CF3).
+6. **Seksjonen:** `fate_text` er linjene etter overskriftslinjen, til (men ikke med) neste linje utenfor en kodeblokk som er en ATX-overskrift med like mange eller færre `#`-tegn enn `heading`, eller til slutten av filen.
+
+Kodeblokker, overskrifter og innrykk i steg 5 og 6 følger CommonMark:
+- **Innrykk** er 0–3 mellomrom (`20`) først i linjen. Tabulatorer teller ikke som innrykk her. En linje med fire mellomrom eller mer først er verken en grense for en kodeblokk eller en overskrift.
+- **En kodeblokk åpnes** av en linje utenfor en kodeblokk med innrykk og så minst tre `` ` `` eller minst tre `~`. Resten av linjen er fri.
+- **En kodeblokk lukkes** bare av en senere linje med innrykk og så minst like mange av det samme tegnet som åpnet den, og ellers bare mellomrom og tabulatorer. ` ``` ` lukkes altså ikke av `~~~`, og ` ```` ` lukkes ikke av ` ``` `. Lukkes den ikke, varer den til slutten av filen.
+- **En ATX-overskrift** er en linje med innrykk, 1–6 `#`-tegn og så et mellomrom, en tabulator eller linjeslutt. Nivået er antallet `#`-tegn.
 7. **Normalisering:**
    - Mellomrom (`20`) og tabulatorer (`09`) på slutten av hver linje fjernes.
    - Tomme linjer først og sist fjernes.
@@ -158,6 +164,17 @@ Aktøren følger av grenen, slik `approved` gjør:
 | `"Hei.  \r\nVerden.\t\r\n\r\n"` | `"Hei.\nVerden."` | `sha256:8e89ed231dc3a1bee2b04279498ed284c56611941e1d0f2c500b9e2b07978a21` |
 | `"  Hei,  verden.\n\n\tSlutt."` | uendret | `sha256:97f4a926fcc9fafd4992678ac05478e9268c03e70ec3497a3cf6ae08add895a5` |
 | `"Ærlig talt, blåbær på øya."` | uendret | `sha256:422421de9a863cab660b9200ea7d025d0b292f90a7b7e3aebd6a93fd55fa8d73` |
+
+**Testvektor for uttrekket** (steg 4–8, hele filen, med `heading` lik `## Tekst`):
+
+- **Filen:** `"---\nid: TX-1\n---\n## Tekst\n\nFørste avsnitt.\n````\n```\n~~~\n## Inne i blokken\n````\n    ```\n    ## Innrykket fire mellomrom\n### Underoverskrift\n   ## Slutt med tre mellomrom\nIkke med.\n"`
+- **`fate_text` normalisert:** `"Første avsnitt.\n````\n```\n~~~\n## Inne i blokken\n````\n    ```\n    ## Innrykket fire mellomrom\n### Underoverskrift"`
+- **`text_hash`:** `sha256:d94a4c52a52a9502679700414e26d840805a9c6b176a472914b762350aa18b65`
+
+Vektoren viser de tre tilfellene:
+- **Samme tegn og like mange:** Blokken åpnes av ` ```` `. Verken ` ``` ` (færre tegn) eller `~~~` (annet tegn) lukker den, og `## Inne i blokken` avslutter ikke seksjonen. Først ` ```` ` lukker den.
+- **Innrykk:** ` ``` ` med fire mellomrom åpner ikke en kodeblokk, og `## Innrykket fire mellomrom` er ikke en overskrift. `   ## Slutt med tre mellomrom` har tre mellomrom og er en overskrift.
+- **Antall `#`-tegn:** `### Underoverskrift` har flere `#`-tegn enn `## Tekst` og hører til seksjonen. `## Slutt med tre mellomrom` har like mange og avslutter den.
 
 **Ikke det samme som `FileFingerprint`:** `FileFingerprint` (ADR-003 og ADR-004, for eksempel `FileCheck.fingerprint`) er SHA-256 av hele filen slik den er i minnet. `PlanWriter` bruker det for å avvise skriving når filen er endret siden visningen, og det lagres aldri. `text_hash` dekker bare den normaliserte `fate_text`, lagres i hver hendelse og sier hvilken tekst en vurdering gjelder.
 
@@ -196,6 +213,15 @@ For et felt av slaget `computed` med `from: f` og `reading: {words_per_minute: w
 I Wrapped er `w = 200` og `p = 20`. Fixtures bruker `w = 20`, så korte tekster kan være `innenfor` et mål på ett minutt.
 
 ## Regler
+
+### Vanlige filer (CL)
+- **CL1:** `fate-content.json`, katalogene i `dirs` og `log_dir`, hver innholdsfil og hver logg er en vanlig fil eller katalog, ikke en symlenke. I git er en fil modus `100644` eller `100755`, ikke `120000`. En symlenket deklarasjon stopper kontrollen. En symlenket innholdsfil eller logg sjekkes ikke videre og har ingen id. Den andre halvdelen av paret gir da også CE2, som når en fil feiler CF-*. En test for CL1 med én regel bruker derfor en innholdsfil uten logg, eller en logg uten innholdsfil.
+
+Fixtures kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` gjør den til en vanlig fil med lenkemålet som innhold. Testene for CL1 i snitt 3, og for CB0 i noden «fate gate for innhold», lager derfor symlenken selv, i en midlertidig katalog eller et midlertidig git-repo.
+
+### Filene leses fra git-trærne
+- **I `fate gate`** leses `base` og `head` fra git-trærne, slik `GateEngine` leser `plan/`, og ikke fra arbeidstreet. Stiene sammenlignes byte for byte. `Fate-Content.json` er derfor ikke deklarasjonen, selv om APFS ikke skiller mellom store og små bokstaver og ikke kan ha begge i arbeidstreet. En symlenke er i et git-tre bare lenkemålet, med modus `120000`.
+- **Kontrollen av et øyeblikksbilde** finner filene ved å liste katalogene og sammenligne navnene byte for byte, ikke ved å åpne en sti. Slik finner den heller ikke `Fate-Content.json` som `fate-content.json`.
 
 ### Deklarasjonen (CD)
 - **CD-*:** `fate-content.json` følger `content-types.schema.json`.
@@ -247,18 +273,18 @@ Loggen spilles av fra start. For hver hendelse *e* gjelder:
 ### Grensen i `fate gate` (CB)
 Reglene gjelder hele diffen fra `base` til `head` på en fate-agentgren, slik `fate gate` vurderer den for plan-noder. De er normative her og implementeres ikke i FOM-13 snitt 3. «Ny hendelse» er en linje i en logg på `head` som ikke er med i loggen for samme id på `base`.
 
-CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen på `head` brukes aldri til å avgjøre hva agenten kan skrive; CB0 sørger for at de to er like.
+CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen på `head` brukes aldri til å avgjøre hva agenten kan skrive; CB0 sørger for at de to er like. Gaten leser `base` og `head` fra git-trærne (se over).
 
-- **CB0:** `fate-content.json` finnes på `head` og er byte for byte lik den på `base`. Den kan ikke endres eller slettes på en fate-agentgren. For plan-noder står reglene i FateCore, men for fate-innhold står de som data i repoet (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), og en agent som kunne endre dem, kunne skrive om reglene den selv vurderes etter. Deklarasjonen endres bare av fate-eier på hovedgrenen, slik `approved` gjør.
+- **CB0:** Finnes `fate-content.json` på `base` eller på `head`, må den finnes på begge, være byte for byte lik og ha modus `100644` eller `100755` begge steder (ikke `120000`). Et prosjekt uten deklarasjon på noen av dem er ikke fate-innhold, og da gjelder ingen av CB-reglene. Deklarasjonen kan altså ikke opprettes, endres, slettes eller erstattes av en symlenke på en fate-agentgren. For plan-noder står reglene i FateCore, men for fate-innhold står de som data i repoet (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), og en agent som kunne endre dem, kunne skrive om reglene den selv vurderes etter. Deklarasjonen endres bare av fate-eier på hovedgrenen, slik `approved` gjør.
 - **CB1:** Loggen på `base` er et prefiks av loggen på `head`, byte for byte, for hver id som har en logg på `base`. En logg som er borte på `head`, eller en hendelse som er endret eller slettet, bryter regelen.
 - **CB2:** Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive: `create` når `agent` står i `create.writers`, eller `set` av et felt der `agent` står i `writers`.
 - **CB3:** En innholdsfil som er ny på grenen, har en logg der den første hendelsen er `create` med `value` i `create.states`. Det tilsvarer at nye noder har `approved: false`.
 - **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8). Teksten kontrolleres da fra en annen gren eller av fate-eier.
 - **CB5:** `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
 
-I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate check plan` må for plan-noder.
+I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate check plan` må for plan-noder.
 
-**Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De tre siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
+**Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De fire siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
 
 | Forløp | Regel | Fixture |
 | :--- | :--- | :--- |
@@ -269,6 +295,7 @@ I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate ch
 | Agenten sletter en hendelse | CB1 | `invalid/CB1-deleted-event/` |
 | Agenten gir seg selv rett til å skrive `state` i `writers` i deklarasjonen, og godkjenner | CB0 | `invalid/CB0-declaration-changed/` |
 | Agenten sletter deklarasjonen | CB0 | `invalid/CB0-declaration-deleted/` |
+| Agenten oppretter en deklarasjon der den selv kan skrive `state`, og godkjenner | CB0 | `invalid/CB0-declaration-created/` |
 
 **Hva som står igjen:**
 - **Tilbakerulling:** Ruller agenten `fate_text` tilbake til en tidligere godkjent tekst, stemmer avtrykket igjen, og godkjenningen gjelder på nytt. Det lukkes av vakten for forfatterens tekst i FOM-14.
@@ -278,16 +305,16 @@ I tillegg må kontrollen av innholdet (CD–CP) bestå på `head`, slik `fate ch
 ### Rekkefølgen reglene sjekkes i
 Hver fixture i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i grupper, og en senere gruppe sjekkes bare for det som består de tidligere:
 
-1. CD. Feiler deklarasjonen, sjekkes ikke noe mer.
+1. CL1 og CD. Er deklarasjonen en symlenke eller feiler den, sjekkes ikke noe mer. En symlenket innholdsfil eller logg tas ut før steg 2.
 2. CF og CE, per fil.
 3. CG, for filene som består CF.
 4. CT, per logg som består CE, og der innholdsfilen består CF.
 5. CP, for filene der både filen og loggen består.
 
-I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 mot deklarasjonen på `base`, og kontrollen av `head` (CD–CP) gjelder bare id-er uten brudd på CB.
+I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 mot deklarasjonen på `base`, og kontrollen av `head` (CL1–CP) gjelder bare id-er uten brudd på CB.
 
 ## Kontrollen i snitt 3
-FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
+FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
 
 ## Regel → fixture
 Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren.
@@ -295,7 +322,7 @@ Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslut
 **Deklarasjonen i fixtures** slås opp slik:
 - **Den felles:** [`content-examples/fate-content.json`](./content-examples/fate-content.json) er deklarasjonen for alle fixtures som ikke har sin egen.
 - **En egen:** En fixture har sin egen `fate-content.json` bare når det er deklarasjonen som testes (`CD-*`, `CD1`–`CD3` og `CB0-*`), eller når den avviker med vilje. Finnes den, brukes den i stedet for den felles.
-- **Par for CB:** Har verken `base/` eller `head/` sin egen, bruker begge den felles, og deklarasjonen er da uendret fra `base` til `head`. Har én av dem sin egen, bruker hver side bare sin egen, og en side uten fil har ingen deklarasjon. Slik viser `invalid/CB0-declaration-deleted/` at deklarasjonen er slettet på `head`.
+- **Par for CB:** Par som tester deklarasjonen, heter `CB0-*` (ugyldige) eller `gate-cb0-*` (gyldige). I dem har hver side bare sin egen, og en side uten fil har ingen deklarasjon. Slik viser `invalid/CB0-declaration-deleted/` at den er slettet på `head`, `invalid/CB0-declaration-created/` at den er opprettet, og `valid/gate-cb0-no-declaration/` et prosjekt uten deklarasjon. Alle andre par bruker den felles på begge sider og har ingen egen, så deklarasjonen er uendret fra `base` til `head`.
 
 Oppslaget gjelder bare fixtures. I et prosjekt ligger deklarasjonen alltid i roten av repoet.
 
@@ -303,11 +330,12 @@ Oppslaget gjelder bare fixtures. I et prosjekt ligger deklarasjonen alltid i rot
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |
+| CL1 | `valid/project-basic/` | Ingen; testen lager symlenken selv (se CL1) |
 | CD-*, CD1–CD3 | `valid/project-basic/` | `invalid/CD-unknown-key/`, `CD1-undeclared-state/`, `CD2-unknown-field/`, `CD2-requires-value-not-declared/`, `CD2-field-named-id/`, `CD3-dir-is-plan/`, `CD3-log-dir-under-plan/` |
 | CF-*, CF1–CF4 | `valid/project-basic/` | `invalid/CF-bad-id/`, `CF1-unknown-field/`, `CF2-wrong-prefix/`, `CF3-missing-fate-text/`, `CF4-computed-stored/` |
 | CE-*, CE1–CE3 | `valid/project-basic/` | `invalid/CE-missing-text-hash/`, `CE1-id-mismatch/`, `CE2-missing-log/`, `CE3-no-final-newline/` |
 | CG1–CG3 | `valid/project-basic/` | `invalid/CG1-duplicate-id/`, `CG2-missing-target/`, `CG3-cycle/`, `CG3-self-loop/` |
 | CT1–CT5 | `valid/project-basic/` | `invalid/CT1-first-not-create/`, `CT2-undeclared-transition/`, `CT3-requirements-unmet/`, `CT4-writer-not-allowed/`, `CT5-value-not-declared/` |
 | CP1 | `valid/project-basic/` (`TX-6`: tilbakegang er ikke brudd) | `invalid/CP1-projection-mismatch/` |
-| CB0–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB0-declaration-changed/`, `CB0-declaration-deleted/` |
+| CB0–CB5 | `valid/gate-agent-control/`, `valid/gate-agent-create/`, `valid/gate-cb0-no-declaration/` | `invalid/CB1-changed-value-same-hash/`, `CB1-deleted-event/`, `CB2-revive-after-owner-edit/`, `CB3-new-file-approved/`, `CB4-control-own-edit/`, `CB5-hash-not-head/`, `CB0-declaration-changed/`, `CB0-declaration-deleted/`, `CB0-declaration-created/`. En symlenket deklarasjon lages av testen. |
 | `text_hash` | `valid/project-basic/` (avtrykkene i loggene) og testvektorene over | – |

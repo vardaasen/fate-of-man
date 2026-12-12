@@ -1,0 +1,3 @@
+# Notater
+
+Første utkast.
