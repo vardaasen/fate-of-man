@@ -290,7 +290,16 @@ I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi
 FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
 
 ## Regel → fixture
-Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `fate-content.json`, `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren. `valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå; feltet står bare der listen ikke er tom.
+Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren.
+
+**Deklarasjonen i fixtures** slås opp slik:
+- **Den felles:** [`content-examples/fate-content.json`](./content-examples/fate-content.json) er deklarasjonen for alle fixtures som ikke har sin egen.
+- **En egen:** En fixture har sin egen `fate-content.json` bare når det er deklarasjonen som testes (`CD-*`, `CD1`–`CD3` og `CB0-*`), eller når den avviker med vilje. Finnes den, brukes den i stedet for den felles.
+- **Par for CB:** Har verken `base/` eller `head/` sin egen, bruker begge den felles, og deklarasjonen er da uendret fra `base` til `head`. Har én av dem sin egen, bruker hver side bare sin egen, og en side uten fil har ingen deklarasjon. Slik viser `invalid/CB0-declaration-deleted/` at deklarasjonen er slettet på `head`.
+
+Oppslaget gjelder bare fixtures. I et prosjekt ligger deklarasjonen alltid i roten av repoet.
+
+`valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå; feltet står bare der listen ikke er tom.
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |
