@@ -140,4 +140,73 @@ struct ContentCheckerTests {
         #expect(report.groupsChecked == [.cl, .cd])
         #expect(report.rulesSkipped.first == .cfSchema)
     }
+
+    // MARK: CF
+
+    /// Et prosjekt med én skisse, `TX-5` fra `valid/project-basic`, som består alle reglene.
+    static func sketch() throws -> ContentProject {
+        let project = try ContentProject()
+        let basic = contentExamplesDir.appending(path: "valid/project-basic")
+        try project.write("tekster/TX-5.md", String(contentsOf: basic.appending(path: "tekster/TX-5.md"), encoding: .utf8))
+        try project.write("logg/TX-5.jsonl", String(contentsOf: basic.appending(path: "logg/TX-5.jsonl"), encoding: .utf8))
+        return project
+    }
+
+    static let sketchText = (try? String(contentsOf: contentExamplesDir.appending(path: "valid/project-basic/tekster/TX-5.md"),
+                                         encoding: .utf8)) ?? ""
+
+    @Test func skissenBestår() throws {
+        let report = try Self.sketch().check()
+        #expect(report.diagnostics == [])
+        #expect(report.files.map(\.id) == ["TX-5"])
+    }
+
+    @Test func cf3UgyldigUTF8() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", bytes: Array(Self.sketchText.utf8) + [0xFF, 0x0A])
+        #expect(try project.rules() == [.cf3])
+    }
+
+    @Test func cf3OverskriftenToGanger() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", Self.sketchText + "\n## Tekst\n\nIgjen.\n")
+        #expect(try project.rules() == [.cf3])
+    }
+
+    /// En overskrift i en kodeblokk telles ikke.
+    @Test func cf3OverskriftIKodeblokkTellesIkke() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "## Tekst", with: "```\n## Tekst\n```\n\n## Tekst"))
+        #expect(try project.rules() != [.cf3])
+    }
+
+    @Test func cfUtenFrontmatterEllerMedSyntaksfeil() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", "# Bare tekst\n\n## Tekst\n\nHei.\n")
+        #expect(try project.rules() == [.cfSchema])
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "chain: beta", with: "chain: [beta"))
+        #expect(try project.rules() == [.cfSchema])
+    }
+
+    @Test func cf1FeilFormEllerManglendeFelt() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "chain: beta", with: "chain: 3"))
+        #expect(try project.rules() == [.cf1])
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "chain: beta\n", with: ""))
+        #expect(try project.rules() == [.cf1])
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "requires: []", with: "requires: [TX-1, TX-1]"))
+        #expect(try project.rules() == [.cf1])
+        try project.write("tekster/TX-5.md", Self.sketchText.replacingOccurrences(of: "state: skisse", with: "state: ferdig"))
+        #expect(try project.rules() == [.cf1])
+    }
+
+    /// Filnavnet er fritt, og bare `.md`-filer direkte i katalogen er innholdsfiler.
+    @Test func filnavnetErFritt() throws {
+        let project = try Self.sketch()
+        try FileManager.default.moveItem(at: project.root.appending(path: "tekster/TX-5.md"),
+                                         to: project.root.appending(path: "tekster/kartet.md"))
+        try project.write("tekster/notater.txt", "ikke innhold\n")
+        try project.write("tekster/under/TX-9.md", "ikke innhold\n")
+        #expect(try project.check().diagnostics == [])
+    }
 }

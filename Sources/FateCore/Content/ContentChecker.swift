@@ -31,43 +31,43 @@ public enum ContentChecker {
         case .success(let parsed):
             declaration = parsed
         }
-        _ = declaration
-        return ContentReport(diagnostics: [], files: [], edges: [], standalone: [], groupsChecked: [.cl, .cd])
+        var diagnostics: [ContentDiagnostic] = []
+
+        // CL1 og CF: innholdsfilene.
+        var files: [ParsedContentFile] = []
+        for type in declaration.types {
+            for dir in type.dirs {
+                if project.isSymbolicLink(dir) {
+                    diagnostics.append(ContentDiagnostic(rule: .cl1, file: dir, message: "katalogen er en symlenke"))
+                    continue
+                }
+                guard project.kind(of: dir) == .directory else { continue }
+                for name in try sortedNames(project.list(dir)) where name.utf8.count > 3 && name.hasSuffix(".md") {
+                    let path = "\(dir)/\(name)"
+                    if project.isSymbolicLink(path) {
+                        diagnostics.append(ContentDiagnostic(rule: .cl1, file: path, message: "innholdsfilen er en symlenke, ikke en vanlig fil"))
+                        continue
+                    }
+                    guard project.kind(of: path) == .file else { continue }
+                    files.append(ParsedContentFile.check(path: path, bytes: try project.data(path), type: type))
+                }
+            }
+        }
+        diagnostics += files.flatMap(\.diagnostics)
+
+        let results = files.map {
+            ContentFileResult(path: $0.path, id: $0.id, type: $0.type.name, state: nil, effectiveState: nil,
+                              readingTime: nil, stale: [], ok: $0.ok)
+        }
+        return ContentReport(diagnostics: diagnostics, files: results, edges: [], standalone: [],
+                             groupsChecked: [.cl, .cd, .cf])
+    }
+
+    /// Navnene sortert byte for byte (UTF-8), så rekkefølgen ikke avhenger av Unicode-sortering.
+    static func sortedNames(_ names: [String]) -> [String] {
+        names.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
     }
 
     /// Like navn byte for byte (UTF-8), uten Unicode-ekvivalens.
     static func sameBytes(_ a: String, _ b: String) -> Bool { Array(a.utf8) == Array(b.utf8) }
-}
-
-/// Avtrykket `sha256:<64 små heksadesimale tegn>`.
-public struct TextHash: Sendable, Hashable, Codable, CustomStringConvertible {
-    public let rawValue: String
-
-    public init(rawValue: String) { self.rawValue = rawValue }
-
-    public var description: String { rawValue }
-}
-
-/// Uttrekket og avtrykket av `fate_text` (`## text_hash` i `docs/schema/content.md`).
-public enum FateText {
-    public enum Extraction: Sendable, Hashable {
-        /// Seksjonen etter normalisering (steg 7) og avtrykket (steg 8).
-        case text(normalized: [UInt8], hash: TextHash)
-        /// Overskriften står ikke nøyaktig én gang utenfor kodeblokker (CF3).
-        case headingNotOnce(count: Int)
-        /// Filen er ikke gyldig UTF-8 (CF3).
-        case invalidUTF8
-    }
-
-    /// Steg 1–8 for en hel fil.
-    public static func extract(_ data: [UInt8], heading: String) -> Extraction {
-        // Bygges i FOM-13 snitt 3, steg 2.
-        .invalidUTF8
-    }
-
-    /// Steg 2, 3, 7 og 8 for en seksjon som allerede er skilt ut (testvektorene).
-    public static func hash(section: [UInt8]) -> TextHash {
-        // Bygges i FOM-13 snitt 3, steg 2.
-        TextHash(rawValue: "")
-    }
 }
