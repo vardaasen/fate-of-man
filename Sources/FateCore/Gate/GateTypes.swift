@@ -39,6 +39,8 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case noMachinePaths = "no-machine-paths"
     /// Deklarasjonen av fate-innhold er lik på `base` og `head` (`docs/schema/content.md`).
     case cb0 = "CB0"
+    /// Loggen på `base` er et prefiks av loggen på `head` for hver id med logg på `base`.
+    case cb1 = "CB1"
 }
 
 /// Modusen til en oppføring i et git-tre.
@@ -160,6 +162,20 @@ struct PlanSnapshotReader: RepoReader {
     }
 }
 
+/// Loggene direkte i `log_dir` ved en commit (`<log_dir>/<id>.jsonl`). Filnavnet er nøkkelen som
+/// rå bytes, så navnene sammenlignes byte for byte. En `log_dir` som ikke er en katalog i treet
+/// (mangler, er en fil eller en symlenke), har ingen logger.
+public struct LogTree: Sendable, Hashable {
+    /// `log_dir` fra deklarasjonen på `base`.
+    public let logDir: String
+    public let entries: [Data: TreeEntry]
+
+    public init(logDir: String, entries: [Data: TreeEntry]) {
+        self.logDir = logDir
+        self.entries = entries
+    }
+}
+
 /// Samlet inndata til `GateEngine.evaluate(_:)`. Alle revisjoner er oppløste commit-OID-er.
 public struct GateInput: Sendable, Hashable {
     public let baseOID: CommitOID
@@ -176,6 +192,10 @@ public struct GateInput: Sendable, Hashable {
     /// `fate-content.json` på `base` og `head`, eller `nil` når stien ikke finnes i treet (CB0).
     public let baseDeclaration: TreeEntry?
     public let headDeclaration: TreeEntry?
+    /// Loggene på `base` og `head`, lest med `log_dir` fra deklarasjonen på `base` (CB1). `nil` når
+    /// grenen ikke har deklarasjon, eller bryter CB0.
+    public let baseLogs: LogTree?
+    public let headLogs: LogTree?
 
     public init(
         baseOID: CommitOID,
@@ -187,7 +207,9 @@ public struct GateInput: Sendable, Hashable {
         changes: [FileChange],
         commits: [CommitDiff],
         baseDeclaration: TreeEntry? = nil,
-        headDeclaration: TreeEntry? = nil
+        headDeclaration: TreeEntry? = nil,
+        baseLogs: LogTree? = nil,
+        headLogs: LogTree? = nil
     ) {
         self.baseOID = baseOID
         self.headOID = headOID
@@ -199,6 +221,8 @@ public struct GateInput: Sendable, Hashable {
         self.commits = commits
         self.baseDeclaration = baseDeclaration
         self.headDeclaration = headDeclaration
+        self.baseLogs = baseLogs
+        self.headLogs = headLogs
     }
 }
 

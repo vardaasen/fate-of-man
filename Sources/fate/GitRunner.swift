@@ -25,6 +25,7 @@ enum GitError: Error, Sendable, Equatable {
     case invalidDiffOutput(String)
     case unreadablePlanFile(oid: CommitOID, path: String)
     case invalidTreeOutput(oid: CommitOID, path: String, output: String)
+    case invalidDeclaration(oid: CommitOID, path: String, reasons: [String])
     case rejectedIndex(path: String, reason: String)
 
     var message: String {
@@ -42,6 +43,8 @@ enum GitError: Error, Sendable, Equatable {
             return "kunne ikke oppløse `\(ref)` til en gyldig commit-OID (fikk `\(output)`)"
         case .invalidTreeOutput(let oid, let path, let output):
             return "uventet utdata fra `git ls-tree` for \(path) ved \(oid.rawValue): `\(output)`"
+        case .invalidDeclaration(let oid, let path, let reasons):
+            return "\(path) ved \(oid.rawValue) kan ikke leses, så gaten vet ikke hvor loggene er: \(reasons.joined(separator: "; "))"
         case .invalidDiffOutput(let detail):
             return "kunne ikke tolke git diff (\(detail))"
         case .unreadablePlanFile(let oid, let path):
@@ -326,6 +329,38 @@ struct GitRunner: Sendable {
         }
         let object = String(decoding: fields[2], as: UTF8.self)
         return TreeEntry(mode: mode, bytes: try run(["cat-file", "blob", object]).stdout)
+    }
+
+    /// Leser loggene direkte i `dir` ved `oid` (`<dir>/<navn>.jsonl`) med modus og bytes. Er `dir` ikke en
+    /// katalog i treet, gir `git ls-tree` ingen oppføringer, og treet har ingen logger. En post uten
+    /// tabulator eller med ukjent modus gir `invalidTreeOutput`.
+    func logTree(at oid: CommitOID, dir: String) throws(GitError) -> LogTree {
+        let prefix = Data("\(dir)/".utf8)
+        let suffix = Data(".jsonl".utf8)
+        let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", "\(dir)/"]).stdout
+        var entries: [Data: TreeEntry] = [:]
+        for record in output.split(separator: 0, omittingEmptySubsequences: true) {
+            let invalid = GitError.invalidTreeOutput(oid: oid, path: dir, output: String(decoding: record, as: UTF8.self))
+            guard let tab = record.firstIndex(of: 0x09) else { throw invalid }
+            let path = Data(record[record.index(after: tab)...])
+            guard path.starts(with: prefix) else { throw invalid }
+            let name = Data(path.dropFirst(prefix.count))
+            guard !name.contains(0x2F), name.count > suffix.count, name.suffix(suffix.count) == suffix else { continue }
+            let fields = record[record.startIndex..<tab].split(separator: 0x20)
+            guard fields.count == 3,
+                  let mode = GitTreeMode(rawValue: String(decoding: fields[0], as: UTF8.self)) else {
+                throw invalid
+            }
+            let bytes: Data
+            switch mode {
+            case .regular, .executable, .symlink:
+                bytes = try run(["cat-file", "blob", String(decoding: fields[2], as: UTF8.self)]).stdout
+            case .tree, .gitlink:
+                bytes = Data()
+            }
+            entries[name] = TreeEntry(mode: mode, bytes: bytes)
+        }
+        return LogTree(logDir: dir, entries: entries)
     }
 
     /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`.

@@ -1,3 +1,5 @@
+import Foundation
+
 // Ren diff-motor for grensekontroll i git (`fate gate` og `fate merge`, ADR-005 / FOM-16).
 // Samler alle brudd i stedet for å stoppe på første nekt.
 
@@ -16,8 +18,12 @@ public enum GateEngine {
 
         // 0. CB0: deklarasjonen av fate-innhold er lik på base og head. Uten deklarasjon på noen av
         //    sidene gjelder ingen CB-regler, og gaten gir samme resultat som før.
+        //    Bryter grenen CB0, sjekkes ingen andre CB-regler, fordi de leser deklarasjonen.
         if let v = checkDeclaration(base: input.baseDeclaration, head: input.headDeclaration) {
             violations.append(v)
+        } else {
+            // CB1: hendelsene på base er uendret på head.
+            violations.append(contentsOf: checkLogs(base: input.baseLogs, head: input.headLogs))
         }
 
         let baseGraph = loadGraph(input.basePlan)
@@ -145,9 +151,48 @@ public enum GateEngine {
 
     // MARK: - Enkeltregler
 
+    /// CB1: for hver logg på `base` (en vanlig fil) finnes en vanlig fil med samme navn på `head`,
+    /// og hendelsene på `base` er uendret der (`isEventPrefix`).
+    static func checkLogs(base: LogTree?, head: LogTree?) -> [GateViolation] {
+        guard let base, let head else { return [] }
+        var violations: [GateViolation] = []
+        let names = base.entries.keys.sorted { $0.lexicographicallyPrecedes($1) }
+        for name in names {
+            guard let old = base.entries[name], old.mode.isFile else { continue }
+            let path = "\(base.logDir)/\(String(decoding: name, as: UTF8.self))"
+            let problem: String
+            if let new = head.entries[name] {
+                if !new.mode.isFile {
+                    problem = "loggen er ikke en vanlig fil på head (modus \(new.mode.rawValue))"
+                } else if !isEventPrefix(old.bytes, of: new.bytes) {
+                    problem = "hendelser på base er endret eller slettet på head"
+                } else {
+                    continue
+                }
+            } else {
+                problem = "loggen finnes på base, men er borte på head"
+            }
+            violations.append(GateViolation(
+                rule: .cb1,
+                path: path,
+                message: "\(path): \(problem); en hendelse endres eller slettes aldri, feil rettes med en ny hendelse."
+            ))
+        }
+        return violations
+    }
+
+    /// Bytene på `base` er et prefiks av bytene på `head`, og slutter på en linjegrense: `base` er tom
+    /// eller slutter med LF, eller `head` er lik `base` eller fortsetter med LF. Uten grensen kunne
+    /// `head` legge til på den siste linjen i en logg uten LF til slutt og endre den siste hendelsen.
+    static func isEventPrefix(_ base: Data, of head: Data) -> Bool {
+        guard head.starts(with: base) else { return false }
+        if base.isEmpty || base.last == 0x0A || head.count == base.count { return true }
+        return head[head.index(head.startIndex, offsetBy: base.count)] == 0x0A
+    }
+
     /// CB0: finnes `fate-content.json` på `base` eller `head`, må den finnes på begge, være byte for
     /// byte lik og være en vanlig fil (`100644` eller `100755`) begge steder.
-    static func checkDeclaration(base: TreeEntry?, head: TreeEntry?) -> GateViolation? {
+    public static func checkDeclaration(base: TreeEntry?, head: TreeEntry?) -> GateViolation? {
         let path = ContentChecker.declarationName
         let problem: String
         switch (base, head) {

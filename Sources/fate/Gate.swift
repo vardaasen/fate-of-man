@@ -67,6 +67,18 @@ enum GateCommand {
             let commitChanges = entry.parentCount > 1 ? [] : try runner.commitChanges(at: entry.oid)
             commits.append(CommitDiff(oid: entry.oid, parentCount: entry.parentCount, changes: commitChanges))
         }
+        let baseDeclaration = try runner.treeEntry(at: baseOID, path: ContentChecker.declarationName)
+        let headDeclaration = try runner.treeEntry(at: headOID, path: ContentChecker.declarationName)
+        // CB1–CB5 leser deklarasjonen på base. Bryter grenen CB0, eller finnes ingen deklarasjon,
+        // leses ingen logger.
+        var baseLogs: LogTree?
+        var headLogs: LogTree?
+        if let declaration = baseDeclaration,
+           GateEngine.checkDeclaration(base: baseDeclaration, head: headDeclaration) == nil {
+            let logDir = try baseLogDir(declaration, at: baseOID)
+            baseLogs = try runner.logTree(at: baseOID, dir: logDir)
+            headLogs = try runner.logTree(at: headOID, dir: logDir)
+        }
         return GateInput(
             baseOID: baseOID,
             headOID: headOID,
@@ -76,8 +88,21 @@ enum GateCommand {
             mainPlan: mainPlan,
             changes: changes,
             commits: commits,
-            baseDeclaration: try runner.treeEntry(at: baseOID, path: ContentChecker.declarationName),
-            headDeclaration: try runner.treeEntry(at: headOID, path: ContentChecker.declarationName)
+            baseDeclaration: baseDeclaration,
+            headDeclaration: headDeclaration,
+            baseLogs: baseLogs,
+            headLogs: headLogs
         )
+    }
+
+    /// `log_dir` fra deklarasjonen på base. Kan den ikke leses, feiler gaten lukket med en lesefeil.
+    private static func baseLogDir(_ declaration: TreeEntry, at oid: CommitOID) throws(GitError) -> String {
+        let path = ContentChecker.declarationName
+        switch ContentDeclaration.parse([UInt8](declaration.bytes), file: path) {
+        case .success(let parsed):
+            return parsed.logDir
+        case .failure(let violations):
+            throw .invalidDeclaration(oid: oid, path: path, reasons: violations.diagnostics.map(\.message))
+        }
     }
 }
