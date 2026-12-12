@@ -5,7 +5,7 @@ chain: alfa
 requires: []
 state: til-kontroll
 written_by: agent
-reading_target: 1
+reading_target: 2
 ---
 
 # TX-2 · Brovokteren

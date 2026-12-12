@@ -31,6 +31,7 @@
         "state": {
           "kind": "state",
           "writers": [
+            "owner",
             "agent"
           ]
         },
