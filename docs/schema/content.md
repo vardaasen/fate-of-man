@@ -326,7 +326,7 @@ Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslut
 
 Oppslaget gjelder bare fixtures. I et prosjekt ligger deklarasjonen alltid i roten av repoet.
 
-`valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå; feltet står bare der listen ikke er tom.
+`valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå, sortert etter navn; feltet står bare der listen ikke er tom.
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |

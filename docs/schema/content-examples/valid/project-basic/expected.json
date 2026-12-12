@@ -48,8 +48,8 @@
       "effective_state": "til-kontroll",
       "reading_time": "innenfor",
       "stale": [
-        "state",
         "sources",
+        "state",
         "style"
       ]
     }

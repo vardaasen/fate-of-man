@@ -386,4 +386,39 @@ struct ContentCheckerTests {
         try Self.append(list, "TX-2", actor: "agent", field: "source_type", value: "[\"ukjent\"]")
         #expect(try Self.ctRules(list) == [.ct5])
     }
+
+    // MARK: CP
+
+    static func editSketch(_ change: (String) -> String) throws -> Set<ContentRule> {
+        let project = try Self.sketch()
+        try project.write("tekster/TX-5.md", change(Self.sketchText))
+        return try project.rules()
+    }
+
+    @Test func cp1ProjiserteFeltKanUtelates() throws {
+        #expect(try Self.editSketch { $0.replacingOccurrences(of: "state: skisse\nwritten_by: forfatter\n", with: "") } == [])
+    }
+
+    /// En kontroll uten hendelse er `reset`, og `accepted` uten hendelse er en tom liste.
+    @Test func cp1KontrollUtenHendelseErReset() throws {
+        #expect(try Self.editSketch { $0.replacingOccurrences(of: "written_by: forfatter\n", with: "written_by: forfatter\nsources: ukontrollert\naccepted: []\n") } == [])
+        #expect(try Self.editSketch { $0.replacingOccurrences(of: "written_by: forfatter\n", with: "written_by: forfatter\nsources: kontrollert\n") } == [.cp1])
+    }
+
+    /// `written_by` settes av `create` etter aktøren.
+    @Test func cp1FeltetFraAktøren() throws {
+        #expect(try Self.editSketch { $0.replacingOccurrences(of: "written_by: forfatter", with: "written_by: agent") } == [.cp1])
+    }
+
+    @Test func rapportenHarProjeksjonenOgDenEffektiveTilstanden() throws {
+        let report = try Self.basic().check()
+        let tx6 = try #require(report.files.first { $0.id == "TX-6" })
+        #expect(tx6.state == "godkjent")
+        #expect(tx6.effectiveState == "til-kontroll")
+        #expect(tx6.stale == ["sources", "state", "style"])
+        #expect(tx6.ok)
+        #expect(report.standalone == ["TX-5", "TX-6"])
+        #expect(report.groupsChecked == ContentRuleGroup.allCases)
+        #expect(report.rulesSkipped == [])
+    }
 }

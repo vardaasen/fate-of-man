@@ -90,19 +90,47 @@ public enum ContentChecker {
         diagnostics += graph.diagnostics
 
         // CT, per logg som består CE, og der innholdsfilen består CF (den første med id-en).
+        // CP, for filene der både filen og loggen består.
         let okLogs = Dictionary(uniqueKeysWithValues: logs.filter(\.ok).map { ($0.id, $0) })
+        var replays: [String: ContentReplay] = [:]
         for (id, file) in graph.byId.sorted(by: { $0.key < $1.key }) {
             guard let log = okLogs[id], let hash = file.hash else { continue }
             let replay = ContentReplay(type: file.type, events: log.events, current: hash, normalized: file.normalized)
-            diagnostics += replay.check(file: log.path)
+            let ct = replay.check(file: log.path)
+            diagnostics += ct
+            guard ct.isEmpty else { continue }
+            replays[id] = replay
+            diagnostics += projectionViolations(file, replay)
         }
 
-        let results = files.map {
-            ContentFileResult(path: $0.path, id: $0.id, type: $0.type.name, state: nil, effectiveState: nil,
-                              readingTime: nil, stale: [], ok: $0.ok)
+        let results = files.map { file -> ContentFileResult in
+            let replay = file.id.flatMap { graph.byId[$0]?.path == file.path ? replays[$0] : nil }
+            let ok = !diagnostics.contains { $0.file == file.path || (file.id != nil && $0.id == file.id) }
+            return ContentFileResult(
+                path: file.path, id: file.id, type: file.type.name,
+                state: replay.flatMap { if case .string(let s)? = $0.projection["state"] { s } else { nil } },
+                effectiveState: replay?.effectiveNow("state"),
+                readingTime: replay.flatMap { r in file.type.computedField.flatMap { r.effectiveNow($0) } },
+                stale: replay?.stale ?? [], ok: ok)
         }
-        return ContentReport(diagnostics: diagnostics, files: results, edges: graph.edges, standalone: [],
-                             groupsChecked: [.cl, .cd, .cf, .ce, .cg, .ct])
+        let linked = Set(graph.edges.flatMap { [$0.from, $0.to] })
+        let standalone = replays.keys.filter { !linked.contains($0) }.sorted()
+        return ContentReport(diagnostics: diagnostics, files: results, edges: graph.edges, standalone: standalone,
+                             groupsChecked: ContentRuleGroup.allCases)
+    }
+
+    /// CP1: hvert projisert felt i frontmatter er lik projeksjonen av loggen.
+    static func projectionViolations(_ file: ParsedContentFile, _ replay: ContentReplay) -> [ContentDiagnostic] {
+        guard let frontmatter = file.frontmatter else { return [] }
+        let projection = replay.projection
+        return frontmatter.entries.compactMap { entry in
+            guard let kind = file.type.fields[entry.key]?.kind, kind.isProjected else { return nil }
+            let written = ContentValue(entry.value)
+            guard written != projection[entry.key] else { return nil }
+            let logged = projection[entry.key]?.display ?? "ingen verdi"
+            return ContentDiagnostic(rule: .cp1, file: file.path, id: file.id, line: entry.line,
+                                     message: "`\(entry.key)` er \(written?.display ?? "ugyldig") i frontmatter, men \(logged) i loggen")
+        }
     }
 
     /// Navnene sortert byte for byte (UTF-8), så rekkefølgen ikke avhenger av Unicode-sortering.
