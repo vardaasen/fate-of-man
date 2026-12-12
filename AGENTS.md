@@ -28,7 +28,7 @@
 - [`docs/README.md`](./docs/README.md) — Indeks over dokumentasjonen
 - [`docs/begreper.md`](./docs/begreper.md) — Begrepene og _Avoid_-tabellen
 - [`docs/kontrollflyt-5-lag.md`](./docs/kontrollflyt-5-lag.md) — De fem `layer`-ene og hvordan hvert håndheves
-- [`docs/schema/`](./docs/schema/) — Frontmatter-skjema for `plan/*.md` med fixtures
+- [`docs/schema/`](./docs/schema/) — Skjemaene med fixtures: [`plan-node.md`](./docs/schema/plan-node.md) for `plan/*.md` og [`content.md`](./docs/schema/content.md) for fate-innhold
 - [`docs/decisions.md`](./docs/decisions.md) — Arkitekturbeslutninger (`ADR-*`)
 - [`docs/research/`](./docs/research/) — Kildemateriale, ikke regler
 - [`pool/`](./pool/README.md) — Profiler, maler, skills, hooks, fate-gulvet og fate-isolasjon for andre repoer
