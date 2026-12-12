@@ -3,7 +3,7 @@ id: FOM-21
 title: "fate gate for innhold"
 level: tactical
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-13", "FOM-16"]
 tools: ["read", "edit", "bash"]
 ---
