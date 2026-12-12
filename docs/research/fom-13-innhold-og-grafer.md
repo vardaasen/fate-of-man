@@ -52,7 +52,7 @@ Forslag til kontrakt for FOM-13 snitt 1. Dette er kildemateriale, ikke regler: i
   - Tegner én Hasse-figur per kjede, der forutsetninger fra andre kjeder er stiplet, og en oversikt over hvilke kjeder plan-nodene berører.
   - Bruker `fate hasse --mermaid` for planen, og `mmdc` for PNG.
   - Sjekker ikke sykler i nøstede ruter, rekkefølgen i ruter, dobbeltforekomster eller tilstander. Det finnes ingen tilstander ennå.
-- **Kildestatus er fritekst** med minst ti former. «kontrollert», «kontrollert mot 20-F», «delvis», «delvis, må sjekkes», «må sjekkes», «sekundærkilder», «vitneutsagn», «essayistisk», «Spotifys egne tall» og «bygger på 3 og 4» blander tre ting som #3 holder atskilt:
+- **Kildestatus er fritekst** med 16 ulike verdier. «kontrollert», «kontrollert mot 20-F», «delvis», «delvis, må sjekkes», «må sjekkes», «sekundærkilder», «vitneutsagn», «essayistisk», «Spotifys egne tall» og «bygger på 3 og 4» blander tre ting som #3 holder atskilt:
   - kontrollen (`kilder`)
   - kildetypen (`kildetype`)
   - forutsetningene, som #3 sier uttrykkelig at ikke skal stå i `kildetype`
@@ -137,6 +137,8 @@ Rutene er en taktisk oppfølgingsnode etter FOM-13 (`plan/13`, punkt 3 under Må
 | `godkjent → overganger-skrevet` (tilbakegang) | Bindetekstene er endret. I tillegg blir kontrollene av bindetekstene `ukontrollert`, og `godtatt` tømmes | maskin |
 | `overganger-skrevet` eller `godkjent` → `rekkefølge-bestemt` (tilbakegang) | Tekstlisten eller rekkefølgen er endret. En rute i `forslag` eller `rekkefølge-bestemt` blir stående | maskin |
 
+Merknad fra revisoren til oppfølgingsnoden: Avtrykket for en rute må dekke både tekstlisten (hvilke tekster og i hvilken rekkefølge) og bindetekstene. Dekker det bare bindetekstene, oppdages ikke tilbakegangen til `rekkefølge-bestemt` med avtrykk. Da kan en gammel godkjenning gjelde for en ny rekkefølge.
+
 ### Hva som er fate-eiers tekst
 FOM-14 (`plan/14`) avhenger av at kontrakten sier både hvor innholdet ligger og hva i filen som er forfatterens tekst. Det må derfor stå i fate-innholdstypen:
 - **Fate-teksten** er en deklarert del av filen. I Wrapped er det delen under `## Tekst` for en tekst, og bindetekstene for en rute. Den har ingen egen seksjon i rutene ennå; de har bare `## Lesefølge`.
@@ -153,16 +155,18 @@ Overgangene kan, som for plan-noder, ikke sjekkes fra ett øyeblikksbilde. Tre m
 
 1. **Fate-tekstavtrykk i filen (anbefalt):** Hver vurdering lagres med avtrykket av fate-teksten den ble gjort på. Det gjelder agentens kontroller (`kilder`, `stil`) og like mye fate-eiers egne vurderinger: `tilstand` fra `til-kontroll` og fremover, og `godtatt`. En vurdering gjelder bare når avtrykket er lik avtrykket av teksten nå. `fate check` ser det i ett øyeblikksbilde.
    - **Hvorfor også fate-eiers vurderinger:** Har bare kontrollene avtrykk, kan agenten gjenopplive en gammel godkjenning. Forløp: teksten er `godkjent` med `godtatt: [stil]` og avtrykk H1. Fate-eier endrer teksten (H1 → H2) i editoren, og filen skrives ikke tilbake. Agenten kontrollerer på nytt og lagrer H2 på `kilder` og `stil`. Da stemmer alle kontrollene, og teksten ser `godkjent` ut, med gammel `godtatt` på nye stilflagg, uten at fate-eier har godkjent den endrede teksten. Med eget avtrykk H1 på `tilstand` og `godtatt` er de fortsatt utgått.
-   - **Regelen i `fate gate`** (på en fate-agentgren):
-     - Avtrykket på fate-eiers vurderinger (`tilstand` og `godtatt`) er uendret fra base, på samme måte som `approved` (`protect-approved`).
-     - Et avtrykk på en kontroll som er ny eller endret i diffen, må være lik avtrykket gaten selv regner ut av fate-teksten på head. Gaten krever ikke at verdien er ny: en ny kontroll som bekrefter `kilder: kontrollert` på endret tekst, er lovlig.
-     - Endrer agenten selv fate-teksten og setter kontroller i samme diff, slipper det gjennom, fordi gaten ikke kan vurdere beviset for en kontroll. Teksten blir likevel ikke `godkjent` før fate-eier setter `tilstand` med nytt avtrykk. Om dette skal være et brudd, er spørsmål 8.
+   - **Regelen i `fate gate`** (på en fate-agentgren) håndhever fate-felteier, altså tabellen over:
+     - **Eksisterende filer:** Hvert felt fate-eier eier (`tilstand`, `godtatt`, `lesetid-mål`, og `skrevet-av` etter opprettelse), er uendret fra base, både verdien og avtrykket. Det tilsvarer `protect-approved`.
+     - **Nye filer:** `tilstand` er `skisse` eller `utkast`, `godtatt` er tom, og ingen av fate-eiers vurderinger har avtrykk. Det tilsvarer at nye noder har `approved: false` (ADR-005).
+     - **Kontroller som er nye eller endret i diffen:** Avtrykket må være lik avtrykket gaten selv regner ut av fate-teksten på head. Gaten krever ikke at verdien er ny: en ny kontroll som bekrefter `kilder: kontrollert` på endret tekst, er lovlig.
+     - **Agenten endrer fate-teksten og setter kontroller i samme diff:** Gaten ser både base og head og kan avvise et kontrollavtrykk i en diff der fate-teksten er endret. Om det skal tillates, er altså et valg, ikke en teknisk grense. Tillates det, blir teksten likevel ikke `godkjent` før fate-eier setter `tilstand` med nytt avtrykk. Valget er spørsmål 8.
    - **Gir:** Virker uten git, i hver harness og i fate-eiers egen editor. Er lik Doorstop sitt `reviewed`.
    - **Koster:** Flere felt i frontmatter (ett avtrykk per vurdering), og avtrykket blir feil hvis avgrensningen av fate-teksten endres.
 2. **Bare git-diffen i `fate gate`** (ADR-005 punkt 6): Gaten ser at teksten er endret mellom base og head, og krever at kontrollene er nullstilt i samme diff.
    - **Gir:** Ingen nye felt.
    - **Koster:** Krever git, og Wrapped-prosjektet er ikke et git-repo i dag. Endringer fate-eier gjør på hovedgrenen, går ikke gjennom gaten.
 3. **Utledet, ikke lagret:** Effektiv tilstand = lagret tilstand, med tilbakegang når avtrykket på en vurdering ikke stemmer. Det er samme tanke som at `blocked` utledes og ikke lagres (`plan-node.md`). Skrivestien (FateMonitor, `fate tui`) skriver tilbakegangen inn når fate-eier rører filen neste gang. Dette er en del av alternativ 1, ikke et eget alternativ.
+   - **Tilbakerulling:** Ruller agenten fate-teksten tilbake til en tidligere godkjent versjon, stemmer avtrykket igjen, og den lagrede godkjenningen gjelder på nytt. Teksten fate-eier skrev senere, går da tapt uten å bli vurdert. Avtrykket kan ikke se dette. Det lukkes av vakten for forfatterens tekst i FOM-14 (`plan/14`), som avviser endringer i fate-teksten som fate-eier ikke har bedt om. Kontrakten her trenger derfor ingen egen regel for det.
 
 **Anbefaling:** 1 og 3 sammen, med 2 som kontroll i gaten der repoet er et git-repo.
 
@@ -252,7 +256,7 @@ Tekst, rute, diagram, bane og regel får hver sin Swift-modell og sin egen kontr
 > - **Beslutning:**
 >   1. **Fate-innhold er atskilt fra `node`:** Egne filer, egne id-er, egne kanter og egne tilstander. `depends_on`, `eligible`, `executable` og fate-fronten gjelder bare `node`. Skjemaet for plan-noder blir ikke svakere. Den eneste endringen er et valgfritt felt for kobling fra node til innhold, med en grafregel om at id-ene finnes.
 >   2. **Fate-innholdstyper deklareres som data** (hva som er fate-teksten, felt, kanttyper, tilstander, overganger og eier per felt: fate-eier, agent eller maskin) og valideres strengt ved grensen til typer i Swift. Kjernen kjenner ikke Wrapped-prosjektet.
->   3. **Tilbakegang oppdages med fate-tekstavtrykk** av fate-teksten, lagret med hver vurdering: agentens kontroller og fate-eiers `tilstand` og `godtatt`. En vurdering med feil avtrykk gjelder ikke, og tilstanden går tilbake etter reglene for innholdstypen. Effektiv tilstand utledes; skrivestien lagrer den. `fate gate` avviser en endring i avtrykket på fate-eiers vurderinger, og et kontrollavtrykk som ikke er lik avtrykket av fate-teksten på head.
+>   3. **Tilbakegang oppdages med fate-tekstavtrykk** av fate-teksten, lagret med hver vurdering: agentens kontroller og fate-eiers `tilstand` og `godtatt`. En vurdering med feil avtrykk gjelder ikke, og tilstanden går tilbake etter reglene for innholdstypen. Effektiv tilstand utledes; skrivestien lagrer den. `fate gate` håndhever fate-felteier på en fate-agentgren. I eksisterende filer er feltene fate-eier eier, uendret fra base, både verdien og avtrykket. Nye filer starter i første tilstand uten `godtatt` og uten avtrykk på fate-eiers vurderinger. Et nytt eller endret kontrollavtrykk må være lik avtrykket av fate-teksten på head. Om agenten får kontrollere sin egen endring av fate-teksten i samme diff, er et valg. Tilbakerulling til en tidligere godkjent tekst lukkes av FOM-14.
 >   4. **Hvem som setter hva:** Bare fate-eier flytter innhold fremover og setter `godtatt`. Agenten kan opprette bestilt innhold i første tilstand og sette kontroller. Maskinen beregner det som ikke lagres.
 >   5. **Hjelpediagrammer skrevet for hånd og regler er fate-innhold** etter samme kontrakt, i egne taktiske noder. Diagrammer hentet fra kode og banen per node er avledede typer og lagres ikke som innhold.
 > - **Konsekvens:**
@@ -271,7 +275,7 @@ Tekst, rute, diagram, bane og regel får hver sin Swift-modell og sin egen kontr
 5. **Ruter og forutsetninger:** Skal en rute der en tekst kommer før forutsetningen sin, eller der forutsetningen mangler, være et brudd, en merknad eller tillatt? Wrapped-prosjektet har ni slike tilfeller.
 6. **Samme tekst flere ganger i en nøstet rute:** WR-50 har WR-6 og WR-19 to ganger. Er det et brudd, og telles lesetiden én eller to ganger?
 7. **Bindetekst:** Kan teksten mellom tekstene i en rute hete «bindetekst» (eller noe annet), slik at «overgang» bare betyr tilstandsovergang? Da må tilstanden `overganger-skrevet` få et nytt navn.
-8. **Tilbakegang:** Tekstavtrykk i filen (anbefalt), bare git-diffen i gaten, eller begge? Skal en agent som endrer fate-teksten, få sette kontroller på sin egen tekst i samme diff? Skal Wrapped-prosjektet bli et git-repo (ADR-005 sier at det er forfatterens valg)?
+8. **Tilbakegang:** Tekstavtrykk i filen (anbefalt), bare git-diffen i gaten, eller begge? Skal en agent som endrer fate-teksten, få sette kontroller på sin egen tekst i samme diff? Gaten kan avvise det, så dette er et valg og ikke en teknisk grense: avvises det, må en annen gren eller fate-eier kontrollere teksten; tillates det, er kontrollen agentens egen vurdering av egen tekst, og bare `tilstand` fra fate-eier beskytter godkjenningen. Skal Wrapped-prosjektet bli et git-repo (ADR-005 sier at det er forfatterens valg)?
 9. **«Låst» i #13:** Er «låst» sluttilstanden (`godkjent`), som foreslått her, eller noe annet? Og skal diagrammer kunne styre arbeidet, slik de gjorde i RailTrack, eller bare være hjelpemidler, slik #13 sier?
 10. **Rekkevidden til FOM-13:** Skal snitt 2–3 bare lande tekster med forutsetninger (anbefalt, og slik `plan/13` sier), med ruter, diagrammer og regler som taktiske noder etter FOM-13? Eller skal kontrakten prøves på et diagram allerede i snitt 3?
 11. **Fixture:** Wrapped-prosjektet direkte, eller en anonymisert kopi? Innholdet er et uferdig essay med navn på virkelige personer og selskaper.
