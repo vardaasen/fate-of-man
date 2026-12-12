@@ -1,0 +1,84 @@
+---
+id: FOM-21
+title: "fate gate for innhold"
+level: tactical
+status: backlog
+approved: false
+depends_on: ["FOM-13", "FOM-16"]
+tools: ["read", "edit", "bash"]
+---
+
+# FOM-21 · `fate gate` for innhold
+
+> Oppfølgingsnode fra FOM-13 snitt 4 (ADR-006).
+
+## Mål
+`fate gate` håndhever CB0–CB5 på en fate-agentgren. Reglene, rekkefølgen og eksemplene står i [`docs/schema/content.md`](../docs/schema/content.md) under «Grensen i `fate gate` (CB)», «Filene leses fra git-trærne» og «Rekkefølgen reglene sjekkes i», og gjentas ikke her. `fate merge` bygger inndataene med `GateCommand.loadInput`, så reglene gjelder der også.
+
+**Det noden bygger på:**
+- **GateEngine leser `plan/` fra git-trærne:**
+  - `GateCommand.loadInput` (`Sources/fate/Gate.swift`) henter `PlanSnapshot` for `base`, `head` og hovedgrenen med `GitRunner.planSnapshot(at:)`. Den bruker `git ls-tree -z --name-only <oid> -- plan/` og `git cat-file blob <oid>:<sti>`.
+  - Bare `plan/*.md` på øverste nivå tas med, og filene dekodes som UTF-8.
+  - Diffen kommer fra `diffChanges` (`git diff --name-status --no-renames -z`) og per commit fra `commitChanges`.
+  - `GateEngine.evaluate` vurderer `GateInput` som rene data og gir `GateReport` med `GateViolation`, der regelen er en `GateRule`.
+- **Det som mangler for fate-innhold:**
+  - **Modus:** `planSnapshot` leser ikke modus. `parseNameStatus` gjør statusen `T`, for eksempel fil til symlenke, til `.modified` med lenkemålet som innhold. CB0 og CL1 trenger modusen fra treet (`100644`, `100755` eller `120000`).
+  - **Andre stier:** Ingen lesing av `fate-content.json`, katalogene i `dirs` eller `log_dir` fra et git-tre. `GateInput` har ingen felt for fate-innhold.
+  - **Bytes:** CB0 og CB1 sammenligner bytes. `planSnapshot` dekoder til `String` og avviser en blob som ikke er UTF-8.
+  - **Kontrollen av et øyeblikksbilde:** `ContentChecker.check(root:reader:)` tar en `RepoReader`, men bare `FileSystemReader` kan lese symlenker og bytes. `PlanSnapshotReader` har ingen modus og ingen bytes. Kontrollen av `head` i gaten trenger en `RepoReader` over et git-tre.
+  - **Regelnavn:** `GateRule` har ingen CB-regler, og JSON-formen til `fate gate` og `fate merge` har bare `GateRule` i `violations`.
+- **Grunnlaget for vurderingen:**
+  - **Deklarasjonen på `base`:** CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. CB0 sørger for at de to er like.
+  - **Aktøren:** Aktøren følger av grenen (beslutning 13 i `plan/13`): alt som er nytt i `base..head`, er skrevet av agenten.
+- **Uten deklarasjon:** Et repo uten `fate-content.json` på `base` og `head` får samme resultat fra gaten som før. Det gjelder også fate-of-man selv.
+
+## Snitt
+Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/ContentExampleTests.swift` til eksemplene som kjøres gjennom gaten. Hvert har en rød test før koden. Rekkefølgen følger reglene: CB0 verner deklarasjonen som de andre vurderes mot.
+
+- [ ] **Snitt 1: CB0 og eksemplene gjennom gaten.**
+  - En test lager et midlertidig git-repo av `base/` og `head/` i hvert eksempel og kjører gaten. Eksemplene har ingen `plan/`, så testen legger inn en minimal gyldig `plan/` med en executable node på begge sider. Ellers avviser `GateEngine` dem med `executable-node`.
+  - `cbEksempelBestårKontrollenPåBaseOgHead` kjører i dag over `pendingCB`. Den skal kjøre over alle CB-eksemplene, så kontrollen av `base/` og `head/` ikke forsvinner når listen tømmes. `headExceptions` blir stående: kontrollen av `CB3-new-file-approved/head` alene gir CT2, og det er riktig.
+  - Modus og bytes for `fate-content.json` leses fra begge trærne.
+  - CB0 i `GateEngine`, med regelnavnet i `GateRule` og i JSON-formen.
+  - Eksemplene: `CB0-declaration-changed`, `CB0-declaration-created`, `CB0-declaration-deleted`, en symlenket deklarasjon som testen lager, og de tre gyldige `gate-*`. De gyldige eksemplene flyttes her, så hvert senere snitt viser at de fortsatt består.
+  - Eksisterende tester for `fate gate` og `fate merge` består uendret, og det viser at et repo uten deklarasjon får samme resultat som før.
+- [ ] **Snitt 2: CB1.**
+  - Loggene under `log_dir` fra deklarasjonen på `base` leses som bytes fra begge trærne, og loggen på `base` er et prefiks av loggen på `head`.
+  - Eksemplene: `CB1-changed-value-same-hash` og `CB1-deleted-event`.
+- [ ] **Snitt 3: CB2.**
+  - De nye hendelsene er det som kommer etter prefikset fra CB1. Hver vurderes mot `writers` og `create.writers` på `base`.
+  - Eksempelet: `CB2-revive-after-owner-edit`.
+- [ ] **Snitt 4: CB3.**
+  - En innholdsfil som er ny på grenen, starter med `create` med en tilstand i `create.states`.
+  - Eksempelet: `CB3-new-file-approved`.
+- [ ] **Snitt 5: CB4.**
+  - `fate_text` leses fra innholdsfilene på `base` og `head`. En ny hendelse på et felt av slaget `control` avvises når teksten er endret.
+  - Eksempelet: `CB4-control-own-edit`.
+- [ ] **Snitt 6: CB5.**
+  - `text_hash` i hver ny hendelse sammenlignes med avtrykket av `fate_text` på `head`.
+  - Eksempelet: `CB5-hash-not-head`.
+- [ ] **Snitt 7: Kontrollen av `head` i gaten.**
+  - CL1–CP kjøres på `head` gjennom en `RepoReader` over git-treet, med modus og bytes, bare for id-er uten brudd på CB.
+  - Testen lager selv en gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, av et av de gyldige `gate-*`-eksemplene. Gaten avviser grenen med den regelen.
+  - `CB3-new-file-approved` gir fortsatt bare CB3 gjennom gaten, og ikke CT2.
+- [ ] **Snitt 8: Dokumentasjonen.**
+  - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
+  - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
+
+## Notat
+- **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
+- **Beslektede issues:** De nevnes her, men løses ikke i noden.
+  - **#31:** `fate content check` gir exit 0 med 0 filer når en deklarert katalog mangler. Gaten leser de samme katalogene fra git-trærne, så svaret på #31 gjelder også kontrollen av `head` i snitt 7.
+  - **#33:** Hvilken gren er hovedgrenen i `fate merge`? `fate gate` får hovedgrenen med `--main`, men `fate merge` bruker grenen som er sjekket ut. CB-reglene vurderer `base`, og den følger av hovedgrenen.
+- **Spørsmål til fate-eier:**
+  - **Regelnavn, før snitt 1:** Hvilket navn får CB-reglene i `GateRule` og JSON? `CB0`–`CB5`, som i `content.md`, eller kebab-case som de andre gate-reglene, for eksempel `protect-approved`?
+  - **Kontrollen av `head`, før snitt 7:** Gir et brudd på CL–CP i `head` en egen `GateRule` per regel, eller én regel med `ContentRule` i meldingen?
+
+## Definition of Done
+- [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
+- [ ] De tre `gate-*`-eksemplene i `valid/` består.
+- [ ] `pendingCB` er tom, og kontrollen av `base/` og `head/` kjører fortsatt for alle CB-eksemplene.
+- [ ] En gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, avvises av gaten med den regelen. `CB3-new-file-approved` gir bare CB3.
+- [ ] `docs/schema/content.md` beskriver CB-reglene som bygd. README og `fate help` stemmer med utdataene til `fate gate` og `fate merge`.
+- [ ] Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel.
+- [ ] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.
