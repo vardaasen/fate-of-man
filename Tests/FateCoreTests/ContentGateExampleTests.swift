@@ -94,10 +94,15 @@ final class GateExampleRepo {
         return repo
     }
 
+    /// `fate gate feat/example --main main --json` uten å lese utdataene.
+    func runGate() throws -> (exitCode: Int32, stdout: String, stderr: String) {
+        let bin = try findFateBinary()
+        return try runProcess(bin.path(percentEncoded: false), ["gate", Self.branch, "--main", "main", "--repo", path, "--json"])
+    }
+
     /// `fate gate feat/example --main main --json`: exit-koden og reglene i bruddene.
     func gate() throws -> (exitCode: Int32, rules: [String], stdout: String) {
-        let bin = try findFateBinary()
-        let res = try runProcess(bin.path(percentEncoded: false), ["gate", Self.branch, "--main", "main", "--repo", path, "--json"])
+        let res = try runGate()
         let envelope = try JSONDecoder().decode(GateEnvelope.self, from: Data(res.stdout.utf8))
         return (res.exitCode, envelope.data.violations.map(\.rule), res.stdout + res.stderr)
     }
@@ -172,6 +177,92 @@ struct ContentGateExampleTests {
         let result = try repo.gate()
         #expect(result.exitCode == 0, "\(result.stdout)")
         #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    // MARK: CB1: tilfeller testen lager selv
+
+    static let log = "logg/TX-2.jsonl"
+
+    /// En logg som finnes på `base`, er borte på `head`.
+    @Test func loggBortePåHeadAvvisesMedCB1() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: Self.log))
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB1"], "\(result.stdout)")
+    }
+
+    /// En symlenke på `head` er ikke loggen, selv om lenkemålet har de samme bytene.
+    @Test func loggSomSymlenkePåHeadAvvisesMedCB1() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let log = repo.root.appending(path: Self.log)
+            try FileManager.default.moveItem(at: log, to: repo.root.appending(path: "kopi.jsonl"))
+            try FileManager.default.createSymbolicLink(atPath: log.path(percentEncoded: false), withDestinationPath: "../kopi.jsonl")
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB1"], "\(result.stdout)")
+    }
+
+    /// En `log_dir` som er en symlenke på `head`, har ingen logger der: hver logg på `base` er borte.
+    @Test func loggkatalogSomSymlenkePåHeadAvvisesMedCB1PerLogg() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let dir = repo.root.appending(path: "logg")
+            try FileManager.default.moveItem(at: dir, to: repo.root.appending(path: "kopi"))
+            try FileManager.default.createSymbolicLink(atPath: dir.path(percentEncoded: false), withDestinationPath: "kopi")
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB1", "CB1"], "\(result.stdout)")
+    }
+
+    /// Mangler LF til slutt på `base`, er bytene på `base` et prefiks også når `head` legger til på
+    /// den siste linjen. Det endrer den siste hendelsen, og bryter CB1.
+    @Test func tilføyelsePåSisteLinjeUtenLFAvvisesMedCB1() throws {
+        let result = try Self.repoWithBaseLog(dropFinalLF: true) { base in base + Data("x\n".utf8) }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB1"], "\(result.stdout)")
+    }
+
+    /// Mangler LF til slutt på `base`, og `head` legger til LF og en ny linje, er hendelsene på `base`
+    /// uendret.
+    @Test func nyLinjeEtterLoggUtenLFBestårCB1() throws {
+        let result = try Self.repoWithBaseLog(dropFinalLF: true) { base in base + Data("\n".utf8) }.gate()
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// Kan deklarasjonen på `base` ikke leses, kan gaten ikke vite hvor loggene er. Den feiler
+    /// lukket med exit 2, som en lesefeil, og slipper ikke grenen gjennom.
+    @Test func uleseligDeklarasjonPåBaseGirExit2() throws {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: true)
+        try Data("{\"version\": 1}\n".utf8).write(to: repo.root.appending(path: ContentChecker.declarationName))
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try Data("ny\n".utf8).write(to: repo.root.appending(path: "notat.md"))
+        try repo.commit("head")
+        let result = try repo.runGate()
+        #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
+        #expect(result.stderr.contains(ContentChecker.declarationName), "\(result.stderr)")
+    }
+
+    /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
+    /// loggen på `head` er `head(base)`.
+    static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        let url = repo.root.appending(path: log)
+        var bytes = try Data(contentsOf: url)
+        if dropFinalLF, bytes.last == 0x0A { bytes.removeLast() }
+        try bytes.write(to: url)
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try head(bytes).write(to: url)
+        try repo.commit("head")
+        return repo
     }
 
     static func replaceWithLink(_ repo: GateExampleRepo) throws {
