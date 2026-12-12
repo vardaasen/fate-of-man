@@ -10,7 +10,10 @@ exit: 0
       "ticket",
       "oppgave",
       "godkjent",
-      "front"
+      "front",
+      "fingeravtrykk",
+      "node",
+      "overgang"
     ],
     "contract_drift" : [
 
@@ -149,7 +152,7 @@ exit: 0
             "coverage" : {
               "kind" : "all_actors"
             },
-            "detail" : "domenespråk med 9 _Avoid_-term(er)",
+            "detail" : "domenespråk med 16 _Avoid_-term(er)",
             "enforcement" : "myk_regel",
             "harness" : null,
             "path" : "docs/begreper.md"

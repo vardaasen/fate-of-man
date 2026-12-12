@@ -47,6 +47,8 @@ Begrepene har tre slags navn:
 | [fate-projeksjon](#fate-projeksjon) | fate-begrep | |
 | [fate-tilbakegang](#fate-tilbakegang) | fate-begrep (`regress`) | tilbakegang |
 | [bindetekst](#bindetekst) | faguttrykk, innføres med noden for ruter | «overganger» om tekst |
+| [`examples`](#examples) | identifikator (`examples/`, `content-examples/`) | «fixture», «fasit» |
+| [`golden`](#golden) | identifikator (`Golden/`) | «fasit» |
 
 ## Graf og plan
 
@@ -181,6 +183,14 @@ At en vurdering slutter å gjelde fordi `fate_text` er endret etter at den ble g
 ### Bindetekst
 Teksten mellom tekstene i en rute. «Overgang» betyr bare tilstandsovergang, som i [skjemaet for plan-noder](./schema/plan-node.md#statusoverganger-typestate). Innføres med noden for ruter.
 
+## Eksempler og tester
+
+### `examples`
+Eksemplene som viser hva skjemaene i `docs/schema/` betyr: mappene `valid/` og `invalid/` i [`examples/`](./schema/examples/) for plan-noder og i [`content-examples/`](./schema/content-examples/) for fate-innhold (engelsk faguttrykk: conformance suite). En implementasjon er riktig når den godtar hvert eksempel i `valid/` og avviser hvert eksempel i `invalid/` med nøyaktig regelen i navnet. Eksemplene finnes fordi en regel i tekst kan leses på flere måter, mens et eksempel bare kan godtas eller avvises. Testene i FateCore kjører hvert av dem. Eksemplene hører til Fate, ikke til prosjektene som bruker Fate: et prosjekt har sine egne filer og kjører `fate check` eller `fate content check` på dem.
+
+### `golden`
+Lagret utdata fra CLI-en, i `Tests/FateCoreTests/Golden/`, som ny kode må gi likt (engelsk faguttrykk: golden files). En endret `golden`-fil betyr endret utdata og må meldes. Ikke det samme som [`examples`](#examples): `golden` låser hva `fate` skriver, eksemplene låser hva skjemaet betyr.
+
 ## Unngå (_Avoid_)
 Begrepene under skal ikke brukes i dokumentasjon, plan-noder eller agentsvar. Bruk det foreslåtte begrepet i stedet.
 
@@ -191,5 +201,9 @@ Begrepene under skal ikke brukes i dokumentasjon, plan-noder eller agentsvar. Br
 | «sak», «ticket», «oppgave» (om plan-enheter) | [`node`](#node) | Én enhet, ett navn |
 | «godkjent» om ja fra en agent eller om en observasjon | [`approved`](#approved) | Bare fate-eier setter `approved` |
 | «front» om alle noder uten innkommende kanter | [fate-front](#fate-front) | Ferdige noder skal ikke regnes med |
+| «fixture», «fixtures», «fixturen», «fixturene» | [`examples`](#examples) | Eksemplene har ett navn, identifikatoren |
+| «fingeravtrykk» om `text_hash` | [`text_hash`](#text_hash) | `FileFingerprint` er fingeravtrykket som avviser skriving til en endret fil. `text_hash` er noe annet |
+| «node» om innhold | [fate-innhold](#fate-innhold) | En `node` er arbeid. Fate-innhold er ikke arbeid |
+| «overgang» om bindetekst | [bindetekst](#bindetekst) | «Overgang» betyr bare tilstandsovergang (ADR-006, beslutning 7) |
 
 *Innføres med #23:* I første rad viser «Bruk i stedet» de tidligere navnene på `layer` og `level`, fordi en test leser den cellen bokstavelig.

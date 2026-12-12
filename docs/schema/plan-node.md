@@ -4,7 +4,7 @@ Normativ definisjon av YAML-frontmatter i `plan/*.md`. Begrepene ([`node`](../be
 
 - **Maskinlesbar del:** [`plan-node.schema.json`](./plan-node.schema.json) (JSON Schema 2020-12) dekker filreglene F-* og I1.
 - **Grafreglene** (G1–G5) og predikatene kan ikke uttrykkes i JSON Schema. De er definert bare her.
-- **Fasit:** [`examples/`](./examples/). En implementasjon (FOM-04) er korrekt når den godtar alt i `valid/` og avviser hver fixture i `invalid/` med nøyaktig den regelen som filnavnet angir.
+- **Eksemplene:** [`examples/`](./examples/) ([`examples`](../begreper.md#examples)). En implementasjon (FOM-04) er korrekt når den godtar alt i `valid/` og avviser hvert eksempel i `invalid/` med nøyaktig den regelen som filnavnet angir.
 
 ## Felt
 Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
@@ -55,8 +55,8 @@ Alle felt er påkrevd. Ukjente felt er ugyldige (F-felt).
 - **`eligible`(n):** `n.status ≠ done ∧ ∀ d ∈ n.depends_on: d.status == done`. Noden står på fate-fronten og er synlig for fate-eier, som kan sette `approved`.
 - **`executable`(n):** `eligible(n) ∧ n.approved == true ∧ n.status ≠ paused`. Bare da får en agent arbeide på noden.
 
-## Regel → fixture
-Fixtures med én fil (`*.md` direkte under `valid/` og `invalid/`) sjekkes bare mot filreglene. Katalogene (`graph-*`, `G*-*`) sjekkes mot alle reglene.
+## Regel → eksempel
+Eksempler med én fil (`*.md` direkte under `valid/` og `invalid/`) sjekkes bare mot filreglene. Katalogene (`graph-*`, `G*-*`) sjekkes mot alle reglene.
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |

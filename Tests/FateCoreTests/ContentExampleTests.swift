@@ -146,7 +146,7 @@ struct ContentExampleTests {
         }
     }
 
-    /// `valid/project-basic/expected.json` er fasit for kantene, de enkeltstående tekstene, den
+    /// `valid/project-basic/expected.json` er det forventede resultatet for kantene, de enkeltstående tekstene, den
     /// effektive tilstanden og `stale`.
     @Test func projectBasicStemmerMedExpectedJSON() throws {
         let dir = contentExamplesDir.appending(path: "valid/project-basic")

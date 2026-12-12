@@ -2,27 +2,27 @@ import Foundation
 import Testing
 @testable import FateCore
 
-/// Fasiten fra FOM-02: hver gyldig enkeltfil godtas, og hver ugyldig enkeltfil avvises med
+/// `examples` fra FOM-02: hver gyldig enkeltfil godtas, og hver ugyldig enkeltfil avvises med
 /// nøyaktig den regelen filnavnet angir (prefikset før første `-`).
-@Suite("Fixtures: filregler (F, I1)")
-struct FixtureFileTests {
+@Suite("Eksempler: filregler for plan-noder (F, I1)")
+struct PlanExampleFileTests {
     static let valid = markdownFiles(in: examplesDir.appending(path: "valid"))
     static let invalid = markdownFiles(in: examplesDir.appending(path: "invalid"))
 
-    @Test func fixturesFinnes() {
+    @Test func eksempleneFinnes() {
         #expect(Self.valid.count >= 4)
         #expect(Self.invalid.count >= 13)
     }
 
     @Test(arguments: valid)
-    func gyldigFixtureGodtas(_ url: URL) {
+    func gyldigEksempelGodtas(_ url: URL) {
         let result = NodeValidator.validate(text: readText(url), file: url.lastPathComponent)
         #expect(result.diagnostics == [], "\(url.lastPathComponent)")
         #expect(result.node != nil)
     }
 
     @Test(arguments: invalid)
-    func ugyldigFixtureAvvisesMedRiktigRegel(_ url: URL) throws {
+    func ugyldigEksempelAvvisesMedRiktigRegel(_ url: URL) throws {
         let name = url.lastPathComponent
         let prefix = String(name.prefix(while: { $0 != "-" }))
         let expected = try #require(Rule(rawValue: prefix), "ukjent regelprefiks i \(name)")

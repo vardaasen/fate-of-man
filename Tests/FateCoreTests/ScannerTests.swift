@@ -336,9 +336,17 @@ struct AvoidTermTests {
 
     @Test func tabellenIDetteRepoet() throws {
         let table = try #require(AvoidTerms.parseTable(Self.begreper))
-        #expect(table.rules.map(\.term) == ["lag", "delvis hard", "halvhard", "myk port"])
-        #expect(table.unchecked == ["sak", "ticket", "oppgave", "godkjent", "front"])
+        #expect(table.rules.map(\.term) == ["lag", "delvis hard", "halvhard", "myk port",
+                                             "fixture", "fixtures", "fixturen", "fixturene"])
+        #expect(table.unchecked == ["sak", "ticket", "oppgave", "godkjent", "front", "fingeravtrykk", "node", "overgang"])
         #expect(table.rules.first?.useInstead == "kontroll-lag eller plannivå")
+    }
+
+    /// Eksemplene har ett navn (`examples`), og den lagrede utdataen fra CLI-en et annet (`golden`).
+    @Test func examplesOgGoldenErDefinert() {
+        for heading in ["### `examples`", "### `golden`"] {
+            #expect(Self.begreper.split(separator: "\n").contains { $0 == heading }, "\(heading)")
+        }
     }
 
     @Test func halvferdigTabellKrasjerIkke() {
@@ -372,7 +380,7 @@ struct AvoidTermTests {
         try repo.write("plan/02-x.md", planFile("DEMO-2") + "\nDette er en halvhard regel.\n")
         let r = try repo.scan()
         #expect(r.avoidTerms.map { "\($0.file):\($0.line):\($0.term)" } == ["docs/notat.md:1:lag", "plan/02-x.md:10:halvhard"])
-        #expect(r.avoidUnchecked == ["sak", "ticket", "oppgave", "godkjent", "front"])
+        #expect(r.avoidUnchecked == ["sak", "ticket", "oppgave", "godkjent", "front", "fingeravtrykk", "node", "overgang"])
         #expect(!r.ok)
     }
 

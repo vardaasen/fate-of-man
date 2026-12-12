@@ -3,18 +3,18 @@ import Testing
 @testable import FateCore
 
 /// FOM-19 Snitt 4: låser `--json`-utdata (og exit-koden) fra kommandoene som bruker typene snittet
-/// omstrukturerer (`FileCheck`, `NodeValidation`, `CheckReport`, `InitReport`). Fasiten ligger i
+/// omstrukturerer (`FileCheck`, `NodeValidation`, `CheckReport`, `InitReport`). `golden`-filene ligger i
 /// `Tests/FateCoreTests/Golden/json/` og ble laget med koden fra før omstruktureringen.
 ///
-/// Ny fasit lages bare med vilje: `FATE_UPDATE_GOLDEN=1 swift test --filter JSONGoldenTests`.
-/// En endret fasit betyr endret JSON-form og må meldes, fordi den berører docs/schema og README.
-@Suite("JSON-utdata er uendret (fasit)", .serialized)
+/// Nye `golden`-filer lages bare med vilje: `FATE_UPDATE_GOLDEN=1 swift test --filter JSONGoldenTests`.
+/// En endret `golden`-fil betyr endret JSON-form og må meldes, fordi den berører docs/schema og README.
+@Suite("JSON-utdata er uendret (golden)", .serialized)
 struct JSONGoldenTests {
     static let goldenDir = repoRoot.appending(path: "Tests/FateCoreTests/Golden/json")
     static let update = ProcessInfo.processInfo.environment["FATE_UPDATE_GOLDEN"] == "1"
 
     /// Kommandoer mot eksemplene i docs/schema, kjørt fra repo-roten så stiene blir relative.
-    static let fixtureCases: [(name: String, args: [String])] = [
+    static let exampleCases: [(name: String, args: [String])] = [
         ("check-valid-graph-diamond", ["check", "--json", "docs/schema/examples/valid/graph-diamond"]),
         ("check-valid-minimal-backlog", ["check", "--json", "docs/schema/examples/valid/minimal-backlog.md"]),
         ("check-invalid-F-empty-title", ["check", "--json", "docs/schema/examples/invalid/F-empty-title.md"]),
@@ -37,16 +37,16 @@ struct JSONGoldenTests {
             return
         }
         let expected = try String(contentsOf: url, encoding: .utf8)
-        #expect(actual == expected, "\(name): utdata avviker fra fasiten")
+        #expect(actual == expected, "\(name): utdata avviker fra golden-filen")
     }
 
     private func fate(_ args: [String], cwd: String) throws -> (exitCode: Int32, stdout: String, stderr: String) {
         try runProcess(findFateBinary().path(percentEncoded: false), args, cwd: cwd)
     }
 
-    @Test(arguments: fixtureCases.map(\.name))
+    @Test(arguments: exampleCases.map(\.name))
     func eksempel(_ name: String) throws {
-        let args = try #require(Self.fixtureCases.first { $0.name == name }?.args)
+        let args = try #require(Self.exampleCases.first { $0.name == name }?.args)
         let res = try fate(args, cwd: repoRoot.path(percentEncoded: false))
         try Self.compare(name, exitCode: res.exitCode, stdout: res.stdout)
     }

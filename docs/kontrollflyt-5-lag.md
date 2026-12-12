@@ -30,7 +30,7 @@ Hvert `layer` kan håndheves med en [`myk_regel`](./begreper.md#myk_regel-hard_p
 ## L5 — Uavhengig verifikasjon
 - **Spørsmål:** Stemmer både teknikken og intensjonen?
 - **Feilmåte:** Agenten rapporterer selv at noe er ferdig uten bevis, og den som verifiserer, gir etter for press (pleasing).
-- **Håndheving i dag:** `myk_regel`. Verifiseringssteget i Stopp-porten. `hard_port`-kontroller kommer med skjema-fixtures (FOM-02) som FateCore-testene skal bestå (FOM-04).
+- **Håndheving i dag:** `myk_regel`. Verifiseringssteget i Stopp-porten. `hard_port`-kontroller kommer med `examples` for skjemaet (FOM-02) som FateCore-testene skal bestå (FOM-04).
 
 ## Flere harnesser og agenter som kaller agenter
 `hard_port`-kontroller på L2–L4 sitter i én harness av gangen. `fate guard` gir hver harness de samme reglene, men bare der hooken faktisk er koblet: Claude Code, `agy` og GitHub Copilot CLI har hver sin wrapper i [`pool/hooks/`](../pool/hooks/README.md). Når en agent starter en annen agent, avgjør strategien hvilke porter som gjelder.

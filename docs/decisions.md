@@ -15,7 +15,7 @@
   1. **Rekkefølge:** dokumentasjon (FOM-01), så frontmatter-skjema (FOM-02), så verktøy-pool (FOM-03). Først etter det kommer `FateCore` + CLI (FOM-04) og flatene som bygger på den (FOM-05–07).
   2. **`depends_on` lister sanne direkte avhengigheter.** Transitiv reduksjon til Hasse-kanter gjøres av motoren, ikke for hånd.
   3. **Ansvarsdeling:** [`begreper.md`](./begreper.md) eier begrepene, og skjemaet (FOM-02) eier felt, typestate og de formelle predikatene.
-- **Konsekvens:** `FateCore` blir en implementasjon av en skrevet spesifikasjon, og skjemaets fixtures er fasiten for testene. Fasen før det finnes kode er lengre, men poolen og skjemaet kan brukes manuelt før CLI-en finnes.
+- **Konsekvens:** `FateCore` blir en implementasjon av en skrevet spesifikasjon, og testene måles mot skjemaets [`examples`](./begreper.md#examples). Fasen før det finnes kode er lengre, men poolen og skjemaet kan brukes manuelt før CLI-en finnes.
 
 ## ADR-003 · FateMonitor: flytende panel uten fokus, global hurtigtast uten Accessibility og atomisk menneskeskriving (2026-12-05)
 - **Kontekst:** FateMonitor (FOM-05) skal ligge åpen ved siden av Rex uten å stjele fokus. Monitoren skal vises og skjules fra hvor som helst og la mennesket utføre overganger med ett klikk. Det er den første flaten som *skriver* til `plan/`, mens skanneren og `RepoReader` er skrivebeskyttet per konstruksjon.
@@ -93,7 +93,7 @@
   8. **`fate gate` avviser kontroller av tekst som er endret i samme diff** (CB4). Teksten kontrolleres da fra en annen gren eller av fate-eier. *Fordi* en agent som kontrollerer sin egen endring, vurderer sitt eget arbeid. Gaten ser både `base` og `head`, så det var et valg og ikke en teknisk grense. Wrapped blir et lokalt git-repo uten krav om remote, og det gjør fate-eier selv.
   9. **«Låst» i #13 er det samme som `godkjent`.** Diagrammer er hjelpemidler og styrer ikke arbeidet. *Fordi* det er lærdommen fra RailTrack: et diagram som styrer, må godkjennes på nytt ved hver endring, og et håndtegnet diagram av noe som finnes som data, driver bort fra dataene.
   10. **Rekkevidden:** Snitt 2 og 3 lander bare tekster med forutsetninger. Ruter, diagrammer og regler blir taktiske noder. *Fordi* en kjerne som må være generisk nok for flere typer før den er prøvd på én, lett får løse strenger i stedet for typer (AGENTS.md §3).
-  11. **Fixtures er syntetiske**, med samme struktur som Wrapped og uten ekte navn. Wrapped er en manuell akseptansetest lokalt og versjoneres ikke i fate-of-man. *Fordi* Wrapped er et uferdig essay med navn på virkelige personer og selskaper.
+  11. **Eksemplene er syntetiske**, med samme struktur som Wrapped og uten ekte navn. Wrapped er en manuell akseptansetest lokalt og versjoneres ikke i fate-of-man. *Fordi* Wrapped er et uferdig essay med navn på virkelige personer og selskaper.
   12. **Notatene i brødteksten** (Sentralt problem, Karakterer, Belegg og Fra dagens tekst) telles ikke med i `fate_text`. Kildestatus blir `sources` og `source_type`, og Lesetid blir `reading_target`. *Fordi* en endring i et notat ellers ville nullstilt kildekontrollen og telt med i lesetiden.
   13. **Alternativ 4: hendelseslogg i git, med frontmatter som projeksjon.**
       - Sannheten om `state`, `accepted`, kontrollene og verdifeltene er en logg der hendelser bare legges til. Hver hendelse har aktør, handling, innholds-id og `text_hash` av `fate_text`. Frontmatter er en projeksjon av loggen, og en vurdering gjelder bare for teksten med samme avtrykk.

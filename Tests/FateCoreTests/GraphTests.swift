@@ -52,15 +52,15 @@ func graph(_ files: [String: String]) throws -> PlanGraph {
 
 func ids(_ raw: [String]) -> [NodeID] { raw.map { NodeID($0)! } }
 
-@Suite("Fixtures: grafregler, Hasse og front")
-struct GraphFixtureTests {
+@Suite("Eksempler: grafregler, Hasse og front")
+struct PlanExampleGraphTests {
     static let invalidGraphDirs: [URL] = {
         let dir = examplesDir.appending(path: "invalid")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? []
         return names.filter { $0.hasPrefix("G") && !$0.hasSuffix(".md") }.sorted().map { dir.appending(path: $0) }
     }()
 
-    @Test func katalogFixturesFinnes() {
+    @Test func katalogEksempleneFinnes() {
         #expect(Self.invalidGraphDirs.count == 7)
     }
 

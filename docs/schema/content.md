@@ -1,13 +1,13 @@
 # Skjema for fate-innhold
 
-Normativ definisjon av [fate-innhold](../begreper.md#fate-innhold): filer med egne id-er, kanter og tilstander ved siden av `plan/`, som ikke er arbeid. Begrepene står i [`begreper.md`](../begreper.md), og beslutningen i [ADR-006](../decisions.md). Dette dokumentet eier deklarasjonen, feltene, loggen, avtrykket, reglene og fixtures.
+Normativ definisjon av [fate-innhold](../begreper.md#fate-innhold): filer med egne id-er, kanter og tilstander ved siden av `plan/`, som ikke er arbeid. Begrepene står i [`begreper.md`](../begreper.md), og beslutningen i [ADR-006](../decisions.md). Dette dokumentet eier deklarasjonen, feltene, loggen, avtrykket, reglene og [`examples`](../begreper.md#examples) i `content-examples/`.
 
 - **Maskinlesbar del (JSON Schema 2020-12):**
   - [`content-types.schema.json`](./content-types.schema.json) dekker filreglene CD-* for deklarasjonen.
   - [`content-frontmatter.schema.json`](./content-frontmatter.schema.json) dekker den faste delen av CF-* (id-en). Resten av feltene deklareres av typen.
   - [`content-event.schema.json`](./content-event.schema.json) dekker CE-* for én hendelse.
 - **Reglene som krever oppslag** (CL1, CD1–CD3, CF1–CF4, CE1–CE3, CG*, CT*, CP1 og CB*) kan ikke uttrykkes i JSON Schema og er definert bare her.
-- **Fasit:** [`content-examples/`](./content-examples/). En implementasjon er korrekt når den godtar alt i `valid/` og avviser hver fixture i `invalid/` med nøyaktig den regelen filnavnet angir. Fixtures ligger ikke i `examples/`, fordi testene for plan-noder leser alt der.
+- **Eksemplene:** [`content-examples/`](./content-examples/). En implementasjon er korrekt når den godtar alt i `valid/` og avviser hvert eksempel i `invalid/` med nøyaktig den regelen filnavnet angir. Eksemplene ligger ikke i `examples/`, fordi testene for plan-noder leser alt der.
 - **Modellen for plan-noder** ([`plan-node.md`](./plan-node.md)) er uendret. Fate-innhold har ingen `depends_on`, `eligible`, `executable` eller fate-front, og en innholdsfil er ikke en `node`.
 
 Regelprefikset er `C` (content), med en bokstav til for gruppen: `CL` vanlige filer (ikke symlenker), `CD` deklarasjonen, `CF` innholdsfilen, `CE` loggen, `CG` grafen, `CT` avspillingen av loggen, `CP` projeksjonen og `CB` grensen i `fate gate`.
@@ -21,7 +21,7 @@ plan/                    nodene, som før
 <log_dir>/<id>.jsonl     én hendelseslogg per innholds-id
 ```
 
-I Wrapped-prosjektet blir det `fate-content.json`, `noder/` (tekstene), `ruter/` (når noden for ruter kommer) og en loggkatalog. Fixtures bruker `tekster/` og `logg/`.
+I Wrapped-prosjektet blir det `fate-content.json`, `noder/` (tekstene), `ruter/` (når noden for ruter kommer) og en loggkatalog. Eksemplene bruker `tekster/` og `logg/`.
 
 ## Deklarasjonen (`fate-content.json`)
 Deklarasjonen sier hvilke kataloger som er fate-innhold, og hvilken [fate-innholdstype](../begreper.md#fate-innholdstype) hver har. Den ligger i roten av prosjektets repo (beslutning 2). Poolen gir bare en mal. Formatet er JSON, fordi deklarasjonen er nøstet og skal leses uten nye avhengigheter.
@@ -210,14 +210,14 @@ For et felt av slaget `computed` med `from: f` og `reading: {words_per_minute: w
   - `under` når `n · 100 < t · w · (100 − p)`
   - `over` ellers
 
-I Wrapped er `w = 200` og `p = 20`. Fixtures bruker `w = 20`, så korte tekster kan være `innenfor` et mål på ett minutt.
+I Wrapped er `w = 200` og `p = 20`. Eksemplene bruker `w = 20`, så korte tekster kan være `innenfor` et mål på ett minutt.
 
 ## Regler
 
 ### Vanlige filer (CL)
 - **CL1:** `fate-content.json`, katalogene i `dirs` og `log_dir`, hver innholdsfil og hver logg er en vanlig fil eller katalog, ikke en symlenke. I git er en fil modus `100644` eller `100755`, ikke `120000`. En symlenket deklarasjon stopper kontrollen. En symlenket innholdsfil eller logg sjekkes ikke videre og har ingen id. Den andre halvdelen av paret gir da også CE2, som når en fil feiler CF-*. En test for CL1 med én regel bruker derfor en innholdsfil uten logg, eller en logg uten innholdsfil.
 
-Fixtures kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` gjør den til en vanlig fil med lenkemålet som innhold. Testene for CL1 i snitt 3, og for CB0 i noden «fate gate for innhold», lager derfor symlenken selv, i en midlertidig katalog eller et midlertidig git-repo.
+Et eksempel kan ikke bære en symlenke: et arbeidstre med `core.symlinks=false` gjør den til en vanlig fil med lenkemålet som innhold. Testene for CL1 i snitt 3, og for CB0 i noden «fate gate for innhold», lager derfor symlenken selv, i en midlertidig katalog eller et midlertidig git-repo.
 
 ### Filene leses fra git-trærne
 - **I `fate gate`** leses `base` og `head` fra git-trærne, slik `GateEngine` leser `plan/`, og ikke fra arbeidstreet. Stiene sammenlignes byte for byte. `Fate-Content.json` er derfor ikke deklarasjonen, selv om APFS ikke skiller mellom store og små bokstaver og ikke kan ha begge i arbeidstreet. En symlenke er i et git-tre bare lenkemålet, med modus `120000`.
@@ -286,7 +286,7 @@ I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate c
 
 **Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De fire siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
 
-| Forløp | Regel | Fixture |
+| Forløp | Regel | Eksempel |
 | :--- | :--- | :--- |
 | Agenten gjenoppliver en gammel godkjenning etter at fate-eier har endret teksten | CB2: godkjenningen kan bare skrives av fate-eier, og aktøren følger av grenen | `invalid/CB2-revive-after-owner-edit/` |
 | Agenten endrer en verdi og beholder avtrykket | CB1: hendelsen kan ikke endres | `invalid/CB1-changed-value-same-hash/` |
@@ -303,7 +303,7 @@ I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate c
 - **Hovedgrenen** går ikke gjennom gaten. Det fate-eier committer der, er fate-eiers.
 
 ### Rekkefølgen reglene sjekkes i
-Hver fixture i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i grupper, og en senere gruppe sjekkes bare for det som består de tidligere:
+Hvert eksempel i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i grupper, og en senere gruppe sjekkes bare for det som består de tidligere:
 
 1. CL1 og CD. Er deklarasjonen en symlenke eller feiler den, sjekkes ikke noe mer. En symlenket innholdsfil eller logg tas ut før steg 2.
 2. CF og CE, per fil.
@@ -316,17 +316,17 @@ I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi
 ## Kontrollen i snitt 3
 FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006). Kommandoen og formatet på utdata avgjøres i snitt 3.
 
-## Regel → fixture
-Fixtures er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren.
+## Regel → eksempel
+Eksemplene er syntetiske og har samme struktur som Wrapped, uten ekte navn (beslutning 11). Hver katalog er en prosjektrot med `tekster/` og `logg/`. Katalogene for CB har `base/` og `head/`, som er prosjektet før og etter diffen på en fate-agentgren.
 
-**Deklarasjonen i fixtures** slås opp slik:
-- **Den felles:** [`content-examples/fate-content.json`](./content-examples/fate-content.json) er deklarasjonen for alle fixtures som ikke har sin egen.
-- **En egen:** En fixture har sin egen `fate-content.json` bare når det er deklarasjonen som testes (`CD-*`, `CD1`–`CD3` og `CB0-*`), eller når den avviker med vilje. Finnes den, brukes den i stedet for den felles.
+**Deklarasjonen i eksemplene** slås opp slik:
+- **Den felles:** [`content-examples/fate-content.json`](./content-examples/fate-content.json) er deklarasjonen for alle eksempler som ikke har sin egen.
+- **En egen:** Et eksempel har sin egen `fate-content.json` bare når det er deklarasjonen som testes (`CD-*`, `CD1`–`CD3` og `CB0-*`), eller når den avviker med vilje. Finnes den, brukes den i stedet for den felles.
 - **Par for CB:** Par som tester deklarasjonen, heter `CB0-*` (ugyldige) eller `gate-cb0-*` (gyldige). I dem har hver side bare sin egen, og en side uten fil har ingen deklarasjon. Slik viser `invalid/CB0-declaration-deleted/` at den er slettet på `head`, `invalid/CB0-declaration-created/` at den er opprettet, og `valid/gate-cb0-no-declaration/` et prosjekt uten deklarasjon. Alle andre par bruker den felles på begge sider og har ingen egen, så deklarasjonen er uendret fra `base` til `head`.
 
-Oppslaget gjelder bare fixtures. I et prosjekt ligger deklarasjonen alltid i roten av repoet.
+Oppslaget gjelder bare eksemplene. I et prosjekt ligger deklarasjonen alltid i roten av repoet.
 
-`valid/project-basic/expected.json` er fasiten for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå, sortert etter navn; feltet står bare der listen ikke er tom.
+`valid/project-basic/expected.json` er det forventede resultatet for kantene, de enkeltstående tekstene og den effektive tilstanden. `stale` lister feltene av slaget `state`, `control` og `accepted` der den siste hendelsen har et annet avtrykk enn `fate_text` nå, sortert etter navn; feltet står bare der listen ikke er tom.
 
 | Regel | Gyldig | Ugyldig |
 | :--- | :--- | :--- |
