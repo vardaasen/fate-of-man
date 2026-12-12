@@ -33,6 +33,20 @@ Begrepene har tre slags navn:
 | [`contract_drift`](#contract_drift) | identifikator | kontraktsdrift |
 | [`--pool`](#--pool) | identifikator (`--pool`, `FATE_POOL`) | pool |
 | [`--profile`](#--profile) | identifikator (`--profile`, profilnavnene) | profil |
+| [fate-innhold](#fate-innhold) | fate-begrep | innhold |
+| [fate-innholdstype](#fate-innholdstype) | fate-begrep (`types` i `fate-content.json`) | |
+| [`fate-content.json`](#fate-contentjson) | identifikator | |
+| [forutsetning](#forutsetning) | faguttrykk (`requires`) | `forutsetter` |
+| [`fate_text`](#fate_text) | identifikator | fate-tekst, forfatterens tekst |
+| [`text_hash`](#text_hash) | identifikator | fate-tekstavtrykk |
+| [`writers`](#writers) | identifikator | fate-felteier |
+| [`state`](#state) | identifikator | `tilstand` |
+| [`control`](#control) | identifikator (`kind: control`) | kontroll |
+| [`accepted`](#accepted) | identifikator | `godtatt` |
+| [fate-hendelseslogg](#fate-hendelseslogg) | fate-begrep (`log_dir`) | hendelseslogg |
+| [fate-projeksjon](#fate-projeksjon) | fate-begrep | |
+| [fate-tilbakegang](#fate-tilbakegang) | fate-begrep (`regress`) | tilbakegang |
+| [bindetekst](#bindetekst) | faguttrykk, innføres med noden for ruter | «overganger» om tekst |
 
 ## Graf og plan
 
@@ -121,6 +135,51 @@ Den kuraterte, portable samlingen av skills, maler, profiler og hooks i `pool/`.
 
 ### `--profile`
 En ferdig kombinasjon av kontrakt og verktøy fra poolen, tilpasset én arbeidssituasjon: `lett`, `solo-ux` eller `fler-agent`. Hver profil er beskrevet i `pool/profiles/<navn>/PROFILE.md`.
+
+## Innhold
+Fate-innhold er definert normativt i [`schema/content.md`](./schema/content.md), og beslutningen står i [ADR-006](./decisions.md).
+
+### fate-innhold
+Filer med egne id-er, kanter og tilstander ved siden av `plan/`, som ikke er arbeid: tekstene i et skriveprosjekt, og senere ruter, hjelpediagrammer skrevet for hånd og regler. En innholdsfil er ikke en `node`. Den har ingen `depends_on`, er aldri `eligible` eller `executable` og står ikke på fate-fronten.
+
+### fate-innholdstype
+En deklarert sort fate-innhold, med katalogene, `fate_text`, feltene, tilstandene og overgangene. Typene står under `types` i [`fate-content.json`](#fate-contentjson). I Wrapped er tekster den første typen.
+
+### `fate-content.json`
+Deklarasjonen av fate-innholdet i roten av et prosjekts repo: hvilke kataloger som er innhold, hvilken fate-innholdstype hver har, og hvor loggene ligger (`log_dir`). Poolen gir bare en mal.
+
+### Forutsetning
+*B* har forutsetningen *A* (står i `requires`) når leseren må ha lest *A* før *B*. Det er ikke arbeidsrekkefølge og ikke en [avhengighet](#avhengighet). En tekst uten forutsetninger i noen retning står alene.
+
+### `fate_text`
+Den delen av en innholdsfil som er fate-eiers tekst: delen under overskriften i `fate_text.heading` (i Wrapped `## Tekst`). Den er grunnlaget for `text_hash` og lesetiden, og for vakten for forfatterens tekst i FOM-14. Notater i brødteksten og frontmatter er ikke `fate_text`.
+
+### `text_hash`
+SHA-256 av den normaliserte `fate_text`, skrevet som `sha256:` og 64 heksadesimale tegn, og lagret i hver hendelse. En vurdering gjelder bare for teksten med samme `text_hash`. Ikke det samme som `FileFingerprint`, som er SHA-256 av hele filen i minnet for å avvise skriving til en fil som er endret siden visningen, og som aldri lagres.
+
+### `writers`
+Hvem som kan sette et felt i fate-innholdet: `owner` (fate-eier) og/eller `agent`. Det er samtidig hvem som kan skrive hendelser som setter feltet. Felt som beregnes, har ingen `writers`.
+
+### `state`
+Der fate-innholdet står i sin egen tilstandsmaskin, med verdier som innholdstypen deklarerer (i Wrapped `skisse`, `utkast`, `til-kontroll` og `godkjent`). Ikke det samme som `status` på en `node`. «godkjent» er her en verdi som bare fate-eier setter, ikke et ja fra en agent (se _Avoid_).
+
+### `control`
+En vurdering av `fate_text` som agenten (eller fate-eier) setter, for eksempel `sources` og `style`. Den gjelder bare for teksten med samme `text_hash` og går ellers tilbake til `reset`. En kontroll som maskinen beregner og ikke lagrer, som lesetiden, har slaget `computed`.
+
+### `accepted`
+Listen over kontroller der fate-eier har godtatt avviket som kontrollen viser nå. Ikke det samme som `approved` (lov til å arbeide på en `node`) eller tilstanden `godkjent`.
+
+### fate-hendelseslogg
+Loggen der sannheten om `state`, `accepted`, kontrollene og verdifeltene står, én fil per innholds-id i `log_dir`. Hver hendelse har aktør, handling, id og `text_hash`. Hendelser legges bare til, og på en [fate-agentgren](#fate-agentgren) kan bare agentens hendelser legges til. `fate gate` er grensen.
+
+### fate-projeksjon
+Feltene i frontmatter som regnes ut av fate-hendelsesloggen. De gjør filen lesbar, men er ikke sannheten: står de der med en annen verdi enn loggen gir, er det et brudd, og loggen gjelder.
+
+### fate-tilbakegang
+At en vurdering slutter å gjelde fordi `fate_text` er endret etter at den ble gjort: tilstanden går tilbake (for tekster `godkjent` → `til-kontroll`, deklarert i `regress`), kontrollene blir `reset`, og `accepted` tømmes. Den lagres ikke, men utledes som den effektive verdien. En `node` går aldri tilbake fra `done`.
+
+### Bindetekst
+Teksten mellom tekstene i en rute. «Overgang» betyr bare tilstandsovergang, som i [skjemaet for plan-noder](./schema/plan-node.md#statusoverganger-typestate). Innføres med noden for ruter.
 
 ## Unngå (_Avoid_)
 Begrepene under skal ikke brukes i dokumentasjon, plan-noder eller agentsvar. Bruk det foreslåtte begrepet i stedet.
