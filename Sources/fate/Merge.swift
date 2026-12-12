@@ -27,6 +27,7 @@ enum MergeBlockReason: String, Sendable, Equatable, Codable {
     case dirtyWorkingTree = "dirty-working-tree"
     case notFastForward = "not-fast-forward"
     case mainMoved = "main-moved"
+    case sameBranch = "same-branch"
 }
 
 /// Typestate-plan som binder `expectedMainOID`, `targetOID` og et `GatePassWitness` fra `GateEngine`.
@@ -88,6 +89,13 @@ enum MergeCommand {
             return .blocked(
                 reason: .detachedHead,
                 message: "HEAD er detached; sjekk ut hovedgrenen før `fate merge`."
+            )
+        }
+
+        guard options.source.branchName != mainBranch else {
+            return .blocked(
+                reason: .sameBranch,
+                message: "grenen \(mainBranch) er sjekket ut selv; sjekk ut hovedgrenen før `fate merge \(mainBranch)`."
             )
         }
 
