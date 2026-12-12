@@ -52,7 +52,7 @@ Hvert snitt med en regel har eksempler og en rød test før koden.
       - Et ugyldig eksempel `invalid/CG4-*`, med `plan/` og en node der `touches` har en id som ikke finnes blant innholdsfilene. `ContentExampleTests` finner det med regelen i navnet (`ContentExamples.rule(in:)`) og krever nøyaktig CG4.
       - Et gyldig eksempel med `plan/`, enten i `valid/project-basic/` eller som et eget eksempel. `valid/project-basic/expected.json` endres ikke av CG4.
       - Raden CG1–CG3 i tabellen «Regel → eksempel» blir CG1–CG4.
-    - **Golden-filene:** `rules_checked` i golden-filene for `fate content check` (`content-check-*.json`) får `CG4` og lages på nytt med `FATE_UPDATE_GOLDEN=1`.
+    - **Golden-filene:** `rules_checked` i golden-filene for `fate content check` (`content-check-*.json`) får `CG4`, og `rules_skipped` i `content-check-invalid-CD1-undeclared-state.json` får den også. Filene lages på nytt med `FATE_UPDATE_GOLDEN=1`.
   - `fate check plan`, `docs/schema/examples/`, `PlanExampleGraphTests`, `fate gate`, `fate guard`, `fate scan` og FateMonitor endres ikke.
 - [ ] **Snitt 3: Dokumentasjonen.**
   - `plan-node.md`: teksten «Alle felt er påkrevd» rettes, og `touches` får en forklaring ved siden av `depends_on`.
@@ -69,6 +69,7 @@ Hvert snitt med en regel har eksempler og en rød test før koden.
   - **Ugyldig innhold (snitt 2):** En id regnes som funnet når innholdsfilen består CF-*, fordi en fil som feiler CF-*, ikke har noen gyldig id (CE2 i `content.md`). Andre brudd i innholdet meldes av kontrollen for seg.
   - **Regelnavnet (snitt 2):** CG4 i `content.md`, ikke G6. Regelen er en kant fra `plan/` til fate-innholdet, slik CG2 er en kant mellom innholdsfiler.
   - **JSON (snitt 1):** Ingen endring i JSON-formen til `fate check`, `fate front` eller `fate hasse`.
+  - **Plan-filer som feiler F (snitt 2):** En plan-fil som feiler F, gir ingen kanter til CG4. Formen meldes av `fate check plan`, så samme feil gir ikke to brudd.
 - **Utenfor noden:**
   - **Wrapped:** Flyttingen av «Berører:» i Wrapped til `touches` gjør fate-eier (ADR-006, konsekvensene).
   - **FateMonitor:** Visningen av `touches` hører til en senere node for FateMonitor.
@@ -89,5 +90,5 @@ Hvert snitt med en regel har eksempler og en rød test før koden.
   - `ExampleCoverageTests` finner 30 regler i `content.md`.
   - `fate check plan` og `PlanExampleGraphTests` er uendret.
 - [ ] **Snitt 3:** `plan-node.md` beskriver feltet `touches`, `content.md` beskriver CG4, og `docs/begreper.md` avgrenser `touches` mot `depends_on` og `requires`. README og `fate help` er kontrollert.
-- [ ] Alle eksisterende plan-noder og eksempler gir samme resultat som før. Golden-filene er uendret, unntatt `rules_checked` for `fate content check`. Eksisterende tester for `fate check`, `fate gate`, `fate guard`, `fate scan` og `fate merge` har uendret oppførsel.
+- [ ] Alle eksisterende plan-noder og eksempler gir samme resultat som før. Golden-filene er uendret, unntatt `rules_checked` og `rules_skipped` for `fate content check`. Eksisterende tester for `fate check`, `fate gate`, `fate guard`, `fate scan` og `fate merge` har uendret oppførsel.
 - [ ] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0 etter hvert snitt.
