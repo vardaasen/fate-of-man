@@ -28,6 +28,7 @@ enum MergeBlockReason: String, Sendable, Equatable, Codable {
     case notFastForward = "not-fast-forward"
     case mainMoved = "main-moved"
     case sameBranch = "same-branch"
+    case nothingToMerge = "nothing-to-merge"
 }
 
 /// Typestate-plan som binder `expectedMainOID`, `targetOID` og et `GatePassWitness` fra `GateEngine`.
@@ -113,6 +114,13 @@ enum MergeCommand {
             targetOID = try runner.resolveCommit(branch)
         case .external(let source, let branch):
             targetOID = try runner.fetchBranch(from: source, branch: branch)
+        }
+
+        guard targetOID != expectedMainOID else {
+            return .blocked(
+                reason: .nothingToMerge,
+                message: "agentgrenen \(options.source.branchName) (\(targetOID.short)) peker på samme commit som \(mainBranch); ingenting å merge."
+            )
         }
 
         guard try runner.isAncestor(expectedMainOID, of: targetOID) else {
