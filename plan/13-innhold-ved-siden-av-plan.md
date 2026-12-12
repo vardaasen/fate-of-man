@@ -24,8 +24,8 @@ Målet for FOM-13 er å lande kontrakten slik at et prosjekt kan deklarere innho
 
 ## Snitt
 - [x] **Snitt 1: Research og forslag til kontrakt.** Les issue #3, #13, #24 og #26, Wrapped (`noder/`, `ruter/`, `plan/` og `scripts/graphs.py`) og det fate-eier gir fra tidligere prosjekter. Lever et forslag i `docs/research/` med begrepene, tilstandene og overgangene, og et utkast til ADR. Ingen kode. Stopp til fate-eier har bestemt seg.
-- [x] **Snitt 2: Kontrakten.** Skjemaet i `docs/schema/` med gyldige og ugyldige fixtures, ADR-en i `docs/decisions.md` og begrepene i `docs/begreper.md`, etter beslutningen fra snitt 1.
-- [ ] **Snitt 3: Kontrollen.** Den første kontrollen av innholdet, med en rød test per regel, og en syntetisk fixture med samme struktur som Wrapped (beslutning 11). Før kontrollen bygges, sikres fasiten fra snitt 2 (`docs/schema/content-examples/`) med to tester:
+- [x] **Snitt 2: Kontrakten.** Skjemaet i `docs/schema/` med gyldige og ugyldige eksempler, ADR-en i `docs/decisions.md` og begrepene i `docs/begreper.md`, etter beslutningen fra snitt 1.
+- [ ] **Snitt 3: Kontrollen.** Den første kontrollen av innholdet, med en rød test per regel, og et syntetisk eksempel med samme struktur som Wrapped (beslutning 11). Før kontrollen bygges, sikres eksemplene fra snitt 2 (`docs/schema/content-examples/`) med to tester:
   1. **Hvert eksempel kjøres.** En test går gjennom alle mappene og krever at hvert eksempel i `valid/` godtas, og at hvert i `invalid/` avvises med nøyaktig regelen i mappenavnet. Testen erstatter skriptene som utføreren og revisoren brukte i snitt 2, og som ikke er i repoet. Regler som ikke kan bæres av et eksempel i git (symlenker, CL1), lages av testen selv.
   2. **Regler og eksempler dekker hverandre.** En test krever at hver regel i `docs/schema/content.md` har minst ett eksempel i `invalid/`, og at hvert eksempel viser til en regel som finnes. Det samme gjelder `docs/schema/plan-node.md` og `examples/`.
   3. **Ett navn på eksemplene.** Repoet bruker i dag tre navn på eksemplene («fixture», `examples` og «fasit»), og «fasit» brukes også om den lagrede utdataen i `JSONGoldenTests`. Etter regelen i `docs/begreper.md` er identifikatoren begrepet:
@@ -47,15 +47,15 @@ Fate-eier har besvart spørsmålene i del 6 av `docs/research/fom-13-innhold-og-
 8. **Kontroll av egen tekst:** `fate gate` avviser kontroller på fate-tekst som er endret i samme diff. Teksten kontrolleres da fra en annen gren eller av fate-eier. Wrapped blir et git-repo, lokalt og uten krav om remote; det gjør fate-eier selv.
 9. **«Låst» i #13:** Det samme som `godkjent`. Diagrammer er hjelpemidler og styrer ikke arbeidet.
 10. **Rekkevidde:** Snitt 2 og 3 lander bare tekster med forutsetninger. Ruter, diagrammer og regler blir taktiske noder.
-11. **Fixture:** En liten syntetisk fixture med samme struktur som Wrapped, uten ekte navn. Wrapped brukes som manuell akseptansetest lokalt og versjoneres ikke i fate-of-man.
+11. **Eksempel:** Et lite syntetisk eksempel med samme struktur som Wrapped, uten ekte navn. Wrapped brukes som manuell akseptansetest lokalt og versjoneres ikke i fate-of-man.
 12. **Metadata i brødteksten:** Sentralt problem, Karakterer, Belegg og Fra dagens tekst er notater som ikke telles med i fate-teksten. Kildestatus blir `kilder` og `kildetype`, og Lesetid blir `lesetid-mål`, med engelske feltnavn etter beslutning 1.
 13. **Lagring av tilstand:** Alternativ 4. Sannheten er en hendelseslogg som bare kan få nye hendelser, og frontmatter er en projeksjon av den. Loggen ligger i filer i git. Aktøren følger av grenen, slik `approved` gjør i dag: hendelsene til fate-eier kommer fra hovedgrenen, og på en fate-agentgren kan bare agentens hendelsestyper legges til, uten at eksisterende hendelser endres eller slettes. `fate gate` er grensen; vakten trengs ikke for loggen, så linje 188 i research-fila rettes i ADR-en. En egen identitet per agent, eventuelt i en database, er en senere utvidelse.
 
 ## Definition of Done
-- [ ] Et prosjekt kan deklarere innhold ved siden av `plan/` (egne id-er, kanter og tilstander i samsvar med kravene i issue vardaasen/fate-of-man#3). Kontrakten er normativt beskrevet i `docs/schema/`, med gyldige og ugyldige fixtures.
-- [ ] En første kontroll av innholdet, tilsvarende `fate check plan`, avviser ukjente id-er, sykler og ugyldige tilstandsoverganger. Hver regel har en fixture i `invalid/`.
-- [ ] `swift test` kjører hele fasiten for innhold, og en test sikrer at reglene i skjemaene og eksemplene i fasiten dekker hverandre, både for innhold og for plan-noder.
-- [ ] En syntetisk fixture med samme struktur som Wrapped passerer kontrollen (beslutning 11), der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
+- [ ] Et prosjekt kan deklarere innhold ved siden av `plan/` (egne id-er, kanter og tilstander i samsvar med kravene i issue vardaasen/fate-of-man#3). Kontrakten er normativt beskrevet i `docs/schema/`, med gyldige og ugyldige eksempler.
+- [ ] En første kontroll av innholdet, tilsvarende `fate check plan`, avviser ukjente id-er, sykler og ugyldige tilstandsoverganger. Hver regel har et eksempel i `invalid/`.
+- [ ] `swift test` kjører alle eksemplene for innhold, og en test sikrer at reglene i skjemaene og eksemplene dekker hverandre, både for innhold og for plan-noder.
+- [ ] Et syntetisk eksempel med samme struktur som Wrapped passerer kontrollen (beslutning 11), der bare forutsetninger blir kanter og tekster uten forutsetninger står som enkeltstående.
 - [ ] Beslutningen er logget som ADR i `docs/decisions.md`, og nye begreper står i `docs/begreper.md`. ADR-en sier om hjelpediagrammene (#13) og reglene (#26) er innhold etter kontrakten, eller egne typer.
 - [ ] FOM-13 oppretter taktiske noder i `plan/` med `approved: false` for:
   - ruter (ordnede lister med tekst-id-er, inkludert nøstede ruter, tilstandene for ruter og regelen om at en godkjent rute går tilbake når en tekst i den går tilbake)

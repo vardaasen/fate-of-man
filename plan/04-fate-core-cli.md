@@ -19,7 +19,7 @@ Bygge felles Swift 6-bibliotek (`FateCore`) og kommandolinjeverktøy (`fate`) i 
 
 ## Definition of Done
 - [x] `swift test` passerer for parser, sykelsjekk, transitiv reduksjon, front-beregning og 5-lags skanner.
-- [x] Parseren består alle fixtures i `docs/schema/examples/` (gyldige godtas, ugyldige avvises).
+- [x] Parseren består alle eksemplene i `docs/schema/examples/` (gyldige godtas, ugyldige avvises).
 - [x] `fate scan <repo> --json` avdekker reell `CLAUDE.md`-drift i RailTrack og returnerer stille/OK når alt er sunt.
 - [x] `fate front` skiller mellom Eligible og Executable, og `fate hasse` fungerer på `fate-of-man/plan/`.
 - [x] `fate scan` finner bruk av _Avoid_-termer fra `docs/begreper.md` i `docs/` og `plan/` maskinelt, og rapporterer dem i `--json`.
