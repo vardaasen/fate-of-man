@@ -45,7 +45,9 @@ final class GitObjectReader {
         input = inPipe.fileHandleForWriting
         output = outPipe.fileHandleForReading
         // En skriving etter at git har avsluttet, gir EPIPE i stedet for SIGPIPE, som ville stoppet fate.
-        _ = fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1)
+        guard fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            throw .launchFailed("F_SETNOSIGPIPE: \(String(cString: strerror(errno)))")
+        }
         do {
             try process.run()
         } catch {
@@ -65,14 +67,14 @@ final class GitObjectReader {
         let header = try line(for: oid)
         let fields = header.split(separator: 0x20, omittingEmptySubsequences: false)
         guard fields.count == 3, GitObjectID(fields[0]) == oid else {
-            throw failure(oid, "uventet svar `\(String(decoding: header, as: UTF8.self))`")
+            throw failure(oid, "uventet svar `\(GitPath.escaped(header))`")
         }
         guard fields[1].elementsEqual("blob".utf8) else {
-            throw failure(oid, "er ikke en blob (`\(String(decoding: fields[1], as: UTF8.self))`)")
+            throw failure(oid, "er ikke en blob (`\(GitPath.escaped(fields[1]))`)")
         }
         guard !fields[2].isEmpty, fields[2].allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
-              let size = Int(String(decoding: fields[2], as: UTF8.self)) else {
-            throw failure(oid, "uventet størrelse i `\(String(decoding: header, as: UTF8.self))`")
+              let size = Int(String(decoding: fields[2], as: UTF8.self)), size < Int.max else {
+            throw failure(oid, "uventet størrelse i `\(GitPath.escaped(header))`")
         }
         let bytes = try take(size + 1, for: oid)
         guard bytes.last == 0x0A else { throw failure(oid, "svaret slutter ikke med LF") }
@@ -83,12 +85,10 @@ final class GitObjectReader {
     /// enn exit 0, er det en feil.
     func finish() throws(GitError) {
         guard running else { return }
-        running = false
+        // `running` er sann til prosessen er ventet ut, så `stop()` avslutter den hvis noe her feiler.
         do {
             try input.close()
         } catch {
-            process.terminate()
-            process.waitUntilExit()
             throw .commandFailed(args: ["cat-file", "--batch"], exitCode: -1, stderr: "stdin kunne ikke lukkes (\(error.localizedDescription))")
         }
         var rest = buffer
@@ -99,6 +99,7 @@ final class GitObjectReader {
         }
         errorsRead.wait()
         process.waitUntilExit()
+        running = false
         let stderr = String(decoding: errors.data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard rest.isEmpty, process.terminationStatus == 0 else {
             throw .commandFailed(args: ["cat-file", "--batch"], exitCode: process.terminationStatus,
