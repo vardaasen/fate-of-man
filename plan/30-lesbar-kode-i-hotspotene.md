@@ -38,14 +38,19 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 ## Snitt
 
-- [ ] **Snitt 1: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge.
-- [ ] **Snitt 2: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder.
-- [ ] **Snitt 3: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
-- [ ] **Snitt 4: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
-- [ ] **Snitt 5: `NodeValidator.validate`.**
-- [ ] **Snitt 6: `Arguments.parse` og `run`.** Én type eller funksjon per kommando, med flaggene og hjelpeteksten samlet (#49). Ingen ekstern avhengighet.
-- [ ] **Snitt 7: `GitObjectReader.blob` og `GitRunner.parseRaw`.** CodeScene meldte forverring på PR-en for FOM-21 snitt 8. Hodet i svaret fra `--batch` (`<oid> <type> <størrelse>`) blir en egen type som bare kan lages gjennom kontrollen, så `blob` bare skriver, leser hodet, leser bytene og sjekker LF (cc 10, snittet over 4 i filen). Innholdet i løkken i `parseRaw` blir én funksjon per post, med `switch` på status for seg (Bumpy Road, to blokker): dataene varierer, så en prosedyrisk oppdeling holder.
-- [ ] **Snitt 8: Regelen skrives ned.** Testen over (data eller oppførsel varierer) og tersklene fra CodeScene for Swift står i `docs/arbeidsmaate.md`, med et forslag til tekst i AGENTS.md §3 som fate-eier avgjør.
+- [ ] **Snitt 1: Tester før refaktoreringen.** FOM-21 snitt 10 og 11 la tester for valgene i gaten. Disse fire manglet fortsatt, og revisoren kjørte dem for hånd (utfallet i parentes). Samme regler som i FOM-21 snitt 10: ingen endring i `Sources/`, nøyaktig liste over regler, hver test gjort rød for hånd, og et annet utfall enn i parentes stopper snittet.
+  - `fate merge` avviser en gren med brudd på CB og en med brudd på CL–CP, og hovedgrenen er urørt (exit 1). I dag deler `fate merge` `loadInput` og `evaluate` med `fate gate`, og ingen test viser at den gjør det.
+  - CB4 for en innholdsfil som er en symlenke på `base` (["CB4", "CB4"]).
+  - Frontmatter uten avsluttende `---` ved CB5 (["CB5", "CF-*"]).
+  - En katalog i `dirs` som selv er en symlenke på `head`, med kontrollhendelsene fra `gate-agent-control` (["CB4", "CB4", "CL1", "CE2"]).
+- [ ] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge.
+- [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder.
+- [ ] **Snitt 4: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
+- [ ] **Snitt 5: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
+- [ ] **Snitt 6: `NodeValidator.validate`.**
+- [ ] **Snitt 7: `Arguments.parse` og `run`.** Én type eller funksjon per kommando, med flaggene og hjelpeteksten samlet (#49). Ingen ekstern avhengighet.
+- [ ] **Snitt 8: `GitObjectReader.blob` og `GitRunner.parseRaw`.** CodeScene meldte forverring på PR-en for FOM-21 snitt 8. Hodet i svaret fra `--batch` (`<oid> <type> <størrelse>`) blir en egen type som bare kan lages gjennom kontrollen, så `blob` bare skriver, leser hodet, leser bytene og sjekker LF (cc 10, snittet over 4 i filen). Innholdet i løkken i `parseRaw` blir én funksjon per post, med `switch` på status for seg (Bumpy Road, to blokker): dataene varierer, så en prosedyrisk oppdeling holder.
+- [ ] **Snitt 9: Regelen skrives ned.** Testen over (data eller oppførsel varierer) og tersklene fra CodeScene for Swift står i `docs/arbeidsmaate.md`, med et forslag til tekst i AGENTS.md §3 som fate-eier avgjør.
 
 ## Notat
 
