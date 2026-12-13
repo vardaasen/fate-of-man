@@ -43,25 +43,26 @@ struct ContentTreeReader: RepoReader {
         guard kind(of: p) == .directory else {
             throw ReadError(path: directory, message: "er ikke en katalog i git-treet")
         }
-        let prefix = p.isEmpty ? "" : "\(p)/"
+        // Leddene i stiene, innholdsfilene og loggene, med hele stien som rå bytes.
+        let prefix = Data((p.isEmpty ? "" : "\(p)/").utf8)
+        let logs = tree.logs.entries.keys.map { Data("\(logDir)/".utf8) + $0 }
+        return Self.names(under: prefix, in: tree.structure.keys.map { Data($0.utf8) })
+            .union(Self.names(under: prefix, in: tree.files.keys))
+            .union(Self.names(under: prefix, in: logs))
+            .sorted()
+    }
+
+    /// Navnet rett under `prefix` i hver sti som starter med det. Prefikset sammenlignes som rå bytes.
+    /// Et navn som ikke er gyldig UTF-8, er ikke med, men står i `invalidNames`, så det gir et brudd i
+    /// stedet for at kontrollen hopper over filen.
+    private static func names(under prefix: Data, in paths: some Sequence<Data>) -> Set<String> {
         var names: Set<String> = []
-        for path in tree.structure.keys where path.hasPrefix(prefix) {
-            if let first = path.dropFirst(prefix.count).split(separator: "/").first { names.insert(String(first)) }
+        for path in paths where path.starts(with: prefix) {
+            guard let first = path.dropFirst(prefix.count).split(separator: 0x2F).first,
+                  let name = String(data: Data(first), encoding: .utf8) else { continue }
+            names.insert(name)
         }
-        // Prefikset sammenlignes som rå bytes. Et navn som ikke er gyldig UTF-8, listes ikke, men er med i
-        // `invalidNames`, så det gir et brudd i stedet for at kontrollen hopper over filen.
-        let raw = Data(prefix.utf8)
-        for key in tree.files.keys where key.starts(with: raw) {
-            let name = Data(key.dropFirst(raw.count))
-            guard !name.isEmpty, !name.contains(0x2F), let text = String(data: name, encoding: .utf8) else { continue }
-            names.insert(text)
-        }
-        if p == logDir {
-            for key in tree.logs.entries.keys {
-                if let text = String(data: key, encoding: .utf8) { names.insert(text) }
-            }
-        }
-        return names.sorted()
+        return names
     }
 
     /// Innholdsfilene og loggene med et navn som ikke er gyldig UTF-8, med hele stien. `list` gir dem
