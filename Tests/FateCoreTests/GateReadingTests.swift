@@ -210,6 +210,7 @@ struct GateProcessCountTests {
     func feilSvarFraBatchGirExit2(_ fault: BatchFault) throws {
         let result = try Self.runGate(on: Self.repo(count: 1), fault: fault)
         #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
+        #expect(!result.stdout.contains("\"ok\" : true"), "\(fault): \(result.stdout)")
         #expect(result.stderr.contains("cat-file --batch"), "\(fault): \(result.stderr)")
     }
 
