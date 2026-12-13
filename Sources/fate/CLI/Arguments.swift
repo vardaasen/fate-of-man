@@ -97,7 +97,7 @@ enum Arguments {
     For gate og merge er også dette lesefeil: en uleselig fate-content.json på base, en annen
     lesefeil fra git-treet i kontrollen av head, en ny eller endret fil eller en plan-fil med navn
     som ikke er gyldig UTF-8 (i fate-innholdet gir et slikt navn CL1), og et svar fra
-    git cat-file --batch som ikke har formen gaten venter.
+    git cat-file --batch eller git ls-tree som ikke har formen gaten venter.
     """
 
     static func parse(_ args: [String]) throws(UsageError) -> Command {
