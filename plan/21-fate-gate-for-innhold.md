@@ -59,7 +59,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - [x] **Snitt 6: CB5.**
   - `text_hash` i hver ny hendelse sammenlignes med avtrykket av `fate_text` på `head`.
   - Eksempelet: `CB5-hash-not-head`.
-- [ ] **Snitt 7: Kontrollen av `head` i gaten.**
+- [x] **Snitt 7: Kontrollen av `head` i gaten.**
   - CL1–CP kjøres på `head` gjennom en `RepoReader` over git-treet, med modus og bytes, bare for id-er uten brudd på CB.
   - Testen lager selv en gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, av et av de gyldige `gate-*`-eksemplene. Gaten avviser grenen med den regelen.
   - `CB3-new-file-approved` gir fortsatt bare CB3 gjennom gaten, og ikke CT2.
@@ -70,6 +70,8 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - Oppførselen er uendret: alle tester for `fate gate`, `fate merge` og eksemplene består uten endring, og golden-filene er uendret.
   - En test viser at antallet git-prosesser for en gren ikke vokser med antallet filer.
   - Utdata fra git som ikke har formen lesingen venter, gir en feil og aldri et tomt treff. I dag returnerer `GitRunner.treeEntry` `nil` hvis `git ls-tree -z` gir en post uten tabulator (revisorens merknad i snitt 1).
+  - Stier som ikke er gyldig UTF-8, avvises fortsatt lukket når lesingen går fra `<oid>:<sti>` til objekt-id-er. I dag gjør `planSnapshot` og `parseNameStatus` stien om til tekst med U+FFFD, og `cat-file blob` feiler med exit 2 (revisorens merknad i snitt 7, se #48).
+  - `ContentTreeReader.list` deles. De tre løkkene (leddene i stiene, innholdsfilene og loggene) gjør det samme med ulike nøkler, så én funksjon for navnene rett under et prefiks brukes på alle tre. CodeScene meldte «Bumpy Road» som forverring på PR-en for snitt 7. Sjekken på PR-en for snitt 8 viser ingen forverring.
 - [ ] **Snitt 9: Dokumentasjonen.**
   - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
   - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
@@ -78,6 +80,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - CB3 i `content.md` beskriver valgene under «Avgjort av fate-eier»: ny fil etter sti, id fra frontmatter, ny fil uten logg eller uten id gir CB3, CB3 hoppes over for logger med brudd på CB1 eller CB2, og en ny logg uten fil er CE2.
   - CB4 i `content.md` beskriver valgene under «Avgjort av fate-eier»: oppslag etter id, uleselig `fate_text`, duplikat id og slettet fil gir CB4, og endringer bare i frontmatter er ikke en endret tekst.
   - CB5 i `content.md` beskriver valgene under «Avgjort av fate-eier», og CB4 sier at en logg med brudd på CB4 ikke vurderes mot CB5.
+  - «Grensen i `fate gate` (CB)» og «Rekkefølgen reglene sjekkes i» i `content.md` beskriver kontrollen av `head` etter «Avgjort av fate-eier»: git-treet, hva som holdes utenfor, hvilke brudd som meldes uansett, CL1 for navn som ikke er gyldig UTF-8, og exit 2 for andre lesefeil. README, `fate help` og `docs/begreper.md` sier at `fate gate` og `fate merge` kan melde CL1–CP med id-en fra `content.md`, i tillegg til CB0–CB5.
 
 ## Notat
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
@@ -92,6 +95,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - **CB3 (snitt 4):** En fil er ny når stien finnes på `head` og ikke som vanlig fil på `base`; en fil som ikke er en vanlig fil på `base`, regnes som fraværende, som i CB1 og CB2. Id-en leses fra frontmatter, fordi filnavnet er fritt. En ny fil uten logg (eller med en logg som ikke er en vanlig fil) eller uten gyldig id gir CB3. CB3 vurderes ikke for en logg med brudd på CB1 eller CB2. En ny logg uten ny fil er ikke CB3, men CE2 i kontrollen av `head`. En flyttet fil består CB3, fordi loggen er uendret, og en endret tekst går tilbake med `regress`. Et duplikat (ny fil med en id som finnes) fanges av CG1 i snitt 7. Filer som ikke er vanlige filer på `head`, og filer utenfor `dirs`, vurderes ikke (CL1 i snitt 7).
   - **CB4 (snitt 5):** `fate_text` slås opp etter id i frontmatter på hver side, ikke etter sti. Gaten feiler lukket med CB4 når `fate_text` ikke kan leses på en av sidene (ingen overskrift, ugyldig frontmatter eller ikke en vanlig fil), når id-en finnes i flere filer på en side, og når innholdsfilen er slettet på `head`. En ny fil uten tekst på `base` regnes som endret (beslutning 8). Endringer bare i frontmatter er ikke en endret tekst. CB4 vurderes ikke for logger med brudd på CB1, CB2 eller CB3.
   - **CB5 (snitt 6):** Regelen gjelder `create` og `set` for alle slag felt, og avtrykket slås opp etter id på `head`. Gaten feiler lukket med én CB5 per ny hendelse når `fate_text` på `head` ikke kan leses, når id-en finnes i flere filer, og når filen er slettet. En logg med brudd på CB1–CB4 vurderes ikke mot CB5 (hele loggen ved CB4), så en kontroll av en endret tekst med feil avtrykk gir bare CB4. `pendingCB` er fjernet, og alle CB-eksemplene kjøres gjennom gaten.
+  - **Kontrollen av `head` (snitt 7):** `ContentChecker.check` kjører på `head` gjennom `ContentTreeReader` over git-treet. Id-er, logger og filer med brudd på CB (`ContentFlags`) holdes utenfor; en ny fil uten id som har fått CB3, holdes utenfor etter sti. Brudd som ikke hører til én id, meldes alltid: CL1 for deklarasjonen, en symlenket katalog i `dirs` eller `log_dir` eller et ledd i stien, og en symlenket fil uten id; CD-*; CG uten en id med brudd på CB; og CF for en fil uten gyldig id som ikke har fått CB3. En symlenket `log_dir` på `head` gir derfor CB1 per logg og CL1 for katalogen. Frontmatter som ikke kan leses på en fil som fantes fra før, gir CF selv om id-en har CB4 eller CB5. Et navn som ikke er gyldig UTF-8, gir CL1. Andre lesefeil fra git-treet gir exit 2 (`unreadableContent`), som en uleselig deklarasjon på `base`. En undermodul gir ingen filer. `GateRule` er `content(ContentRule)` og skriver id-en fra `content.md`.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
