@@ -272,24 +272,41 @@ Loggen spilles av fra start. For hver hendelse *e* gjelder:
 - **CP1:** Hvert projisert felt som står i frontmatter, er lik projeksjonen av loggen.
 
 ### Grensen i `fate gate` (CB)
-Reglene gjelder hele diffen fra `base` til `head` på en fate-agentgren, slik `fate gate` vurderer den for plan-noder. De er normative her og implementeres ikke i FOM-13 snitt 3. «Ny hendelse» er en linje i en logg på `head` som ikke er med i loggen for samme id på `base`.
+Reglene gjelder hele diffen fra `base` til `head` på en fate-agentgren, slik `fate gate` vurderer den for plan-noder. `fate gate` og `fate merge` håndhever dem. Testene står i `Tests/FateCoreTests/ContentGateExampleTests.swift`, og testnavnene under viser til dem. «Ny hendelse» er en linje i en logg på `head` som ikke er med i loggen for samme id på `base`.
 
-CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen på `head` brukes aldri til å avgjøre hva agenten kan skrive; CB0 sørger for at de to er like. Gaten leser `base` og `head` fra git-trærne (se over).
+CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen på `head` brukes aldri til å avgjøre hva agenten kan skrive; CB0 sørger for at de to er like. Gaten leser `base` og `head` fra git-trærne (se over). Kan deklarasjonen på `base` ikke leses, vet ikke gaten hvor loggene er, og den gir exit 2 (`uleseligDeklarasjonPåBaseGirExit2`).
 
 - **CB0:** Finnes `fate-content.json` på `base` eller på `head`, må den finnes på begge, være byte for byte lik og ha modus `100644` eller `100755` begge steder (ikke `120000`). Et prosjekt uten deklarasjon på noen av dem er ikke fate-innhold, og da gjelder ingen av CB-reglene. Deklarasjonen kan altså ikke opprettes, endres, slettes eller erstattes av en symlenke på en fate-agentgren. For plan-noder står reglene i FateCore, men for fate-innhold står de som data i repoet (`writers`, `create`, `forward`, `regress`, `kind`, `dirs` og `log_dir`), og en agent som kunne endre dem, kunne skrive om reglene den selv vurderes etter. Deklarasjonen endres bare av fate-eier på hovedgrenen, slik `approved` gjør.
 - **CB1:** Loggen på `base` er et prefiks av loggen på `head`, byte for byte, for hver id som har en logg på `base`. En logg som er borte på `head`, eller en hendelse som er endret eller slettet, bryter regelen.
+  - **Linjegrensen:** Prefikset må slutte på en hel linje: loggen på `base` er tom eller slutter med LF, eller loggen på `head` er lik den eller fortsetter med LF. Uten grensen kunne agenten legge til på den siste linjen i en logg uten LF til slutt og slik endre den siste hendelsen (`tilføyelsePåSisteLinjeUtenLFAvvisesMedCB1`). En ny linje etter LF består (`nyLinjeEtterLoggUtenLFBestårCB1`).
+  - **Ikke en vanlig fil:** En logg som er en symlenke på `head`, bryter CB1 (`loggSomSymlenkePåHeadAvvisesMedCB1`). Er `log_dir` en symlenke på `head`, gir hver logg på `base` CB1, og kontrollen av `head` gir CL1 for katalogen (`loggkatalogSomSymlenkePåHeadAvvisesMedCB1PerLogg`).
 - **CB2:** Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive: `create` når `agent` står i `create.writers`, eller `set` av et felt der `agent` står i `writers`.
+  - En hendelse med `actor: owner` avvises, også for et felt der `owner` står i `writers` (`ownerHendelsePåAgentgrenAvvisesMedCB2`). Et felt typen ikke har, har ingen `writers` og avvises (`ukjentFeltAvvisesMedCB2`).
+  - Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse, gir CB2, fordi gaten ikke kan vise at den er av agentens typer (`nyLinjeSomIkkeErEnHendelseAvvisesMedCB2`).
+  - Hver hendelse agenten ikke kan skrive, gir sin egen CB2 (`toUlovligeHendelserGirToCB2`).
+  - En logg som er ny på grenen, består bare av nye hendelser, så `create` fra `owner` avvises (`nyLoggMedOwnerCreateAvvisesMedCB2`).
+  - En logg som bryter CB1, vurderes ikke mot CB2 (`loggSomBryterCB1GirIkkeCB2`).
 - **CB3:** En innholdsfil som er ny på grenen, har en logg der den første hendelsen er `create` med `value` i `create.states`. Det tilsvarer at nye noder har `approved: false`.
-- **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8). Teksten kontrolleres da fra en annen gren eller av fate-eier.
+  - **Ny fil:** En fil er ny når stien er en vanlig fil på `head` og ikke en vanlig fil på `base`. En symlenke, en katalog eller en undermodul på `base` regnes som fraværende (`filSomIkkeVarVanligFilPåBaseErNyForCB3`). En flyttet fil er ny etter stien, men består, fordi loggen er uendret (`flyttetFilBestårCB3`).
+  - **Id-en** leses fra frontmatter, ikke fra filnavnet, som er fritt (`nyFilMedCreateICreateStatesBestårCB3`).
+  - **Brudd:** En ny fil uten logg (`nyFilUtenLoggAvvisesMedCB3`), med en logg som ikke starter med `create` (`nyFilDerFørsteHendelseIkkeErCreateAvvisesMedCB3`), eller uten gyldig id (`nyFilUtenIdAvvisesMedCB3`) gir CB3.
+  - En logg med brudd på CB1 eller CB2 vurderes ikke mot CB3 (`ownerCreateUtenforCreateStatesGirBareCB2`).
+  - En logg som er ny uten en ny innholdsfil, er ikke CB3. `create` har da ingen tekst på `head` og gir CB5, og id-en holdes utenfor kontrollen av `head`, så den ikke gir CE2 i tillegg (`nyLoggUtenNyFilErIkkeCB3`).
+- **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8, `nyFilMedControlISammeDiffAvvisesMedCB4`). Teksten kontrolleres da fra en annen gren eller av fate-eier.
+  - **Oppslaget:** `fate_text` slås opp etter id i frontmatter på hver side, ikke etter sti, så en flyttet og endret fil gir CB4 (`flyttetOgEndretFilMedControlAvvisesMedCB4`).
+  - **Gaten feiler lukket:** Teksten regnes som endret når `fate_text` ikke kan leses (`uleseligFateTextPåHeadMedControlAvvisesMedCB4`), når to filer har id-en (`toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4`), og når innholdsfilen er slettet på `head` (`slettetFilMedControlAvvisesMedCB4`). Hver hendelse som setter et felt av slaget `control`, gir sin egen CB4.
+  - **Ikke en endret tekst:** En endring bare i frontmatter, eller i blanktegn som normaliseringen av `fate_text` fjerner (se `text_hash`), består (`endringUtenforFateTextMedControlBestår`).
+  - En logg med brudd på CB1, CB2 eller CB3 vurderes ikke mot CB4 (`nyFilMedBruddPåCB3OgControlGirBareCB3`). En logg med brudd på CB4 vurderes ikke mot CB5 (`kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4`).
 - **CB5:** `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
-
-I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate check plan` må for plan-noder.
+  - Regelen gjelder `create` (`createMedFeilAvtrykkAvvisesMedCB5`) og `set` av alle slag felt, også `value`. Er teksten endret på grenen, er avtrykket fra `base` feil (`avtrykkFraBaseEtterEndretTekstAvvisesMedCB5`).
+  - `fate_text` slås opp etter id på `head`, som i CB4. Blanktegn som normaliseringen fjerner, endrer ikke avtrykket (`riktigAvtrykkEtterBlanktegnSomNormaliseresBortBestår`).
+  - Gaten feiler lukket: kan `fate_text` ikke leses på `head`, har ingen ny hendelse riktig avtrykk (`uleseligFateTextPåHeadAvvisesMedCB5`).
 
 **Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De fire siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
 
 | Forløp | Regel | Eksempel |
 | :--- | :--- | :--- |
-| Agenten gjenoppliver en gammel godkjenning etter at fate-eier har endret teksten | CB2: godkjenningen kan bare skrives av fate-eier, og aktøren følger av grenen | `invalid/CB2-revive-after-owner-edit/` |
+| Agenten gjenoppliver en gammel godkjenning etter at fate-eier endret teksten på hovedgrenen før grenen ble laget | CB2: godkjenningen kan bare skrives av fate-eier, og aktøren følger av grenen | `invalid/CB2-revive-after-owner-edit/` |
 | Agenten endrer en verdi og beholder avtrykket | CB1: hendelsen kan ikke endres | `invalid/CB1-changed-value-same-hash/` |
 | Agenten oppretter en ny fil som `godkjent` | CB3 | `invalid/CB3-new-file-approved/` |
 | Agenten kontrollerer tekst den selv har endret i samme diff | CB4 | `invalid/CB4-control-own-edit/` |
@@ -303,6 +320,18 @@ I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate c
 - **`plain` og `edge`** (for eksempel `requires`) er ikke i loggen og vernes ikke av CB-reglene.
 - **Hovedgrenen** går ikke gjennom gaten. Det fate-eier committer der, er fate-eiers.
 
+#### Kontrollen av `head`
+I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate check plan` må for plan-noder. Gaten kjører den samme kontrollen som `fate content check` på git-treet til `head`, med modus og bytes, uten å sjekke ut treet. Et brudd skrives med id-en til regelen, for eksempel `CL1` eller `CF1`, i `rule` i JSON og i teksten.
+
+- **Holdes utenfor:** Et brudd for en id, en logg eller en innholdsfil som allerede har brudd på CB, meldes ikke en gang til. `CB3-new-file-approved` gir derfor bare CB3, ikke CT2 (`ugyldigGrenAvvisesMedRegelenINavnet`). En ny fil uten id som har fått CB3, holdes utenfor etter stien (`nyFilUtenIdAvvisesMedCB3`).
+- **Meldes alltid:** Et brudd som ikke hører til en id med brudd på CB. Testene lager grener som består CB0–CB5, men bryter en regel på `head`:
+  - CL1 for en symlenket innholdsfil uten logg (`symlenketInnholdsfilPåHeadAvvisesMedCL1`) og for en symlenket `log_dir` (`loggkatalogSomSymlenkePåHeadAvvisesMedCB1PerLogg`);
+  - CF1 for et felt typen ikke har (`ukjentFeltIFrontmatterPåHeadAvvisesMedCF1`);
+  - CG1 for en kopi av en innholdsfil under et annet navn (`toFilerMedSammeIdPåHeadAvvisesMedCG1`);
+  - CP1 for frontmatter som ikke stemmer med loggen (`frontmatterUlikLoggenPåHeadAvvisesMedCP1`).
+- **Navn som ikke er gyldig UTF-8:** En innholdsfil eller logg med et slikt navn kan ikke kontrolleres og gir CL1 med en melding om navnet. Det gjelder vanlige filer og symlenker (`symlenketInnholdsfilMedUgyldigNavnAvvisesMedCL1`, `symlenketLoggMedUgyldigNavnAvvisesMedCL1` og `vanligInnholdsfilMedUgyldigNavnAvvisesMedCL1`).
+- **Andre lesefeil:** Kan git-treet ikke leses slik kontrollen trenger, av andre grunner enn navnet, er det verktøyet som svikter, ikke grenen. Kontrollen kaster en lesefeil (`annenLesefeilFraGitTreetKaster`), og gaten gir exit 2, som for en uleselig deklarasjon på `base`.
+
 ### Rekkefølgen reglene sjekkes i
 Hvert eksempel i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene i grupper, og en senere gruppe sjekkes bare for det som består de tidligere:
 
@@ -312,10 +341,10 @@ Hvert eksempel i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene 
 4. CT, per logg som består CE, og der innholdsfilen består CF.
 5. CP, for filene der både filen og loggen består.
 
-I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 mot deklarasjonen på `base`, og kontrollen av `head` (CL1–CP) gjelder bare id-er uten brudd på CB.
+I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 i den rekkefølgen, mot deklarasjonen på `base`. En logg med brudd på én av dem vurderes ikke mot de neste, så den gir ett brudd (se hver regel over). Til slutt kjøres kontrollen av `head` (CL1–CP) i rekkefølgen over, og bruddene for id-er, logger og filer med brudd på CB holdes utenfor (se «Kontrollen av `head`»).
 
 ## Kontrollen: `fate content check`
-FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og bygges senere (se ADR-006).
+FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og håndheves der (se «Grensen i `fate gate` (CB)» og ADR-006). Gaten kjører den samme kontrollen på `head`.
 
 Kommandoen er `fate content check [repo] [--json]`, med `.` som standard for `repo`. Den leser filene i arbeidstreet og skriver ingenting.
 
