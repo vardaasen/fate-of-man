@@ -132,9 +132,20 @@ struct GateProcessCountTests {
         case garbage
     }
 
+    /// En post fra `git ls-tree -z` som ikke har formen lesingen venter.
+    enum LsTreeFault: String, CaseIterable {
+        /// En modus git ikke har.
+        case mode
+        /// En objekt-id som ikke er 40 eller 64 små heksadesimale tegn.
+        case object
+        /// En post uten tabulator mellom feltene og stien.
+        case tab
+    }
+
     /// `fate gate feat/example --main main --json` med `git` på `PATH` som et skript som skriver
-    /// underkommandoen i en logg. Med `fault` svarer `cat-file --batch` feil på første forespørsel.
-    static func runGate(on repo: GateExampleRepo, fault: BatchFault? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String, calls: [GitCall]) {
+    /// underkommandoen i en logg. Med `fault` svarer `cat-file --batch` feil på første forespørsel. Med
+    /// `lsTree` svarer hver `ls-tree` med én post med feil form.
+    static func runGate(on repo: GateExampleRepo, fault: BatchFault? = nil, lsTree: LsTreeFault? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String, calls: [GitCall]) {
         let real = try runProcess("/bin/sh", ["-c", "command -v git"]).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         let bin = repo.temp.url.appending(path: "bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -153,6 +164,15 @@ struct GateProcessCountTests {
           esac
           exit 0
         fi
+        if [ "$3" = "ls-tree" ] && [ -n "$GATE_TEST_LSTREE" ]; then
+          oid=0123456789abcdef0123456789abcdef01234567
+          case "$GATE_TEST_LSTREE" in
+            mode) printf '100999 blob %s\\tplan/01-a.md\\000' "$oid" ;;
+            object) printf '100644 blob ikke-en-id\\tplan/01-a.md\\000' ;;
+            tab) printf '100644 blob %s plan/01-a.md\\000' "$oid" ;;
+          esac
+          exit 0
+        fi
         exec "$GATE_TEST_GIT" "$@"
 
         """
@@ -164,7 +184,7 @@ struct GateProcessCountTests {
         let fate = try findFateBinary()
         let result = try runProcess(fate.path(percentEncoded: false), ["gate", GateExampleRepo.branch, "--main", "main", "--repo", repo.path, "--json"],
                                     extraEnv: ["PATH": path, "GATE_TEST_LOG": log.path(percentEncoded: false), "GATE_TEST_GIT": real,
-                                               "GATE_TEST_BATCH": fault?.rawValue ?? ""])
+                                               "GATE_TEST_BATCH": fault?.rawValue ?? "", "GATE_TEST_LSTREE": lsTree?.rawValue ?? ""])
         return (result.exitCode, result.stdout, result.stderr, try calls(in: log))
     }
 
@@ -191,5 +211,14 @@ struct GateProcessCountTests {
         let result = try Self.runGate(on: Self.repo(count: 1), fault: fault)
         #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
         #expect(result.stderr.contains("cat-file --batch"), "\(fault): \(result.stderr)")
+    }
+
+    /// En post fra `git ls-tree` som ikke har formen, gir exit 2 og aldri et tomt treff, som for `--batch`.
+    @Test(arguments: LsTreeFault.allCases)
+    func feilSvarFraLsTreeGirExit2(_ fault: LsTreeFault) throws {
+        let result = try Self.runGate(on: Self.repo(count: 1), lsTree: fault)
+        #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
+        #expect(!result.stdout.contains("\"ok\" : true"), "\(fault): \(result.stdout)")
+        #expect(result.stderr.contains("uventet utdata fra `git ls-tree`"), "\(fault): \(result.stderr)")
     }
 }
