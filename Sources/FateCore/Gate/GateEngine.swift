@@ -154,17 +154,27 @@ public enum GateEngine {
         case .declarationChanged(let change):
             return [declarationViolation(change)]
         case .declared(let declaration, let base, let head):
-            // CB1: hendelsene på base er uendret på head.
-            let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
-            // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
-            let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
-            // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
-            let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
-            let cb3 = checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs)
-            // CB4: ingen control på en endret fate_text, for logger som består CB1, CB2 og CB3.
-            let cb4 = checkControls(declaration, base: base, head: head, skippingLogs: flaggedLogs.union(cb3.logs))
-            return cb1 + cb2 + cb3.violations + cb4
+            return checkDeclared(declaration, base: base, head: head)
         }
+    }
+
+    /// CB1–CB5 med deklarasjonen på `base`. En logg med brudd på en regel vurderes ikke mot de neste,
+    /// så den ikke gir to brudd.
+    static func checkDeclared(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree) -> [GateViolation] {
+        // CB1: hendelsene på base er uendret på head.
+        let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
+        // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
+        let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
+        // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
+        let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
+        let cb3 = checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs)
+        let events = newEvents(declaration, base: base.logs, head: head.logs, skippingLogs: flaggedLogs.union(cb3.logs))
+        guard !events.isEmpty else { return cb1 + cb2 + cb3.violations }
+        let baseTexts = base.texts(declaration)
+        let headTexts = head.texts(declaration)
+        // CB4: ingen control på en endret fate_text, for logger som består CB1, CB2 og CB3.
+        let cb4 = checkControls(events, base: baseTexts, head: headTexts)
+        return cb1 + cb2 + cb3.violations + cb4
     }
 
     // MARK: - Enkeltregler
@@ -307,40 +317,49 @@ public enum GateEngine {
         return (violations, flaggedLogs)
     }
 
-    /// CB4: en ny hendelse (som i CB2) som setter et felt av slaget `control` etter deklarasjonen på
-    /// `base`, avvises når `fate_text` for loggens id er endret fra `base` til `head`. Teksten slås opp
-    /// etter id i frontmatter, ikke etter sti, så en flyttet og endret fil gir CB4. Gaten feiler lukket:
-    /// har ikke nøyaktig én fil id-en og en lesbar `fate_text` på begge sider, regnes teksten som
-    /// endret. Det dekker en fil som er ny på grenen (beslutning 8). En logg med brudd på CB1, CB2 eller
-    /// CB3 (`skippingLogs`) vurderes ikke.
-    static func checkControls(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree, skippingLogs: Set<String>) -> [GateViolation] {
-        var controls: [(id: String, path: String, line: Int, field: String)] = []
-        for name in head.logs.entries.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
-            guard let new = head.logs.entries[name], new.mode.isFile,
-                  let added = addedEvents(base: base.logs.entries[name], head: new) else { continue }
+    /// En ny hendelse i en logg uten brudd på CB1, CB2 eller CB3, med loggens sti og typen etter
+    /// id-prefikset. CB4 og CB5 vurderer de samme hendelsene.
+    struct NewEvent: Sendable {
+        let path: String
+        let event: ContentEvent
+        let type: ContentType
+    }
+
+    /// De nye hendelsene (som i CB2) i loggene som ikke står i `skippingLogs`, sortert etter loggens
+    /// navn og linjen.
+    static func newEvents(_ declaration: ContentDeclaration, base: LogTree, head: LogTree, skippingLogs: Set<String>) -> [NewEvent] {
+        var events: [NewEvent] = []
+        for name in head.entries.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+            guard let new = head.entries[name], new.mode.isFile,
+                  let added = addedEvents(base: base.entries[name], head: new) else { continue }
             let fileName = String(decoding: name, as: UTF8.self)
             let path = "\(declaration.logDir)/\(fileName)"
             let id = String(fileName.dropLast(".jsonl".count))
             guard !skippingLogs.contains(path),
                   let type = declaration.types.first(where: { id.hasPrefix($0.idPrefix + "-") }) else { continue }
             for (offset, bytes) in added.lines.enumerated() {
-                let line = added.firstLine + offset
                 // Loggen består CB2, så hver ny linje er en hendelse for id-en.
-                guard case .success(let event) = ParsedContentLog.event(Array(bytes), line: line),
-                      event.action == .set, let field = event.field,
-                      type.fields[field]?.kind == .control else { continue }
-                controls.append((id, path, line, field))
+                guard case .success(let event) = ParsedContentLog.event(Array(bytes), line: added.firstLine + offset) else { continue }
+                events.append(NewEvent(path: path, event: event, type: type))
             }
         }
-        guard !controls.isEmpty else { return [] }
-        let baseTexts = base.texts(declaration)
-        let headTexts = head.texts(declaration)
-        return controls.compactMap { control in
-            guard let problem = textChange(base: baseTexts[control.id], head: headTexts[control.id]) else { return nil }
+        return events
+    }
+
+    /// CB4: en ny hendelse som setter et felt av slaget `control` etter deklarasjonen på `base`, avvises
+    /// når `fate_text` for loggens id er endret fra `base` til `head`. Teksten slås opp etter id i
+    /// frontmatter, ikke etter sti, så en flyttet og endret fil gir CB4. Gaten feiler lukket: har ikke
+    /// nøyaktig én fil id-en og en lesbar `fate_text` på begge sider, regnes teksten som endret. Det
+    /// dekker en fil som er ny på grenen (beslutning 8).
+    static func checkControls(_ events: [NewEvent], base: [String: ContentTree.Text], head: [String: ContentTree.Text]) -> [GateViolation] {
+        events.compactMap { new in
+            let event = new.event
+            guard event.action == .set, let field = event.field, new.type.fields[field]?.kind == .control,
+                  let problem = textChange(base: base[event.id], head: head[event.id]) else { return nil }
             return GateViolation(
                 rule: .cb4,
-                path: control.path,
-                message: "\(control.path):\(control.line): agenten setter `\(control.field)` (control) for \(control.id), men \(problem); en tekst agenten har endret, kontrolleres fra en annen gren eller av fate-eier."
+                path: new.path,
+                message: "\(new.path):\(event.line): agenten setter `\(field)` (control) for \(event.id), men \(problem); en tekst agenten har endret, kontrolleres fra en annen gren eller av fate-eier."
             )
         }
     }
