@@ -545,6 +545,70 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB3"], "\(result.stdout)")
     }
 
+    // MARK: CB5: tilfeller testen lager selv
+
+    /// `valid/gate-agent-control` der loggen til TX-2 på `head` er loggen på `base` med `lines` lagt til,
+    /// uten hendelsene for `sources` og `style` (slaget `control`), med `transform` i tillegg.
+    static func onlyOnTX2(_ lines: String, _ transform: @escaping (GateExampleRepo) throws -> Void = { _ in }) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let base = contentExamplesDir.appending(path: "valid/gate-agent-control/base/\(Self.log)")
+            try (Data(contentsOf: base) + Data(lines.utf8)).write(to: repo.root.appending(path: Self.log))
+            try transform(repo)
+        }.gate()
+    }
+
+    /// `create` for en fil som er ny på grenen, med avtrykket til en annen tekst. CB5 gjelder alle nye
+    /// hendelser, ikke bare `set`.
+    @Test func createMedFeilAvtrykkAvvisesMedCB5() throws {
+        let result = try Self.newTX7 { repo in
+            try Self.replace(repo, "logg/TX-7.jsonl", Self.tx7Hash, Self.tx2Hash)
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
+    }
+
+    /// Teksten er endret på grenen, og agenten setter `source_type` (slaget `value`, ikke `control`) med
+    /// avtrykket fra `base`. Det er ikke CB4, men avtrykket er ikke teksten på `head`.
+    @Test func avtrykkFraBaseEtterEndretTekstAvvisesMedCB5() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try Self.replace(repo, "tekster/TX-2.md", Self.tx2Line, "Kartmakeren malte elva på nytt hver vår.")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
+    }
+
+    /// CB5 avviser ikke for mye: blanktegn på slutten av en linje og tomme linjer rundt teksten
+    /// normaliseres bort, så avtrykket fra `base` er fortsatt avtrykket på `head`.
+    @Test func riktigAvtrykkEtterBlanktegnSomNormaliseresBortBestår() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "sto stille lenge nok.\n", "sto stille lenge nok. \t\n\n\n")
+            try Self.replace(repo, "tekster/TX-2.md", "## Tekst\n", "## Tekst\n\n")
+        }
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// Valg 1: `fate_text` kan ikke leses på `head`, så ingen ny hendelse kan ha avtrykket av den. Én CB5
+    /// per ny hendelse, som CB4.
+    @Test func uleseligFateTextPåHeadAvvisesMedCB5() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "## Tekst", "## Utkast")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
+    }
+
+    /// Valg 2 og 3: en logg med brudd på CB4 vurderes ikke mot CB5. Agenten kontrollerer en tekst den
+    /// har endret, med et avtrykk som ikke er teksten på `head`, og får bare CB4.
+    @Test func kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4() throws {
+        let headHash = "sha256:b3b870aa7f70b525f5a7639212a825178b94f8061a7c074df37be8d11fb7b9c1"
+        let result = try GateExampleRepo.make("invalid/CB4-control-own-edit") { repo in
+            try Self.replace(repo, Self.log, headHash, Self.tx2Hash)
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4"], "\(result.stdout)")
+    }
+
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
     /// loggen på `head` er `head(base)`.
     static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {

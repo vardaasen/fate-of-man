@@ -28,8 +28,9 @@ enum ContentExamples {
         return names.filter { !$0.hasPrefix(".") }.sorted()
     }
 
-    /// Eksemplene som kjøres gjennom `fate gate` (`ContentGateExampleTests`). Hvert snitt i FOM-21
-    /// flytter sine eksempler hit fra `pendingCB`.
+    /// Eksemplene for CB-reglene og de gyldige `gate-*`: alle kjøres gjennom `fate gate`
+    /// (`ContentGateExampleTests`), og kontrollen av et øyeblikksbilde kjøres på `base/` og `head/` i
+    /// hvert av dem. Listen over ventende eksempler er fjernet da CB5 kom med i FOM-21 snitt 6.
     static let gateExamples: [String] = [
         "valid/gate-agent-control",
         "valid/gate-agent-create",
@@ -42,10 +43,6 @@ enum ContentExamples {
         "invalid/CB2-revive-after-owner-edit",
         "invalid/CB3-new-file-approved",
         "invalid/CB4-control-own-edit",
-    ]
-
-    /// Eksemplene for CB-reglene som venter på sitt snitt i FOM-21 (`plan/21`).
-    static let pendingCB: [String] = [
         "invalid/CB5-hash-not-head",
     ]
 
@@ -57,12 +54,8 @@ enum ContentExamples {
         "invalid/CB3-new-file-approved": [.ct2],
     ]
 
-    /// Alle eksemplene for CB-reglene, i gaten eller ventende. Kontrollen av et øyeblikksbilde
-    /// kjøres på `base/` og `head/` i hvert av dem.
-    static var cbExamples: [String] { gateExamples + pendingCB }
-
-    static var snapshotValid: [String] { names("valid").map { "valid/\($0)" }.filter { !cbExamples.contains($0) } }
-    static var snapshotInvalid: [String] { names("invalid").map { "invalid/\($0)" }.filter { !cbExamples.contains($0) } }
+    static var snapshotValid: [String] { names("valid").map { "valid/\($0)" }.filter { !gateExamples.contains($0) } }
+    static var snapshotInvalid: [String] { names("invalid").map { "invalid/\($0)" }.filter { !gateExamples.contains($0) } }
 
     /// Regelen i navnet: prefikset før første `-`, og `-*` for en gruppe uten nummer (`CD-unknown-key`).
     static func rule(in name: String) -> String {
@@ -101,16 +94,18 @@ struct ContentExampleTests {
         #expect(ContentExamples.snapshotInvalid.count >= 26)
     }
 
-    /// Ingen eksempler hoppes over i stillhet: hvert eksempel for CB står enten blant dem som kjøres
-    /// gjennom gaten, eller blant de ventende, og ingen av listene har navn som ikke finnes.
-    @Test func ventendeCBEksemplerErListetEksplisitt() {
+    /// Ingen eksempler hoppes over i stillhet: hvert eksempel for CB og hvert gyldig `gate-*` på disk står
+    /// i `gateExamples`, og listen har ingen navn som ikke finnes. Da kjører både gaten og kontrollen av
+    /// `base/` og `head/` (`cbEksempelBestårKontrollenPåBaseOgHead`) for alle CB-eksemplene, slik
+    /// Definition of Done i `plan/21` krever, og et nytt eksempel kan ikke bli stående utenfor.
+    @Test func alleCBEksemplerKjøresGjennomGaten() {
         let onDisk = (ContentExamples.names("valid").map { "valid/\($0)" } + ContentExamples.names("invalid").map { "invalid/\($0)" })
             .filter { name in
                 let last = name.split(separator: "/").last.map(String.init) ?? name
                 return last.hasPrefix("CB") || last.hasPrefix("gate-")
             }
-        #expect(Set(onDisk) == Set(ContentExamples.cbExamples))
-        #expect(Set(ContentExamples.gateExamples).isDisjoint(with: ContentExamples.pendingCB))
+        #expect(Set(onDisk) == Set(ContentExamples.gateExamples))
+        #expect(Set(ContentExamples.gateExamples).count == ContentExamples.gateExamples.count)
     }
 
     @Test(arguments: ContentExamples.snapshotValid)
@@ -133,7 +128,7 @@ struct ContentExampleTests {
 
     /// Kontrollen av et øyeblikksbilde består på `base/` og `head/` i hvert CB-eksempel. En side
     /// uten deklarasjon finnes bare i par som tester deklarasjonen, og den er ikke fate-innhold.
-    @Test(arguments: ContentExamples.cbExamples)
+    @Test(arguments: ContentExamples.gateExamples)
     func cbEksempelBestårKontrollenPåBaseOgHead(_ name: String) throws {
         for side in ["base", "head"] {
             let source = contentExamplesDir.appending(path: "\(name)/\(side)")
