@@ -27,28 +27,83 @@ public struct CommitOID: RawRepresentable, Sendable, Hashable, Codable, CustomSt
     public var description: String { rawValue }
 }
 
-/// Reglene `GateEngine` håndhever på en agent-gren.
-public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
-    case linearHistory = "linear-history"
-    case executableNode = "executable-node"
-    case protectApproved = "protect-approved"
-    case protectDone = "protect-done"
-    case illegalAgentTransition = "illegal-agent-transition"
-    case planDeleted = "plan-deleted"
-    case planInvalid = "plan-invalid"
-    case noMachinePaths = "no-machine-paths"
+/// Reglene `GateEngine` håndhever på en agent-gren. I JSON og tekst skrives regelen som `id`: navnet i
+/// kebab-case for gate-reglene, og id-en i `docs/schema/content.md` for fate-innhold (`CB0`, `CL1`, `CT2` …).
+public enum GateRule: Sendable, Hashable, Codable {
+    case linearHistory
+    case executableNode
+    case protectApproved
+    case protectDone
+    case illegalAgentTransition
+    case planDeleted
+    case planInvalid
+    case noMachinePaths
     /// Deklarasjonen av fate-innhold er lik på `base` og `head` (`docs/schema/content.md`).
-    case cb0 = "CB0"
+    case cb0
     /// Loggen på `base` er et prefiks av loggen på `head` for hver id med logg på `base`.
-    case cb1 = "CB1"
+    case cb1
     /// Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive.
-    case cb2 = "CB2"
+    case cb2
     /// En innholdsfil som er ny på grenen, har en logg som starter med `create` i `create.states`.
-    case cb3 = "CB3"
+    case cb3
     /// En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` er endret.
-    case cb4 = "CB4"
+    case cb4
     /// `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
-    case cb5 = "CB5"
+    case cb5
+    /// Et brudd på CL1–CP i kontrollen av et øyeblikksbilde på `head`, med regelen som verdi.
+    case content(ContentRule)
+
+    /// Reglene uten verdi, i rekkefølgen over.
+    public static let fixed: [GateRule] = [
+        .linearHistory, .executableNode, .protectApproved, .protectDone, .illegalAgentTransition,
+        .planDeleted, .planInvalid, .noMachinePaths, .cb0, .cb1, .cb2, .cb3, .cb4, .cb5,
+    ]
+
+    /// Regelen slik den skrives i JSON og tekst.
+    public var id: String {
+        switch self {
+        case .linearHistory: "linear-history"
+        case .executableNode: "executable-node"
+        case .protectApproved: "protect-approved"
+        case .protectDone: "protect-done"
+        case .illegalAgentTransition: "illegal-agent-transition"
+        case .planDeleted: "plan-deleted"
+        case .planInvalid: "plan-invalid"
+        case .noMachinePaths: "no-machine-paths"
+        case .cb0: "CB0"
+        case .cb1: "CB1"
+        case .cb2: "CB2"
+        case .cb3: "CB3"
+        case .cb4: "CB4"
+        case .cb5: "CB5"
+        case .content(let rule): rule.rawValue
+        }
+    }
+
+    /// Regelen med `id`, eller `nil` når ingen regel har den.
+    public init?(id: String) {
+        if let rule = Self.fixed.first(where: { $0.id == id }) {
+            self = rule
+        } else if let rule = ContentRule(rawValue: id) {
+            self = .content(rule)
+        } else {
+            return nil
+        }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let id = try container.decode(String.self)
+        guard let rule = GateRule(id: id) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "ukjent regel `\(id)`")
+        }
+        self = rule
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(id)
+    }
 }
 
 /// Modusen til en oppføring i et git-tre.

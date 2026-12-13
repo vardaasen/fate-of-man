@@ -133,7 +133,7 @@ enum TextOutput {
         var lines = ["AVVIST  \(range) (main: \(report.mainOID.short), \(report.violations.count) brudd)"]
         for v in report.violations {
             let commitPart = v.commit.map { " (\($0.short))" } ?? ""
-            lines.append("  [\(v.rule.rawValue)]\(commitPart) \(v.message)")
+            lines.append("  [\(v.rule.id)]\(commitPart) \(v.message)")
         }
         return lines.joined(separator: "\n")
     }
@@ -146,7 +146,7 @@ enum TextOutput {
             var lines = ["AVVIST  \(branch) urørt (\(report.baseOID.short)..\(report.headOID.short), \(report.violations.count) brudd)"]
             for v in report.violations {
                 let commitPart = v.commit.map { " (\($0.short))" } ?? ""
-                lines.append("  [\(v.rule.rawValue)]\(commitPart) \(v.message)")
+                lines.append("  [\(v.rule.id)]\(commitPart) \(v.message)")
             }
             return lines.joined(separator: "\n")
         case .blocked(let reason, let message):
