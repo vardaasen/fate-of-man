@@ -251,14 +251,16 @@ public enum GateEngine {
         return violations
     }
 
-    /// CB3: hver innholdsfil som finnes på `head` og ikke på `base` (etter stien, byte for byte), og er en
-    /// vanlig fil, har en logg på `head` der den første hendelsen er `create` med `value` i
+    /// CB3: hver innholdsfil som er en vanlig fil på `head` og ikke på `base` (etter stien, byte for
+    /// byte), har en logg på `head` der den første hendelsen er `create` med `value` i
     /// `create.states` for typen til katalogen, etter deklarasjonen på `base`. Id-en tas fra
     /// frontmatter. En ny fil uten gyldig `id` kan ikke knyttes til en logg og avvises. En logg med
     /// brudd på CB1 eller CB2 (`skippingLogs`) vurderes ikke, så den ikke gir to brudd.
     static func checkNewFiles(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree, skippingLogs: Set<String>) -> [GateViolation] {
         var violations: [GateViolation] = []
-        for key in head.files.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) where base.files[key] == nil {
+        // En oppføring som ikke er en vanlig fil på base (symlenke, katalog, undermodul), er fraværende,
+        // som i CB1 og CB2.
+        for key in head.files.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) where base.files[key]?.mode.isFile != true {
             guard let entry = head.files[key], entry.mode.isFile else { continue }
             let path = String(decoding: key, as: UTF8.self)
             let dir = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
