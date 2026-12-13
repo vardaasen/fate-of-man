@@ -899,6 +899,46 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CP1"], "\(result.stdout)")
     }
 
+    // MARK: Kontrollen av head: undermoduler og ledd i stien
+
+    /// En undermodul `tekster/modul.md` i en katalog i `dirs`, på `base` og `head`, er ingen innholdsfil.
+    /// Kontrollen av `head` finner ingen fil der, og grenen består.
+    @Test func undermodulIKatalogIDirsGirIngenFiler() throws {
+        let entry = GateExampleRepo.RawEntry(mode: "160000", path: Data("tekster/modul.md".utf8), bytes: Data("modul\n".utf8))
+        let repo = try GateExampleRepo.make("valid/gate-agent-control", raw: [entry])
+        #expect(try repo.git(["ls-tree", "HEAD", "--", "tekster/modul.md"]).hasPrefix("160000 commit"))
+        let result = try repo.gate()
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// `valid/gate-agent-control` med en deklarasjon der typen også har katalogen `sub/notater`, lik på
+    /// `base` og `head`. På `head` er leddet `sub` en symlenke. Kontrollen av `head` gir CL1 for leddet.
+    @Test func leddIStienIDirsSomErSymlenkeGirCL1() throws {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        let shared = try String(contentsOf: ContentExamples.shared, encoding: .utf8)
+        #expect(shared.contains("\"tekster\"\n"), "den felles deklarasjonen har ikke `tekster` i dirs")
+        let declaration = Data(shared.replacingOccurrences(of: "\"tekster\"\n", with: "\"tekster\",\n        \"sub/notater\"\n").utf8)
+        func writeDeclaration() throws {
+            try declaration.write(to: repo.root.appending(path: ContentChecker.declarationName))
+        }
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        try writeDeclaration()
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: false)
+        try writeDeclaration()
+        try FileManager.default.createSymbolicLink(atPath: repo.root.appending(path: "sub").path(percentEncoded: false), withDestinationPath: "tekster")
+        try repo.commit("head")
+        let result = try repo.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+        #expect(result.stdout.contains("`sub/notater` går gjennom en symlenke"), "\(result.stdout)")
+    }
+
     // MARK: Navn som ikke er gyldig UTF-8 på head (revisorens funn i runde 2)
 
     /// Byten `0xff` kan aldri stå i gyldig UTF-8.
