@@ -113,7 +113,7 @@ En git-gren reservert for agentens commits. Hele diffen fra `git merge-base <hov
 Grenen `fate gate` og `fate merge` sammenligner med og fører fate-agentgrenen inn i. Den oppgis med `--main` og står som `main_branch` i JSON.
 
 ### `fate gate`
-Maskinell kontroll av hele diffen mellom hovedgrenen og en [fate-agentgren](#fate-agentgren) (`base..head`). Den avviser regelbrudd før de kommer inn i hovedgrenen, i stedet for å rulle tilbake etterpå. `fate merge` kjører `fate gate` før den fører grenen inn med fast-forward.
+Maskinell kontroll av hele diffen mellom hovedgrenen og en [fate-agentgren](#fate-agentgren) (`base..head`). Den avviser regelbrudd før de kommer inn i hovedgrenen, i stedet for å rulle tilbake etterpå. `fate merge` kjører `fate gate` før den fører grenen inn med fast-forward. For [fate-innhold](#fate-innhold) håndhever den CB0–CB5 og kontrollen av `head` (CL1–CP), og skriver regelen som id-en i [`schema/content.md`](./schema/content.md#grensen-i-fate-gate-cb).
 
 ### fate-gulvet
 Git-hookene `pre-commit` og `pre-merge-commit` fra `pool/git-hooks/`. De kjører `fate guard --git staged` og `fate gate`, og gjelder alle som committer, også fate-eier. De er `myk_regel`, fordi `--no-verify` overstyrer dem.
