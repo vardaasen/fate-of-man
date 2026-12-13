@@ -67,7 +67,9 @@ enum Arguments {
                                                     Grensekontroll på en agent-gren eller et commit-spenn:
                                                     linear-history, no-machine-paths, protect-approved og
                                                     statusoverganger per commit; sletting, plan-sjekk og
-                                                    executable-node mot snittet av base og --main.
+                                                    executable-node mot snittet av base og --main. Med
+                                                    fate-content.json også CB0–CB5 og CL1–CP på head, med
+                                                    id-en fra docs/schema/content.md som regel.
       fate merge <gren> [--from <klone|remote>] [--repo <katalog>] [--json]
                                                     Henter eventuelt fra separat klone til
                                                     refs/fate/incoming/<gren>, kjører grensekontrollen og
@@ -92,6 +94,10 @@ enum Arguments {
       fate help                                     Denne teksten
 
     Exit: 0 = sunt, 1 = regelbrudd, 2 = bruks- eller lesefeil.
+    For gate og merge er også dette lesefeil: en uleselig fate-content.json på base, en annen
+    lesefeil fra git-treet i kontrollen av head, en ny eller endret fil eller en plan-fil med navn
+    som ikke er gyldig UTF-8 (i fate-innholdet gir et slikt navn CL1), og et svar fra
+    git cat-file --batch som ikke har formen gaten venter.
     """
 
     static func parse(_ args: [String]) throws(UsageError) -> Command {
