@@ -690,6 +690,16 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB4", "CB4", "CL1"], "\(result.stdout)")
     }
 
+    /// To filer har id-en TX-2 på `base`. Gaten vet ikke hvilken `fate_text` som gjaldt, og feiler lukket
+    /// med én CB4 per hendelse som setter et felt av slaget `control`.
+    @Test func toFilerMedSammeIdPåBaseMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2(base: { repo in
+            try FileManager.default.copyItem(at: repo.root.appending(path: "tekster/TX-2.md"), to: repo.root.appending(path: "tekster/kopi.md"))
+        })
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
     /// Valg 2: to filer har id-en TX-2 på `head`. Gaten vet ikke hvilken `fate_text` som gjelder, og feiler
     /// lukket. Kopien består CB3, fordi loggen til TX-2 starter med `create` i `utkast`.
     @Test func toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4() throws {
