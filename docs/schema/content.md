@@ -282,25 +282,29 @@ CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen 
   - **Ikke en vanlig fil:** En logg som er en symlenke på `head`, bryter CB1 (`loggSomSymlenkePåHeadAvvisesMedCB1`). Er `log_dir` en symlenke på `head`, gir hver logg på `base` CB1, og kontrollen av `head` gir CL1 for katalogen (`loggkatalogSomSymlenkePåHeadAvvisesMedCB1PerLogg`).
 - **CB2:** Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive: `create` når `agent` står i `create.writers`, eller `set` av et felt der `agent` står i `writers`.
   - En hendelse med `actor: owner` avvises, også for et felt der `owner` står i `writers` (`ownerHendelsePåAgentgrenAvvisesMedCB2`). Et felt typen ikke har, har ingen `writers` og avvises (`ukjentFeltAvvisesMedCB2`).
-  - Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse, gir CB2, fordi gaten ikke kan vise at den er av agentens typer (`nyLinjeSomIkkeErEnHendelseAvvisesMedCB2`).
-  - Hver hendelse agenten ikke kan skrive, gir sin egen CB2 (`toUlovligeHendelserGirToCB2`).
+  - Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse, gir CB2, fordi gaten ikke kan vise at den er av agentens typer (`nyLinjeSomIkkeErEnHendelseAvvisesMedCB2`). Det gjelder også en tom linje (`tomLinjeAvvisesMedCB2`) og en hendelse med en nøkkel skjemaet ikke har (`hendelseMedUkjentNøkkelAvvisesMedCB2`).
+  - En ny hendelse med en annen id enn loggen den står i, avvises (`hendelseMedAnnenIdEnnLoggenAvvisesMedCB2`).
+  - Hver hendelse agenten ikke kan skrive, gir sin egen CB2 (`toUlovligeHendelserGirToCB2`). En logg der ingen type har samme `id_prefix` som navnet, gir én CB2 for hele loggen (`loggUtenTypeGirÉnCB2ForHeleLoggen`).
   - En logg som er ny på grenen, består bare av nye hendelser, så `create` fra `owner` avvises (`nyLoggMedOwnerCreateAvvisesMedCB2`).
+  - **Ikke en vanlig fil:** En logg som er en symlenke eller en katalog på `base`, regnes som fraværende. Hendelsene i loggen på `head` er da nye og vurderes mot CB2, og CB1 er stille (`loggSomIkkeVarVanligFilPåBaseErNyeHendelserForCB2`). En ny logg som er en symlenke på `head`, uten logg på `base`, har ingen hendelser og gir ikke CB2; kontrollen av `head` gir CL1 for den (`nySymlenketLoggPåHeadGirCL1OgIkkeCB2`).
   - En logg som bryter CB1, vurderes ikke mot CB2 (`loggSomBryterCB1GirIkkeCB2`).
 - **CB3:** En innholdsfil som er ny på grenen, har en logg der den første hendelsen er `create` med `value` i `create.states`. Det tilsvarer at nye noder har `approved: false`.
   - **Ny fil:** En fil er ny når stien er en vanlig fil på `head` og ikke en vanlig fil på `base`. En symlenke, en katalog eller en undermodul på `base` regnes som fraværende (`filSomIkkeVarVanligFilPåBaseErNyForCB3`). En flyttet fil er ny etter stien, men består, fordi loggen er uendret (`flyttetFilBestårCB3`).
   - **Id-en** leses fra frontmatter, ikke fra filnavnet, som er fritt (`nyFilMedCreateICreateStatesBestårCB3`).
-  - **Brudd:** En ny fil uten logg (`nyFilUtenLoggAvvisesMedCB3`), med en logg som ikke starter med `create` (`nyFilDerFørsteHendelseIkkeErCreateAvvisesMedCB3`), eller uten gyldig id (`nyFilUtenIdAvvisesMedCB3`) gir CB3.
+  - **Brudd:** En ny fil uten logg (`nyFilUtenLoggAvvisesMedCB3`), med en logg som ikke starter med `create` (`nyFilDerFørsteHendelseIkkeErCreateAvvisesMedCB3`), eller uten gyldig id (`nyFilUtenIdAvvisesMedCB3`) gir CB3. Det gjør også en ny fil der loggen er en symlenke, og CL1 for loggen holdes da utenfor (`nyFilDerLoggenIkkeErVanligFilAvvisesMedCB3`).
   - En logg med brudd på CB1 eller CB2 vurderes ikke mot CB3 (`ownerCreateUtenforCreateStatesGirBareCB2`).
   - En logg som er ny uten en ny innholdsfil, er ikke CB3. `create` har da ingen tekst på `head` og gir CB5, og id-en holdes utenfor kontrollen av `head`, så den ikke gir CE2 i tillegg (`nyLoggUtenNyFilErIkkeCB3`).
 - **CB4:** En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` for samme id er endret mellom `base` og `head`, også når innholdsfilen er ny på grenen (beslutning 8, `nyFilMedControlISammeDiffAvvisesMedCB4`). Teksten kontrolleres da fra en annen gren eller av fate-eier.
   - **Oppslaget:** `fate_text` slås opp etter id i frontmatter på hver side, ikke etter sti, så en flyttet og endret fil gir CB4 (`flyttetOgEndretFilMedControlAvvisesMedCB4`).
-  - **Gaten feiler lukket:** Teksten regnes som endret når `fate_text` ikke kan leses (`uleseligFateTextPåHeadMedControlAvvisesMedCB4`), når to filer har id-en (`toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4`), og når innholdsfilen er slettet på `head` (`slettetFilMedControlAvvisesMedCB4`). Hver hendelse som setter et felt av slaget `control`, gir sin egen CB4.
+  - **Gaten feiler lukket:** Teksten regnes som endret når `fate_text` ikke kan leses på `head` (`uleseligFateTextPåHeadMedControlAvvisesMedCB4`) eller på `base` (`uleseligFateTextPåBaseMedControlAvvisesMedCB4`), når to filer har id-en på `head` (`toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4`) eller på `base` (`toFilerMedSammeIdPåBaseMedControlAvvisesMedCB4`), og når innholdsfilen er slettet på `head` (`slettetFilMedControlAvvisesMedCB4`). Hver hendelse som setter et felt av slaget `control`, gir sin egen CB4.
+  - **Ikke en vanlig fil:** En innholdsfil som er en symlenke på `head`, har ingen tekst gaten kan lese, og gir CB4. Symlenken har ingen id, så kontrollen av `head` gir CL1 for den i tillegg (`innholdsfilSomIkkeErVanligFilMedControlAvvisesMedCB4`).
   - **Ikke en endret tekst:** En endring bare i frontmatter, eller i blanktegn som normaliseringen av `fate_text` fjerner (se `text_hash`), består (`endringUtenforFateTextMedControlBestår`).
-  - En logg med brudd på CB1, CB2 eller CB3 vurderes ikke mot CB4 (`nyFilMedBruddPåCB3OgControlGirBareCB3`). En logg med brudd på CB4 vurderes ikke mot CB5 (`kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4`).
+  - En logg med brudd på CB1, CB2 eller CB3 vurderes ikke mot CB4 (`nyFilMedBruddPåCB3OgControlGirBareCB3`). En logg med brudd på CB4 vurderes ikke mot CB5 (`kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4`). Det gjelder hele loggen, også en ny hendelse som setter et felt av slaget `value` med feil avtrykk (`loggMedCB4HoldesUtenforCB5OgsåForEgenHendelse`).
 - **CB5:** `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
   - Regelen gjelder `create` (`createMedFeilAvtrykkAvvisesMedCB5`) og `set` av alle slag felt, også `value`. Er teksten endret på grenen, er avtrykket fra `base` feil (`avtrykkFraBaseEtterEndretTekstAvvisesMedCB5`).
   - `fate_text` slås opp etter id på `head`, som i CB4. Blanktegn som normaliseringen fjerner, endrer ikke avtrykket (`riktigAvtrykkEtterBlanktegnSomNormaliseresBortBestår`).
-  - Gaten feiler lukket: kan `fate_text` ikke leses på `head`, har ingen ny hendelse riktig avtrykk (`uleseligFateTextPåHeadAvvisesMedCB5`).
+  - Hver hendelse med feil avtrykk gir sin egen CB5 (`toHendelserMedFeilAvtrykkISammeLoggGirToCB5`).
+  - Gaten feiler lukket: kan `fate_text` ikke leses på `head`, har ingen ny hendelse riktig avtrykk (`uleseligFateTextPåHeadAvvisesMedCB5`). Det samme gjelder når to filer har id-en på `head` (`toFilerMedSammeIdPåHeadAvvisesMedCB5`), og når innholdsfilen er slettet på `head` (`slettetFilPåHeadAvvisesMedCB5`).
 
 **Hva reglene tetter:** de fire første radene er fire av de fem forløpene revisoren fant i frontmatter-modellen i FOM-13 snitt 1. Det femte, tilbakerulling, står under «Hva som står igjen». De fire siste radene er forløp som kom til med hendelsesloggen (sletting) og deklarasjonen i repoet (CB0).
 
@@ -328,7 +332,10 @@ I tillegg må kontrollen av innholdet (CL1–CP) bestå på `head`, slik `fate c
   - CL1 for en symlenket innholdsfil uten logg (`symlenketInnholdsfilPåHeadAvvisesMedCL1`) og for en symlenket `log_dir` (`loggkatalogSomSymlenkePåHeadAvvisesMedCB1PerLogg`);
   - CF1 for et felt typen ikke har (`ukjentFeltIFrontmatterPåHeadAvvisesMedCF1`);
   - CG1 for en kopi av en innholdsfil under et annet navn (`toFilerMedSammeIdPåHeadAvvisesMedCG1`);
-  - CP1 for frontmatter som ikke stemmer med loggen (`frontmatterUlikLoggenPåHeadAvvisesMedCP1`).
+  - CP1 for frontmatter som ikke stemmer med loggen (`frontmatterUlikLoggenPåHeadAvvisesMedCP1`);
+  - CL1 for et ledd i stien til en katalog i `dirs` som er en symlenke, for eksempel `sub` i `sub/notater` (`leddIStienIDirsSomErSymlenkeGirCL1`).
+- **Frontmatter som ikke kan leses:** På en fil som fantes fra før, gir frontmatter som ikke kan leses som YAML, CF (`CF-*`) også når id-en har brudd på CB4 (`uleseligFrontmatterMedCB4GirOgsåCF`) eller CB5 (`uleseligFrontmatterMedCB5GirOgsåCF`).
+- **Undermoduler:** En undermodul i en katalog i `dirs` er ingen innholdsfil, og kontrollen finner ingen fil der (`undermodulIKatalogIDirsGirIngenFiler`).
 - **Navn som ikke er gyldig UTF-8:** En innholdsfil eller logg med et slikt navn kan ikke kontrolleres og gir CL1 med en melding om navnet. Det gjelder vanlige filer og symlenker (`symlenketInnholdsfilMedUgyldigNavnAvvisesMedCL1`, `symlenketLoggMedUgyldigNavnAvvisesMedCL1` og `vanligInnholdsfilMedUgyldigNavnAvvisesMedCL1`).
 - **Andre lesefeil:** Kan git-treet ikke leses slik kontrollen trenger, av andre grunner enn navnet, er det verktøyet som svikter, ikke grenen. Kontrollen kaster en lesefeil (`annenLesefeilFraGitTreetKaster`), og gaten gir exit 2, som for en uleselig deklarasjon på `base`.
 
