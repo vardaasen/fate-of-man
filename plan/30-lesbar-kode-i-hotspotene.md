@@ -1,0 +1,72 @@
+---
+id: FOM-30
+title: "Lesbar kode i hotspotene: funksjonene som har vokst regel for regel"
+level: tactical
+status: backlog
+approved: false
+depends_on: ["FOM-21"]
+tools: ["read", "edit", "bash"]
+---
+
+# FOM-30 · Lesbar kode i hotspotene
+
+Opphav: CodeScene-analysen av master 13. desember 2026. Systemet har Code Health 9,26, men noen funksjoner har vokst regel for regel mens arbeidet handlet om å få kontrollene riktige. Fate-eier: ryddig kode hjelper å løse problemer, så det er ingen motsetning, bare et etterslep.
+
+## Mål
+
+Funksjonene som CodeScene peker ut som mål for refaktorering, er lesbare hver for seg, med uendret oppførsel. Lengde og kompleksitet målt grovt på master etter FOM-21 snitt 6:
+
+| Funksjon | Linjer | CodeScene |
+| --- | --- | --- |
+| `Scanner.scan` (`Scan/Scanner.swift`) | cirka 200 | mål for refaktorering |
+| `Arguments.parse` (`fate/CLI/Arguments.swift`) | 145 | cc 48 |
+| `GateEngine.checkPlanTransition` | 126–142 | cc 16 |
+| `GateEngine.evaluate` | 127–131 | cc 22 |
+| `ContentChecker.check` | 101–115 | cc 28, nesting 4 |
+| `NodeValidator.validate` (`Validation/`) | cirka 100 | |
+| `run` (`fate/main.swift`) | 88–102 | cc 23 |
+
+Hvert snitt velger form etter samme test (Okhravi, «Nothing Wrong With Procedural Programming?»):
+
+- Varierer bare dataene, og algoritmen er den samme, er prosedyrisk kode riktig: rene funksjoner, `struct` og tabeller. Eksempel: overgangene i `checkPlanTransition` er data.
+- Varierer selve oppførselen med type eller tilstand, og det gir store `if`- eller `switch`-blokker, er en abstraksjon riktig. I Swift er det en protokoll eller en `enum` med tilknyttede verdier, ikke klassearv. Eksempel: hver kommando i `fate` har sin egen parsing og kjøring.
+- Abstraksjoner innføres ikke på forhånd, bare der koden er vanskelig å endre uten å bryte noe.
+
+Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten endringer. Refaktoreringen er grunnen til snittet, ikke en bieffekt av en ny regel.
+
+## Snitt
+
+- [ ] **Snitt 1: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge.
+- [ ] **Snitt 2: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder.
+- [ ] **Snitt 3: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
+- [ ] **Snitt 4: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
+- [ ] **Snitt 5: `NodeValidator.validate`.**
+- [ ] **Snitt 6: `Arguments.parse` og `run`.** Én type eller funksjon per kommando, med flaggene og hjelpeteksten samlet (#49). Ingen ekstern avhengighet.
+- [ ] **Snitt 7: Regelen skrives ned.** Testen over (data eller oppførsel varierer) og tersklene fra CodeScene for Swift står i `docs/arbeidsmaate.md`, med et forslag til tekst i AGENTS.md §3 som fate-eier avgjør.
+
+## Notat
+
+### Målet for hvert snitt
+
+- CodeScene er data, ikke en oppgave (AGENTS.md:16). Tersklene for Swift er syklomatisk kompleksitet under 9, under 70 linjer og nesting under 4. En funksjon som står over en terskel etter snittet, begrunnes i rapporten.
+- Utføreren skriver i rapporten hvilken form som er valgt og hvorfor, etter testen i ## Mål, med et kort før og etter.
+- Revisoren vurderer om formen passer, ikke bare om testene er grønne.
+- Sjekken fra CodeScene på PR-en skal ikke vise forverring.
+
+### Spørsmål til fate-eier
+
+- **Før godkjenning:** Skal en terskel bli en hard port, for eksempel en test som feiler når en funksjon i `Sources/` passerer en lengde? Eller holder det med CodeScene-sjekken på PR-en som myk regel?
+- **Før snitt 6:** Lukkes #49 av snittet, eller står spørsmålet om Swift Argument Parser åpent?
+
+### Utenfor noden
+
+- Stier som egen type (#48).
+- Lesingen av git-trærne med `cat-file --batch` (FOM-21 snitt 8).
+- `ContentDeclaration.lookupViolations` og `ContentFile.check`, som FOM-23 og FOM-24 utvider. Der tas lesbarheten i snittet som rører dem.
+
+## Definition of Done
+
+- [ ] Alle tester og golden-filer består uendret etter hvert snitt.
+- [ ] Hver funksjon i tabellen står under tersklene, eller avviket er begrunnet i rapporten for snittet.
+- [ ] Hver rapport sier hvilken form som er valgt etter testen i ## Mål, og hvorfor.
+- [ ] `docs/arbeidsmaate.md` beskriver testen og tersklene.
