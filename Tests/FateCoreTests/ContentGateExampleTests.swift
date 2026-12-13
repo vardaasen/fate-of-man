@@ -211,7 +211,8 @@ struct ContentGateExampleTests {
             try FileManager.default.createSymbolicLink(atPath: dir.path(percentEncoded: false), withDestinationPath: "kopi")
         }.gate()
         #expect(result.exitCode == 1, "\(result.stdout)")
-        #expect(result.rules == ["CB1", "CB1"], "\(result.stdout)")
+        // CL1 for loggkatalogen hører ikke til én id, og meldes også fra kontrollen av `head`.
+        #expect(result.rules == ["CB1", "CB1", "CL1"], "\(result.stdout)")
     }
 
     /// Mangler LF til slutt på `base`, er bytene på `base` et prefiks også når `head` legger til på
@@ -398,12 +399,13 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
-    /// En logg som er ny på grenen uten en ny innholdsfil, er ikke CB3 (CE2 i kontrollen av `head`).
+    /// En logg som er ny på grenen uten en ny innholdsfil, er ikke CB3. `create` har ingen tekst på
+    /// `head` og gir CB5, og da holdes id-en utenfor kontrollen av `head`, så den ikke gir CE2 i tillegg.
     @Test func nyLoggUtenNyFilErIkkeCB3() throws {
         let result = try Self.newTX7 { repo in
             try FileManager.default.removeItem(at: repo.root.appending(path: "tekster/TX-7.md"))
         }
-        #expect(!result.rules.contains("CB3"), "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
     }
 
     /// En fil som er flyttet til et annet navn, er ny etter stien. Loggen er uendret og starter med
@@ -607,6 +609,46 @@ struct ContentGateExampleTests {
         }.gate()
         #expect(result.exitCode == 1, "\(result.stdout)")
         #expect(result.rules == ["CB4"], "\(result.stdout)")
+    }
+
+    // MARK: Kontrollen av head: grener som består CB0–CB5, men bryter CL1–CP på head
+
+    /// En symlenket innholdsfil uten logg er CL1 (`content.md`). CB3 vurderer ikke filer som ikke er
+    /// vanlige filer på `head`.
+    @Test func symlenketInnholdsfilPåHeadAvvisesMedCL1() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try FileManager.default.createSymbolicLink(atPath: repo.root.appending(path: "tekster/lenke.md").path(percentEncoded: false), withDestinationPath: "TX-6.md")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+    }
+
+    /// Et felt typen ikke har, i frontmatter til TX-6, som ingen ny hendelse gjelder.
+    @Test func ukjentFeltIFrontmatterPåHeadAvvisesMedCF1() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-6.md", "chain: beta\n", "chain: beta\nukjent: x\n")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CF1"], "\(result.stdout)")
+    }
+
+    /// En kopi av TX-6 under et annet navn er en ny fil som består CB3, fordi loggen til TX-6 starter
+    /// med `create` i `utkast`. To filer med samme id er CG1.
+    @Test func toFilerMedSammeIdPåHeadAvvisesMedCG1() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try FileManager.default.copyItem(at: repo.root.appending(path: "tekster/TX-6.md"), to: repo.root.appending(path: "tekster/kopi.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CG1"], "\(result.stdout)")
+    }
+
+    /// Frontmatter som ikke stemmer med loggen (CP1): `style` er `ren` i loggen, men `flagget` i filen.
+    @Test func frontmatterUlikLoggenPåHeadAvvisesMedCP1() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-6.md", "style: ren", "style: flagget")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CP1"], "\(result.stdout)")
     }
 
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
