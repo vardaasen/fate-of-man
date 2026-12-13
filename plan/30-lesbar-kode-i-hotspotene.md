@@ -25,6 +25,8 @@ Funksjonene som CodeScene peker ut som mål for refaktorering, er lesbare hver f
 | `ContentChecker.check` | 101–115 | cc 28, nesting 4 |
 | `NodeValidator.validate` (`Validation/`) | cirka 100 | |
 | `run` (`fate/main.swift`) | 88–102 | cc 23 |
+| `GitObjectReader.blob` (`fate/GitObjectReader.swift`) | cirka 20 | cc 10, filen har snitt 4,30 |
+| `GitRunner.parseRaw` | cirka 30 | Bumpy Road, to blokker |
 
 Hvert snitt velger form etter samme test (Okhravi, «Nothing Wrong With Procedural Programming?»):
 
@@ -42,7 +44,8 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 - [ ] **Snitt 4: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
 - [ ] **Snitt 5: `NodeValidator.validate`.**
 - [ ] **Snitt 6: `Arguments.parse` og `run`.** Én type eller funksjon per kommando, med flaggene og hjelpeteksten samlet (#49). Ingen ekstern avhengighet.
-- [ ] **Snitt 7: Regelen skrives ned.** Testen over (data eller oppførsel varierer) og tersklene fra CodeScene for Swift står i `docs/arbeidsmaate.md`, med et forslag til tekst i AGENTS.md §3 som fate-eier avgjør.
+- [ ] **Snitt 7: `GitObjectReader.blob` og `GitRunner.parseRaw`.** CodeScene meldte forverring på PR-en for FOM-21 snitt 8. Hodet i svaret fra `--batch` (`<oid> <type> <størrelse>`) blir en egen type som bare kan lages gjennom kontrollen, så `blob` bare skriver, leser hodet, leser bytene og sjekker LF (cc 10, snittet over 4 i filen). Innholdet i løkken i `parseRaw` blir én funksjon per post, med `switch` på status for seg (Bumpy Road, to blokker): dataene varierer, så en prosedyrisk oppdeling holder.
+- [ ] **Snitt 8: Regelen skrives ned.** Testen over (data eller oppførsel varierer) og tersklene fra CodeScene for Swift står i `docs/arbeidsmaate.md`, med et forslag til tekst i AGENTS.md §3 som fate-eier avgjør.
 
 ## Notat
 
