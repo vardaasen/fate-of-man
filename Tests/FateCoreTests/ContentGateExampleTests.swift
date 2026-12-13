@@ -247,6 +247,94 @@ struct ContentGateExampleTests {
         #expect(result.stderr.contains(ContentChecker.declarationName), "\(result.stderr)")
     }
 
+    // MARK: CB2: tilfeller testen lager selv
+
+    /// Hash-en til `fate_text` for TX-2 på `head` i `valid/gate-agent-control`, fra hendelsene agenten
+    /// legger til der.
+    static let tx2Hash = "sha256:2a11390f543b48e3e4054be59b46f290e009422fd9a93dd811bf62e945f63b0d"
+
+    static func event(_ actor: String, _ action: String, field: String? = nil, value: String) -> String {
+        let field = field.map { "\"field\": \"\($0)\", " } ?? ""
+        return "{\"actor\": \"\(actor)\", \"action\": \"\(action)\", \"id\": \"TX-2\", \(field)\"value\": \(value), \"text_hash\": \"\(tx2Hash)\"}\n"
+    }
+
+    /// `valid/gate-agent-control` der `lines` legges til i `logg/TX-2.jsonl` på `head`.
+    static func appendingToTX2(_ lines: String) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let url = repo.root.appending(path: log)
+            try (Data(contentsOf: url) + Data(lines.utf8)).write(to: url)
+        }.gate()
+    }
+
+    /// CB2 avviser ikke for mye: agenten kan sette et felt av slaget `value` der `agent` står i `writers`.
+    @Test func agentSetterFeltDenKanSkriveBestårCB2() throws {
+        let result = try Self.appendingToTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]"))
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// `state.writers` er bare `owner`.
+    @Test func agentSetterStateAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2(Self.event("agent", "set", field: "state", value: "\"godkjent\""))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// En hendelse med `actor: owner` kan ikke komme fra en fate-agentgren, selv for et felt der
+    /// `owner` står i `writers`.
+    @Test func ownerHendelsePåAgentgrenAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2(Self.event("owner", "set", field: "sources", value: "\"kontrollert\""))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// Et felt typen ikke har, har ingen `writers`.
+    @Test func ukjentFeltAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2(Self.event("agent", "set", field: "finnes_ikke", value: "\"x\""))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// En ny linje som ikke er en hendelse, kan ikke vises å være av agentens typer. Gaten feiler lukket.
+    @Test func nyLinjeSomIkkeErEnHendelseAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2("ikke json\n")
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// Én CB2 per hendelse agenten ikke kan skrive.
+    @Test func toUlovligeHendelserGirToCB2() throws {
+        let result = try Self.appendingToTX2(
+            Self.event("agent", "set", field: "state", value: "\"godkjent\"")
+                + Self.event("agent", "set", field: "accepted", value: "[\"style\"]")
+        )
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2", "CB2"], "\(result.stdout)")
+    }
+
+    /// En logg som bryter CB1, vurderes ikke mot CB2, selv om den også har en hendelse fra `owner`.
+    @Test func loggSomBryterCB1GirIkkeCB2() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let url = repo.root.appending(path: Self.log)
+            let bytes = try Data(contentsOf: url)
+            try (bytes.dropFirst() + Data(Self.event("owner", "set", field: "state", value: "\"godkjent\"").utf8)).write(to: url)
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB1"], "\(result.stdout)")
+    }
+
+    /// En logg som er ny på grenen, består bare av nye hendelser: `create` fra `owner` avvises.
+    @Test func nyLoggMedOwnerCreateAvvisesMedCB2() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-create") { repo in
+            let url = repo.root.appending(path: "logg/TX-7.jsonl")
+            let text = try String(contentsOf: url, encoding: .utf8)
+            try Data(text.replacingOccurrences(of: "\"actor\": \"agent\", \"action\": \"create\"", with: "\"actor\": \"owner\", \"action\": \"create\"").utf8).write(to: url)
+            #expect(text.contains("\"actor\": \"agent\", \"action\": \"create\""))
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
     /// loggen på `head` er `head(base)`.
     static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {
