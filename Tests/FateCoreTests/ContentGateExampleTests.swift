@@ -697,6 +697,27 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB5"], "\(result.stdout)")
     }
 
+    /// To filer har id-en TX-2 på `head`. Gaten vet ikke hvilken `fate_text` avtrykket gjelder, og feiler
+    /// lukket med CB5. `source_type` er av slaget `value`, så det er ikke CB4. Kopien består CB3, og CG1
+    /// holdes utenfor, fordi TX-2 har brudd på CB5.
+    @Test func toFilerMedSammeIdPåHeadAvvisesMedCB5() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try FileManager.default.copyItem(at: repo.root.appending(path: "tekster/TX-2.md"), to: repo.root.appending(path: "tekster/kopi.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
+    }
+
+    /// Innholdsfilen til TX-2 er slettet på `head`. Det finnes ingen tekst avtrykket kan gjelde, så gaten
+    /// feiler lukket med CB5. CE2 for loggen uten fil holdes utenfor.
+    @Test func slettetFilPåHeadAvvisesMedCB5() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: "tekster/TX-2.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5"], "\(result.stdout)")
+    }
+
     /// Valg 2 og 3: en logg med brudd på CB4 vurderes ikke mot CB5. Agenten kontrollerer en tekst den
     /// har endret, med et avtrykk som ikke er teksten på `head`, og får bare CB4.
     @Test func kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4() throws {
