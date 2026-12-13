@@ -120,6 +120,13 @@ public struct ContentDeclaration: Sendable, Hashable {
 
     public func type(named name: String) -> ContentType? { types.first { $0.name == name } }
 
+    /// Typen for en innholdsfil etter katalogen den står direkte i (`tekster/TX-7.md` → typen med
+    /// `tekster` i `dirs`).
+    func type(forFileAt path: String) -> ContentType? {
+        let dir = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
+        return types.first { $0.dirs.contains(dir) }
+    }
+
     /// Leser deklarasjonen etter `content-types.schema.json` (CD-*) og sjekker CD1–CD3.
     public static func parse(_ bytes: [UInt8], file: String) -> Result<ContentDeclaration, ContentViolations> {
         let json: JSONValue

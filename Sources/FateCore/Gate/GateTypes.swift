@@ -45,6 +45,8 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case cb2 = "CB2"
     /// En innholdsfil som er ny på grenen, har en logg som starter med `create` i `create.states`.
     case cb3 = "CB3"
+    /// En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` er endret.
+    case cb4 = "CB4"
 }
 
 /// Modusen til en oppføring i et git-tre.
@@ -188,6 +190,38 @@ public struct ContentTree: Sendable, Hashable {
     public init(logs: LogTree, files: [Data: TreeEntry]) {
         self.logs = logs
         self.files = files
+    }
+}
+
+extension ContentTree {
+    /// `fate_text` for én id i et tre.
+    public enum Text: Sendable, Hashable {
+        /// Nøyaktig én innholdsfil har id-en, og `fate_text` kan leses: avtrykket av den normaliserte
+        /// teksten. To tekster er like når avtrykkene er like.
+        case readable(TextHash)
+        /// Én innholdsfil har id-en, men `fate_text` kan ikke leses (CF3).
+        case unreadable
+        /// Flere innholdsfiler har id-en (CG1).
+        case duplicate(count: Int)
+    }
+
+    /// `fate_text` for hver id i innholdsfilene, med overskriften til typen for katalogen etter
+    /// deklarasjonen på `base`, som treet er lest med. Id-en tas fra frontmatter, ikke fra stien, fordi
+    /// filnavnet er fritt. Oppføringer som ikke er vanlige filer, og filer uten gyldig id, har ingen id.
+    public func texts(_ declaration: ContentDeclaration) -> [String: Text] {
+        var texts: [String: Text] = [:]
+        for (key, entry) in files where entry.mode.isFile {
+            let path = String(decoding: key, as: UTF8.self)
+            guard let type = declaration.type(forFileAt: path) else { continue }
+            let file = ParsedContentFile.check(path: path, bytes: [UInt8](entry.bytes), type: type)
+            guard let id = file.id else { continue }
+            switch texts[id] {
+            case nil: texts[id] = file.hash.map(Text.readable) ?? .unreadable
+            case .duplicate(let count)?: texts[id] = .duplicate(count: count + 1)
+            case .readable?, .unreadable?: texts[id] = .duplicate(count: 2)
+            }
+        }
+        return texts
     }
 }
 
