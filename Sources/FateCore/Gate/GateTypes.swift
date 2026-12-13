@@ -243,10 +243,28 @@ public struct ContentTree: Sendable, Hashable {
     /// Innholdsfilene med hele stien som rå bytes (`tekster/TX-7.md`), så stiene sammenlignes byte for
     /// byte. En katalog i `dirs` som ikke er en katalog i treet, har ingen filer.
     public let files: [Data: TreeEntry]
+    /// Oppføringene langs stiene: deklarasjonen, og hvert ledd i `log_dir` og i hver katalog i `dirs`
+    /// (`sub` og `sub/tekster`), med stien som nøkkel. Et ledd som ikke finnes i treet, er ikke med.
+    /// Kontrollen av `head` leser treet gjennom `ContentTreeReader` med disse.
+    public let structure: [String: TreeEntry]
 
-    public init(logs: LogTree, files: [Data: TreeEntry]) {
+    public init(logs: LogTree, files: [Data: TreeEntry], structure: [String: TreeEntry]) {
         self.logs = logs
         self.files = files
+        self.structure = structure
+    }
+
+    /// Stiene `structure` leses for: deklarasjonen, og hvert ledd i `log_dir` og i katalogene i `dirs`.
+    public static func structurePaths(_ declaration: ContentDeclaration) -> [String] {
+        var paths = [ContentChecker.declarationName]
+        for dir in [declaration.logDir] + declaration.types.flatMap(\.dirs) {
+            var prefix = ""
+            for part in dir.split(separator: "/") {
+                prefix = prefix.isEmpty ? String(part) : "\(prefix)/\(part)"
+                if !paths.contains(prefix) { paths.append(prefix) }
+            }
+        }
+        return paths
     }
 }
 

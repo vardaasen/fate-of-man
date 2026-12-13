@@ -98,9 +98,14 @@ enum GateCommand {
             switch ContentDeclaration.parse([UInt8](bytes), file: path) {
             case .success(let declaration):
                 func tree(_ oid: CommitOID) throws(GitError) -> ContentTree {
-                    ContentTree(
+                    var structure: [String: TreeEntry] = [:]
+                    for path in ContentTree.structurePaths(declaration) {
+                        structure[path] = try runner.treeEntry(at: oid, path: path)
+                    }
+                    return ContentTree(
                         logs: try runner.logTree(at: oid, dir: declaration.logDir),
-                        files: try runner.contentFiles(at: oid, dirs: declaration.types.flatMap(\.dirs))
+                        files: try runner.contentFiles(at: oid, dirs: declaration.types.flatMap(\.dirs)),
+                        structure: structure
                     )
                 }
                 return .declared(declaration, base: try tree(baseOID), head: try tree(headOID))
