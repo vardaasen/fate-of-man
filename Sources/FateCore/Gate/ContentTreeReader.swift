@@ -48,16 +48,35 @@ struct ContentTreeReader: RepoReader {
         for path in tree.structure.keys where path.hasPrefix(prefix) {
             if let first = path.dropFirst(prefix.count).split(separator: "/").first { names.insert(String(first)) }
         }
-        for key in tree.files.keys {
-            let path = String(decoding: key, as: UTF8.self)
-            guard path.hasPrefix(prefix) else { continue }
-            let name = path.dropFirst(prefix.count)
-            if !name.isEmpty, !name.contains("/") { names.insert(String(name)) }
+        // Prefikset sammenlignes som rå bytes. Et navn som ikke er gyldig UTF-8, listes ikke, men er med i
+        // `invalidNames`, så det gir et brudd i stedet for at kontrollen hopper over filen.
+        let raw = Data(prefix.utf8)
+        for key in tree.files.keys where key.starts(with: raw) {
+            let name = Data(key.dropFirst(raw.count))
+            guard !name.isEmpty, !name.contains(0x2F), let text = String(data: name, encoding: .utf8) else { continue }
+            names.insert(text)
         }
         if p == logDir {
-            for key in tree.logs.entries.keys { names.insert(String(decoding: key, as: UTF8.self)) }
+            for key in tree.logs.entries.keys {
+                if let text = String(data: key, encoding: .utf8) { names.insert(text) }
+            }
         }
         return names.sorted()
+    }
+
+    /// Innholdsfilene og loggene med et navn som ikke er gyldig UTF-8, med hele stien. `list` gir dem
+    /// ikke, fordi et navn må være tekst, så kontrollen av `head` melder dem som CL1.
+    var invalidNames: [String] {
+        let files = tree.files.keys.filter { String(data: $0, encoding: .utf8) == nil }
+        let logs = tree.logs.entries.keys.filter { String(data: $0, encoding: .utf8) == nil }.map { Data("\(logDir)/".utf8) + $0 }
+        return (files + logs).map(Self.escaped).sorted()
+    }
+
+    /// Stien med hver byte utenfor ASCII som `\xff`, så navnet kan skrives i en melding.
+    static func escaped(_ path: Data) -> String {
+        path.map { byte in
+            (0x20..<0x7F).contains(byte) && byte != 0x5C ? String(UnicodeScalar(byte)) : String(format: "\\x%02x", byte)
+        }.joined()
     }
 
     func data(_ path: String) throws(ReadError) -> [UInt8] {

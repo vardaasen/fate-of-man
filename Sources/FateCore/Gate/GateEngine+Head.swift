@@ -7,9 +7,14 @@ extension GateEngine {
     /// med brudd på CB (for eksempel CL1 for en symlenket katalog, CD og CG), meldes. Kan treet ikke
     /// leses slik kontrollen trenger, feiler gaten lukket.
     static func checkHead(_ head: ContentTree, flagged: ContentFlags) -> [GateViolation] {
+        let reader = ContentTreeReader(tree: head, logDir: flagged.logDir)
+        // Et navn som ikke er gyldig UTF-8, hører ikke til en id og meldes alltid.
+        let names = reader.invalidNames.map { path in
+            GateViolation(rule: .content(.cl1), path: path, message: "\(path): navnet er ikke gyldig UTF-8, så filen kan ikke kontrolleres.")
+        }
         let report: ContentReport
         do throws(ReadError) {
-            report = try ContentChecker.check(root: ".", reader: ContentTreeReader(tree: head, logDir: flagged.logDir))
+            report = try ContentChecker.check(root: ".", reader: reader)
         } catch {
             return [GateViolation(
                 rule: .content(.cl1),
@@ -17,7 +22,7 @@ extension GateEngine {
                 message: "\(error.path): fate-innholdet på head kunne ikke leses fra git-treet (\(error.message)) – feiler lukket."
             )]
         }
-        return report.diagnostics.filter { !flagged.covers($0) }.map { diagnostic in
+        return names + report.diagnostics.filter { !flagged.covers($0) }.map { diagnostic in
             let at = [diagnostic.file, diagnostic.line.map(String.init)].compactMap { $0 }.joined(separator: ":")
             return GateViolation(
                 rule: .content(diagnostic.rule),
