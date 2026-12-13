@@ -499,7 +499,7 @@ struct ContentGateExampleTests {
     @Test func endringUtenforFateTextMedControlBestår() throws {
         let result = try Self.controlOnTX2 { repo in
             try Self.replace(repo, "tekster/TX-2.md", "title: \"Brovokteren\"", "title: \"Brovokteren ved elva\"")
-            try Self.replace(repo, "tekster/TX-2.md", Self.tx2Line, Self.tx2Line + " ")
+            try Self.replace(repo, "tekster/TX-2.md", "sto stille lenge nok.\n", "sto stille lenge nok. \t\n")
         }
         #expect(result.exitCode == 0, "\(result.stdout)")
         #expect(result.rules == [], "\(result.stdout)")
