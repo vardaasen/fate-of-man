@@ -729,6 +729,28 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB4"], "\(result.stdout)")
     }
 
+    // MARK: Frontmatter som ikke kan leses, på en fil som fantes fra før
+
+    /// Frontmatter i TX-2 kan ikke leses på `head`, så filen har ingen id. Agenten setter `sources` og
+    /// `style` (slaget `control`) på TX-2. Teksten kan ikke slås opp etter id, så de to hendelsene gir CB4.
+    /// Bruddet på CF hører ikke til en id, og meldes selv om TX-2 har brudd på CB4.
+    @Test func uleseligFrontmatterMedCB4GirOgsåCF() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "title: \"Brovokteren\"", "title: [")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4", "CF-*"], "\(result.stdout)")
+    }
+
+    /// Som over, men agenten setter `source_type` (slaget `value`), så det er CB5 og ikke CB4.
+    @Test func uleseligFrontmatterMedCB5GirOgsåCF() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "title: \"Brovokteren\"", "title: [")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5", "CF-*"], "\(result.stdout)")
+    }
+
     // MARK: Kontrollen av head: grener som består CB0–CB5, men bryter CL1–CP på head
 
     /// En symlenket innholdsfil uten logg er CL1 (`content.md`). CB3 vurderer ikke filer som ikke er
