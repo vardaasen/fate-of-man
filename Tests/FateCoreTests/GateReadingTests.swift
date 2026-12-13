@@ -42,7 +42,7 @@ struct GateReadingTests {
         let plan = GateExampleRepo.RawEntry(mode: "100644", path: Self.invalidName("plan/", ".md"), bytes: Data("Tekst.\n".utf8))
         let result = try Self.repo(onBase: [plan], onHead: [plan]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
-        #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(!stdoutSaysOK(result.stdout), "\(result.stdout)")
         #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
@@ -51,7 +51,7 @@ struct GateReadingTests {
     @Test func nyFilMedUgyldigNavnIDiffenGirExit2() throws {
         let result = try Self.repo(onBase: [], onHead: [Self.note]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
-        #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(!stdoutSaysOK(result.stdout), "\(result.stdout)")
         #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
@@ -60,7 +60,7 @@ struct GateReadingTests {
         let changed = GateExampleRepo.RawEntry(mode: "100644", path: Self.note.path, bytes: Data("Et annet notat.\n".utf8))
         let result = try Self.repo(onBase: [Self.note], onHead: [changed]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
-        #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(!stdoutSaysOK(result.stdout), "\(result.stdout)")
         #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
@@ -230,7 +230,7 @@ struct GateProcessCountTests {
     func feilSvarFraLsTreeGirExit2(_ fault: LsTreeFault) throws {
         let result = try Self.runGate(on: Self.repo(count: 1), lsTree: fault)
         #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
-        #expect(!result.stdout.contains("\"ok\" : true"), "\(fault): \(result.stdout)")
+        #expect(!stdoutSaysOK(result.stdout), "\(fault): \(result.stdout)")
         #expect(result.stderr.contains("uventet utdata fra `git ls-tree`"), "\(fault): \(result.stderr)")
     }
 }
