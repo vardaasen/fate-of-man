@@ -26,6 +26,7 @@ enum GitError: Error, Sendable, Equatable {
     case unreadablePlanFile(oid: CommitOID, path: String)
     case invalidTreeOutput(oid: CommitOID, path: String, output: String)
     case invalidDeclaration(oid: CommitOID, path: String, reasons: [String])
+    case unreadableContent(oid: CommitOID, path: String, reason: String)
     case rejectedIndex(path: String, reason: String)
 
     var message: String {
@@ -45,6 +46,8 @@ enum GitError: Error, Sendable, Equatable {
             return "uventet utdata fra `git ls-tree` for \(path) ved \(oid.rawValue): `\(output)`"
         case .invalidDeclaration(let oid, let path, let reasons):
             return "\(path) ved \(oid.rawValue) kan ikke leses, så gaten vet ikke hvor loggene er: \(reasons.joined(separator: "; "))"
+        case .unreadableContent(let oid, let path, let reason):
+            return "\(path) ved \(oid.rawValue) kunne ikke leses fra git-treet for kontrollen av fate-innholdet (\(reason)) – feiler lukket"
         case .invalidDiffOutput(let detail):
             return "kunne ikke tolke git diff (\(detail))"
         case .unreadablePlanFile(let oid, let path):

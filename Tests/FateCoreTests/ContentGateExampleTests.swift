@@ -734,6 +734,36 @@ struct ContentGateExampleTests {
         #expect(result.stdout.contains("ikke gyldig UTF-8"), "\(result.stdout)")
     }
 
+    // MARK: Valg 3 i runde 2: et ugyldig navn er et brudd, en annen lesefeil er exit 2
+
+    /// Et navn som ikke er gyldig UTF-8, kaster ikke. Kontrollen gir det med hele stien, og gaten melder CL1.
+    @Test func ugyldigNavnIGitTreetErEtBruddIkkeEnLesefeil() throws {
+        let declaration = TreeEntry(mode: .regular, bytes: try Data(contentsOf: ContentExamples.shared))
+        let log = TreeEntry(mode: .regular, bytes: Data())
+        let tree = ContentTree(
+            logs: LogTree(entries: [Self.invalidName("bad", ".jsonl"): log]),
+            files: [:],
+            structure: [ContentChecker.declarationName: declaration, "logg": TreeEntry(mode: .tree, bytes: Data())]
+        )
+        let check = try HeadCheck.read(tree, logDir: "logg")
+        #expect(check.invalidNames == ["logg/bad\\xff.jsonl"])
+        let violations = GateEngine.checkHead(check, flagged: ContentFlags(logDir: "logg"))
+        #expect(violations.map(\.rule.id) == ["CL1"])
+    }
+
+    /// En lesefeil som ikke skyldes navnet, kaster, så CLI-en gir exit 2 og ikke et brudd. Her sier treet
+    /// at deklarasjonen er en katalog, så bytene den skal leses fra, finnes ikke. Gaten slipper ikke grenen
+    /// gjennom: `loadContent` kaster `unreadableContent`, og `fate gate` gir exit 2 som for en uleselig
+    /// deklarasjon på `base`.
+    @Test func annenLesefeilFraGitTreetKaster() throws {
+        let tree = ContentTree(
+            logs: LogTree(entries: [:]),
+            files: [:],
+            structure: [ContentChecker.declarationName: TreeEntry(mode: .tree, bytes: Data())]
+        )
+        #expect(throws: ReadError.self) { try HeadCheck.read(tree, logDir: "logg") }
+    }
+
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
     /// loggen på `head` er `head(base)`.
     static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {

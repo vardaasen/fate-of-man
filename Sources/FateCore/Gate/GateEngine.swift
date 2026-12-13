@@ -153,10 +153,10 @@ public enum GateEngine {
             return []
         case .declarationChanged(let change):
             return [declarationViolation(change)]
-        case .declared(let declaration, let base, let head):
+        case .declared(let declaration, let base, let head, let headCheck):
             // CL1–CP på head, for id-er uten brudd på CB.
             let cb = checkDeclared(declaration, base: base, head: head)
-            return cb.violations + checkHead(head, flagged: cb.flagged)
+            return cb.violations + checkHead(headCheck, flagged: cb.flagged)
         }
     }
 

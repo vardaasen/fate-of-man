@@ -82,8 +82,8 @@ enum GateCommand {
     }
 
     /// Fate-innholdet for CB-reglene. CB1–CB5 leser deklarasjonen på base: bryter grenen CB0, eller
-    /// finnes ingen deklarasjon, leses ingen logger. Kan deklarasjonen på base ikke leses, feiler
-    /// gaten lukket med en lesefeil.
+    /// finnes ingen deklarasjon, leses ingen logger. Kan deklarasjonen på base ikke leses, eller kan
+    /// kontrollen av head ikke lese git-treet, feiler gaten lukket med en lesefeil (exit 2).
     private static func loadContent(runner: GitRunner, baseOID: CommitOID, headOID: CommitOID) throws(GitError) -> GateContent {
         let path = ContentChecker.declarationName
         switch DeclarationComparison(
@@ -108,7 +108,14 @@ enum GateCommand {
                         structure: structure
                     )
                 }
-                return .declared(declaration, base: try tree(baseOID), head: try tree(headOID))
+                let head = try tree(headOID)
+                let headCheck: HeadCheck
+                do throws(ReadError) {
+                    headCheck = try HeadCheck.read(head, logDir: declaration.logDir)
+                } catch {
+                    throw .unreadableContent(oid: headOID, path: error.path, reason: error.message)
+                }
+                return .declared(declaration, base: try tree(baseOID), head: head, headCheck: headCheck)
             case .failure(let violations):
                 throw .invalidDeclaration(oid: baseOID, path: path, reasons: violations.diagnostics.map(\.message))
             }

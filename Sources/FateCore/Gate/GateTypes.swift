@@ -345,8 +345,8 @@ public enum GateContent: Sendable, Hashable {
     case none
     /// Grenen bryter CB0. Ingen andre CB-regler vurderes, fordi de leser deklarasjonen.
     case declarationChanged(DeclarationChange)
-    /// Deklarasjonen på `base`, og fate-innholdet på `base` og `head`.
-    case declared(ContentDeclaration, base: ContentTree, head: ContentTree)
+    /// Deklarasjonen på `base`, fate-innholdet på `base` og `head`, og kontrollen av `head`.
+    case declared(ContentDeclaration, base: ContentTree, head: ContentTree, headCheck: HeadCheck)
 }
 
 /// Samlet inndata til `GateEngine.evaluate(_:)`. Alle revisjoner er oppløste commit-OID-er.
