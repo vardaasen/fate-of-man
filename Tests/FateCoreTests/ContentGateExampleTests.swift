@@ -381,6 +381,26 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    /// En ny hendelse med en annen id enn loggen kan ikke vises å gjelde loggens tekst, selv når agenten
+    /// kan sette feltet. Gaten feiler lukket med CB2.
+    @Test func hendelseMedAnnenIdEnnLoggenAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2(Self.event("agent", "set", id: "TX-6", field: "source_type", value: "[\"sekundær\"]"))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// En logg uten type med samme `id_prefix` har ingen `writers`. Den gir én CB2 for hele loggen, ikke
+    /// én per hendelse.
+    @Test func loggUtenTypeGirÉnCB2ForHeleLoggen() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            let lines = Self.event("agent", "create", id: "XX-1", value: "\"utkast\"")
+                + Self.event("agent", "set", id: "XX-1", field: "source_type", value: "[\"sekundær\"]")
+            try Data(lines.utf8).write(to: repo.root.appending(path: "logg/XX-1.jsonl"))
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
     // MARK: CB3: tilfeller testen lager selv
 
     /// `valid/gate-agent-create` med `transform` på `head`: TX-7 er ny på grenen, med
