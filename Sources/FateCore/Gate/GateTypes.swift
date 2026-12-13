@@ -41,6 +41,8 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case cb0 = "CB0"
     /// Loggen på `base` er et prefiks av loggen på `head` for hver id med logg på `base`.
     case cb1 = "CB1"
+    /// Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive.
+    case cb2 = "CB2"
 }
 
 /// Modusen til en oppføring i et git-tre.

@@ -27,6 +27,8 @@ public enum GateEngine {
         case .declared(let declaration, let baseLogs, let headLogs):
             // CB1: hendelsene på base er uendret på head.
             violations.append(contentsOf: checkLogs(base: baseLogs, head: headLogs, logDir: declaration.logDir))
+            // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
+            violations.append(contentsOf: checkNewEvents(declaration, base: baseLogs, head: headLogs))
         }
 
         let baseGraph = loadGraph(input.basePlan)
@@ -181,6 +183,84 @@ public enum GateEngine {
             ))
         }
         return violations
+    }
+
+    /// CB2: hver ny hendelse har `actor: agent` og er `create` når `agent` står i `create.writers`,
+    /// eller `set` av et felt der `agent` står i `writers`, etter deklarasjonen på `base`. En ny linje
+    /// som ikke kan leses som en hendelse for loggens id, avvises også: da kan ikke gaten vise at
+    /// den er av agentens typer.
+    static func checkNewEvents(_ declaration: ContentDeclaration, base: LogTree, head: LogTree) -> [GateViolation] {
+        var violations: [GateViolation] = []
+        for name in head.entries.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+            guard let new = head.entries[name], new.mode.isFile,
+                  let added = addedEvents(base: base.entries[name], head: new) else { continue }
+            let fileName = String(decoding: name, as: UTF8.self)
+            let path = "\(declaration.logDir)/\(fileName)"
+            let id = String(fileName.dropLast(".jsonl".count))
+            func add(_ line: Int?, _ problem: String) {
+                let at = line.map { "\(path):\($0)" } ?? path
+                violations.append(GateViolation(
+                    rule: .cb2,
+                    path: path,
+                    message: "\(at): \(problem); på en fate-agentgren kan bare hendelser med actor: agent av agentens typer legges til."
+                ))
+            }
+            guard !added.lines.isEmpty else { continue }
+            guard let type = declaration.types.first(where: { id.hasPrefix($0.idPrefix + "-") }) else {
+                add(nil, "ingen type i deklarasjonen har id-prefikset til `\(id)`, så loggen har ingen `writers`")
+                continue
+            }
+            for (offset, bytes) in added.lines.enumerated() {
+                let line = added.firstLine + offset
+                let event: ContentEvent
+                switch ParsedContentLog.event(Array(bytes), line: line) {
+                case .success(let parsed): event = parsed
+                case .failure(let error):
+                    add(line, "linjen er ikke en hendelse (\(error.message))")
+                    continue
+                }
+                guard event.id == id else {
+                    add(line, "hendelsen gjelder `\(event.id)`, men loggen heter \(fileName)")
+                    continue
+                }
+                guard event.actor == .agent else {
+                    add(line, "hendelsen har actor: \(event.actor.rawValue)")
+                    continue
+                }
+                switch event.action {
+                case .create:
+                    if !type.create.writers.contains(.agent) {
+                        add(line, "agent står ikke i create.writers for typen \(type.name)")
+                    }
+                case .set:
+                    guard let field = event.field, let writers = type.fields[field]?.writers else {
+                        add(line, "typen \(type.name) har ikke noe felt `\(event.field ?? "")` som settes med en hendelse")
+                        continue
+                    }
+                    if !writers.contains(.agent) {
+                        add(line, "agent står ikke i writers for `\(field)`")
+                    }
+                }
+            }
+        }
+        return violations
+    }
+
+    /// De nye linjene i en logg på `head`, og linjenummeret til den første. En logg uten vanlig fil
+    /// på `base` består bare av nye linjer. `nil` når loggen bryter CB1, så den ikke gir CB2 i tillegg.
+    static func addedEvents(base: TreeEntry?, head: TreeEntry) -> (firstLine: Int, lines: [Data])? {
+        var added = head.bytes
+        var firstLine = 1
+        if let base, base.mode.isFile {
+            guard isEventPrefix(base.bytes, of: head.bytes) else { return nil }
+            added = head.bytes.dropFirst(base.bytes.count)
+            let endsWithLF = base.bytes.isEmpty || base.bytes.last == 0x0A
+            if !endsWithLF, added.first == 0x0A { added = added.dropFirst() }
+            firstLine = base.bytes.filter { $0 == 0x0A }.count + (endsWithLF ? 1 : 2)
+        }
+        var lines = added.split(separator: 0x0A, omittingEmptySubsequences: false).map { Data($0) }
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        return (firstLine, lines)
     }
 
     /// Bytene på `base` er et prefiks av bytene på `head`, og slutter på en linjegrense: `base` er tom
