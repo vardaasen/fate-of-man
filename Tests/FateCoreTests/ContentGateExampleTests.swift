@@ -348,6 +348,22 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    /// En tom linje er ikke en hendelse. Gaten feiler lukket med CB2.
+    @Test func tomLinjeAvvisesMedCB2() throws {
+        let result = try Self.appendingToTX2("\n")
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// En hendelse med en nøkkel skjemaet ikke har, er ikke en hendelse, selv om resten er en hendelse
+    /// agenten kan skrive. Gaten feiler lukket med CB2.
+    @Test func hendelseMedUkjentNøkkelAvvisesMedCB2() throws {
+        let line = "{\"actor\": \"agent\", \"action\": \"set\", \"id\": \"TX-2\", \"field\": \"source_type\", \"value\": [\"sekundær\"], \"text_hash\": \"\(Self.tx2Hash)\", \"ekstra\": 1}\n"
+        let result = try Self.appendingToTX2(line)
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
     /// Én CB2 per hendelse agenten ikke kan skrive.
     @Test func toUlovligeHendelserGirToCB2() throws {
         let result = try Self.appendingToTX2(
