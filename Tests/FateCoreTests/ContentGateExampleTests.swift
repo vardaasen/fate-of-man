@@ -401,6 +401,38 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    /// Hva `logg/TX-2.jsonl` er på `base` når den ikke er en vanlig fil.
+    enum LogNotAFile: String, CaseIterable, Sendable {
+        case symlink, directory
+    }
+
+    /// En logg som ikke er en vanlig fil på `base`, regnes som fraværende i CB2, som i CB1 og CB3. Hele
+    /// loggen på `head` er da nye hendelser, og de to hendelsene fra `owner` gir hver sin CB2.
+    @Test(arguments: LogNotAFile.allCases)
+    func loggSomIkkeVarVanligFilPåBaseErNyeHendelserForCB2(_ kind: LogNotAFile) throws {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        let url = repo.root.appending(path: Self.log)
+        try FileManager.default.removeItem(at: url)
+        switch kind {
+        case .symlink:
+            try FileManager.default.createSymbolicLink(atPath: url.path(percentEncoded: false), withDestinationPath: "TX-6.jsonl")
+        case .directory:
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data("x\n".utf8).write(to: url.appending(path: "fil"))
+        }
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: false)
+        try repo.commit("head")
+        let result = try repo.gate()
+        #expect(result.exitCode == 1, "\(kind): \(result.stdout)")
+        #expect(result.rules == ["CB2", "CB2"], "\(kind): \(result.stdout)")
+    }
+
     // MARK: CB3: tilfeller testen lager selv
 
     /// `valid/gate-agent-create` med `transform` på `head`: TX-7 er ny på grenen, med
