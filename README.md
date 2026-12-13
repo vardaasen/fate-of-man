@@ -45,11 +45,16 @@ swift test
 | `fate hasse` | Viser Hasse-kantene og den topologiske rekkefølgen, også som Mermaid. |
 | `fate scan` | Skanner et repo uten å skrive: de fem `layer`-ene, `contract_drift`, _Avoid_-termer og profil. |
 | `fate guard` | Porten i `PreToolUse` for hver `harness`, og sjekken fate-gulvet kjører ved commit. |
-| `fate gate` | Kontrollerer en fate-agentgren eller et commit-spenn mot hovedgrenen. |
+| `fate gate` | Kontrollerer en fate-agentgren eller et commit-spenn mot hovedgrenen: plan-nodene, og fate-innholdet når `fate-content.json` finnes på `base` eller `head` (CB0–CB5, og CL1–CP på `head`, med id-en fra `docs/schema/content.md` som regel). |
 | `fate merge` | Henter en fate-agentgren, kjører `fate gate` og fast-forwarder hovedgrenen. |
 | `fate init` | Setter opp et repo fra en profil i poolen. |
 | `fate tui` | Tastaturstyrt visning av fate-fronten, grafen og helsen, for en pane i Rex. |
 | `fate detect` | Varsler ved øktstart når et repo mangler `AGENTS.md` eller har `contract_drift`. Skriver ingenting. |
+
+`fate gate` og `fate merge` gir exit 1 ved regelbrudd og exit 2 ved bruks- eller lesefeil. Ved exit 2 slipper gaten ingenting gjennom. Lesefeil er også:
+- en deklarasjon `fate-content.json` på `base` som ikke kan leses, og en annen lesefeil fra git-treet i kontrollen av `head` (se [`content.md`](./docs/schema/content.md));
+- en ny eller endret fil, eller en plan-fil, med et navn som ikke er gyldig UTF-8. Meldingen sier at navnet ikke er gyldig UTF-8. I fate-innholdet gir et slikt navn CL1 i stedet;
+- et svar fra `git cat-file --batch` som ikke har formen gaten venter.
 
 ## Dokumentasjonen
 - [`AGENTS.md`](./AGENTS.md): kontrakten for agenter i dette repoet, med Stopp-port (§2) og invariantene (§3).
