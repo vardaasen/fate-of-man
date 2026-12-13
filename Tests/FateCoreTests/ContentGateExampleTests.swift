@@ -253,9 +253,9 @@ struct ContentGateExampleTests {
     /// legger til der.
     static let tx2Hash = "sha256:2a11390f543b48e3e4054be59b46f290e009422fd9a93dd811bf62e945f63b0d"
 
-    static func event(_ actor: String, _ action: String, field: String? = nil, value: String) -> String {
+    static func event(_ actor: String, _ action: String, id: String = "TX-2", field: String? = nil, value: String, hash: String = tx2Hash) -> String {
         let field = field.map { "\"field\": \"\($0)\", " } ?? ""
-        return "{\"actor\": \"\(actor)\", \"action\": \"\(action)\", \"id\": \"TX-2\", \(field)\"value\": \(value), \"text_hash\": \"\(tx2Hash)\"}\n"
+        return "{\"actor\": \"\(actor)\", \"action\": \"\(action)\", \"id\": \"\(id)\", \(field)\"value\": \(value), \"text_hash\": \"\(hash)\"}\n"
     }
 
     /// `valid/gate-agent-control` der `lines` legges til i `logg/TX-2.jsonl` på `head`.
@@ -454,6 +454,93 @@ struct ContentGateExampleTests {
         try repo.commit("head")
         #expect(try repo.git(["ls-tree", GateExampleRepo.branch, "--", path]).hasPrefix("100644 "))
         let result = try repo.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
+    // MARK: CB4: tilfeller testen lager selv
+
+    /// Hash-en til `fate_text` for TX-7 i `valid/gate-agent-create`, fra `create` i loggen der.
+    static let tx7Hash = "sha256:1eea4d247dae8781da11ca486afa48dd329a642ea7ce6b0706c34311ff8c2efc"
+
+    static let tx2Line = "Kartmakeren tegnet elva på nytt hver vår."
+
+    /// `valid/gate-agent-control`, der agenten setter `sources` og `style` (slaget `control`) på TX-2,
+    /// med `transform` på `head` i tillegg.
+    static func controlOnTX2(_ transform: @escaping (GateExampleRepo) throws -> Void) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        try GateExampleRepo.make("valid/gate-agent-control", transform: transform).gate()
+    }
+
+    /// Revisorens merknad fra snitt 4: en flyttet fil består CB3, så `fate_text` slås opp etter id i
+    /// frontmatter, ikke etter sti. Én CB4 for hver av de to hendelsene som setter `sources` og `style`.
+    @Test func flyttetOgEndretFilMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", Self.tx2Line, "Kartmakeren malte elva på nytt hver vår.")
+            try FileManager.default.moveItem(at: repo.root.appending(path: "tekster/TX-2.md"), to: repo.root.appending(path: "tekster/flyttet.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
+    /// Beslutning 8: en fil som er ny på grenen, har ingen `fate_text` på `base`, så agenten kan ikke
+    /// kontrollere den i samme diff.
+    @Test func nyFilMedControlISammeDiffAvvisesMedCB4() throws {
+        let result = try Self.newTX7 { repo in
+            let url = repo.root.appending(path: "logg/TX-7.jsonl")
+            let line = Self.event("agent", "set", id: "TX-7", field: "sources", value: "\"kontrollert\"", hash: Self.tx7Hash)
+            try (Data(contentsOf: url) + Data(line.utf8)).write(to: url)
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4"], "\(result.stdout)")
+    }
+
+    /// CB4 avviser ikke for mye: en endring bare i frontmatter, og blanktegn på slutten av en linje som
+    /// normaliseringen fjerner, er ikke en endret `fate_text`.
+    @Test func endringUtenforFateTextMedControlBestår() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "title: \"Brovokteren\"", "title: \"Brovokteren ved elva\"")
+            try Self.replace(repo, "tekster/TX-2.md", Self.tx2Line, Self.tx2Line + " ")
+        }
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// Valg 1: `fate_text` kan ikke leses på `head` (ingen `## Tekst`). Gaten kan ikke vise at teksten er
+    /// uendret, og feiler lukket.
+    @Test func uleseligFateTextPåHeadMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "## Tekst", "## Utkast")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
+    /// Valg 2: to filer har id-en TX-2 på `head`. Gaten vet ikke hvilken `fate_text` som gjelder, og feiler
+    /// lukket. Kopien består CB3, fordi loggen til TX-2 starter med `create` i `utkast`.
+    @Test func toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try FileManager.default.copyItem(at: repo.root.appending(path: "tekster/TX-2.md"), to: repo.root.appending(path: "tekster/kopi.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
+    /// Valg 3: innholdsfilen er slettet på `head`. Det finnes ingen tekst å kontrollere.
+    @Test func slettetFilMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: "tekster/TX-2.md"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
+    /// Valg 4: en logg med brudd på CB3 vurderes ikke mot CB4, slik CB1 og CB2 hoppes over før CB3.
+    @Test func nyFilMedBruddPåCB3OgControlGirBareCB3() throws {
+        let result = try GateExampleRepo.make("invalid/CB3-new-file-approved") { repo in
+            let url = repo.root.appending(path: "logg/TX-7.jsonl")
+            let line = Self.event("agent", "set", id: "TX-7", field: "sources", value: "\"kontrollert\"", hash: Self.tx7Hash)
+            try (Data(contentsOf: url) + Data(line.utf8)).write(to: url)
+        }.gate()
         #expect(result.exitCode == 1, "\(result.stdout)")
         #expect(result.rules == ["CB3"], "\(result.stdout)")
     }
