@@ -416,6 +416,48 @@ struct ContentGateExampleTests {
         #expect(result.rules == [], "\(result.stdout)")
     }
 
+    /// Hva `tekster/TX-7.md` er på `base` når den ikke er en vanlig fil.
+    enum NotAFile: String, CaseIterable, Sendable {
+        case symlink, directory, submodule
+    }
+
+    /// Revisorens tilfelle fra snitt 4, runde 2: `tekster/TX-7.md` er ikke en vanlig fil på `base`, og
+    /// på `head` er den erstattet av en vanlig innholdsfil med `id: TX-7` og en logg som starter med
+    /// `create` fra agent i `godkjent` (`invalid/CB3-new-file-approved`). En oppføring som ikke er en
+    /// vanlig fil på `base`, er fraværende for CB3, som for CB1 og CB2, så filen er ny.
+    @Test(arguments: NotAFile.allCases)
+    func filSomIkkeVarVanligFilPåBaseErNyForCB3(_ kind: NotAFile) throws {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "invalid/CB3-new-file-approved")
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        let path = "tekster/TX-7.md"
+        let url = repo.root.appending(path: path)
+        switch kind {
+        case .symlink:
+            try FileManager.default.createSymbolicLink(atPath: url.path(percentEncoded: false), withDestinationPath: "TX-2.md")
+            try repo.commit("base")
+        case .directory:
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            try Data("x\n".utf8).write(to: url.appending(path: "x.txt"))
+            try repo.commit("base")
+        case .submodule:
+            try repo.commit("plan og innhold")
+            let oid = try repo.git(["rev-parse", "HEAD"])
+            try repo.git(["update-index", "--add", "--cacheinfo", "160000,\(oid),\(path)"])
+            try repo.git(["commit", "-q", "-m", "base"])
+        }
+        #expect(try repo.git(["ls-tree", "main", "--", path]).hasPrefix(kind == .symlink ? "120000 " : kind == .directory ? "040000 " : "160000 "))
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: false)
+        try repo.commit("head")
+        #expect(try repo.git(["ls-tree", GateExampleRepo.branch, "--", path]).hasPrefix("100644 "))
+        let result = try repo.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
     /// loggen på `head` er `head(base)`.
     static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {
