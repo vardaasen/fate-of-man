@@ -652,6 +652,44 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
     }
 
+    /// `valid/gate-agent-control` der `base` endres med `baseTransform` før commit, og `head` er som i
+    /// eksempelet: agenten setter `sources` og `style` (slaget `control`) på TX-2.
+    static func controlOnTX2(base baseTransform: (GateExampleRepo) throws -> Void) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        try baseTransform(repo)
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: false)
+        try repo.commit("head")
+        return try repo.gate()
+    }
+
+    /// `fate_text` kan ikke leses på `base` (ingen `## Tekst`). Gaten kan ikke vise at teksten er
+    /// uendret, og feiler lukket med én CB4 per hendelse som setter et felt av slaget `control`.
+    @Test func uleseligFateTextPåBaseMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2(base: { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "## Tekst", "## Utkast")
+        })
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
+    /// Innholdsfilen til TX-2 er en symlenke på `head`. Den har ingen tekst gaten kan lese, så de to
+    /// hendelsene gir CB4. Symlenken har ingen id, så CL1 for den meldes i tillegg.
+    @Test func innholdsfilSomIkkeErVanligFilMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2 { repo in
+            let url = repo.root.appending(path: "tekster/TX-2.md")
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.createSymbolicLink(atPath: url.path(percentEncoded: false), withDestinationPath: "TX-6.md")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4", "CL1"], "\(result.stdout)")
+    }
+
     /// Valg 2: to filer har id-en TX-2 på `head`. Gaten vet ikke hvilken `fate_text` som gjelder, og feiler
     /// lukket. Kopien består CB3, fordi loggen til TX-2 starter med `create` i `utkast`.
     @Test func toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4() throws {
