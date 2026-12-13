@@ -285,7 +285,8 @@ CB1–CB5 vurderes mot deklarasjonen på `base`, ikke på `head`. Deklarasjonen 
   - En hendelse med `actor: owner` avvises, også for et felt der `owner` står i `writers` (`ownerHendelsePåAgentgrenAvvisesMedCB2`). Et felt typen ikke har, har ingen `writers` og avvises (`ukjentFeltAvvisesMedCB2`).
   - Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse, gir CB2, fordi gaten ikke kan vise at den er av agentens typer (`nyLinjeSomIkkeErEnHendelseAvvisesMedCB2`). Det gjelder også en tom linje (`tomLinjeAvvisesMedCB2`) og en hendelse med en nøkkel skjemaet ikke har (`hendelseMedUkjentNøkkelAvvisesMedCB2`).
   - En ny hendelse med en annen id enn loggen den står i, avvises (`hendelseMedAnnenIdEnnLoggenAvvisesMedCB2`).
-  - Hver hendelse agenten ikke kan skrive, gir sin egen CB2 (`toUlovligeHendelserGirToCB2`). En logg der ingen type har samme `id_prefix` som navnet, gir én CB2 for hele loggen (`loggUtenTypeGirÉnCB2ForHeleLoggen`).
+  - Hver hendelse agenten ikke kan skrive, gir sin egen CB2 (`toUlovligeHendelserGirToCB2`). En logg med minst én ny linje, der ingen type har samme `id_prefix` som navnet, gir én CB2 for hele loggen (`loggUtenTypeGirÉnCB2ForHeleLoggen`).
+
   - En logg som er ny på grenen, består bare av nye hendelser, så `create` fra `owner` avvises (`nyLoggMedOwnerCreateAvvisesMedCB2`).
   - **Ikke en vanlig fil:** En logg som er en symlenke eller en katalog på `base`, regnes som fraværende. Hendelsene i loggen på `head` er da nye og vurderes mot CB2, og CB1 er stille (`loggSomIkkeVarVanligFilPåBaseErNyeHendelserForCB2`). En ny logg som er en symlenke på `head`, uten logg på `base`, har ingen hendelser og gir ikke CB2; kontrollen av `head` gir CL1 for den (`nySymlenketLoggPåHeadGirCL1OgIkkeCB2`). Gir en ny innholdsfil med samme id CB3, holdes CL1 for loggen utenfor (se CB3).
 
