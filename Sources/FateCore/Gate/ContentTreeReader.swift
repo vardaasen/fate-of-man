@@ -70,14 +70,7 @@ struct ContentTreeReader: RepoReader {
     var invalidNames: [String] {
         let files = tree.files.keys.filter { String(data: $0, encoding: .utf8) == nil }
         let logs = tree.logs.entries.keys.filter { String(data: $0, encoding: .utf8) == nil }.map { Data("\(logDir)/".utf8) + $0 }
-        return (files + logs).map(Self.escaped).sorted()
-    }
-
-    /// Stien med hver byte utenfor ASCII som `\xff`, så navnet kan skrives i en melding.
-    static func escaped(_ path: Data) -> String {
-        path.map { byte in
-            (0x20..<0x7F).contains(byte) && byte != 0x5C ? String(UnicodeScalar(byte)) : String(format: "\\x%02x", byte)
-        }.joined()
+        return (files + logs).map(GitPath.escaped).sorted()
     }
 
     func data(_ path: String) throws(ReadError) -> [UInt8] {

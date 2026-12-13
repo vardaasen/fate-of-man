@@ -130,6 +130,22 @@ public struct TreeEntry: Sendable, Hashable {
     }
 }
 
+/// En sti fra git som rå bytes.
+public enum GitPath {
+    /// Stien som tekst, eller `nil` når den ikke er gyldig UTF-8. Ugyldige bytes byttes aldri ut.
+    public static func text(_ path: some Collection<UInt8>) -> String? {
+        String(bytes: path, encoding: .utf8)
+    }
+
+    /// Stien med hver byte utenfor ASCII (og `\`) som `\xff`, så et navn som ikke er gyldig UTF-8,
+    /// kan skrives i en melding.
+    public static func escaped(_ path: some Collection<UInt8>) -> String {
+        path.map { byte in
+            (0x20..<0x7F).contains(byte) && byte != 0x5C ? String(UnicodeScalar(byte)) : String(format: "\\x%02x", byte)
+        }.joined()
+    }
+}
+
 /// Innholdet i en ny eller endret fil. Binærfiler skannes ikke for maskinstier.
 public enum FileContent: Sendable, Hashable {
     case text(String)
