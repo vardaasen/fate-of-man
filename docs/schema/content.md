@@ -348,7 +348,8 @@ Hvert eksempel i `invalid/` skal gi nøyaktig én regel. Derfor sjekkes reglene 
 4. CT, per logg som består CE, og der innholdsfilen består CF.
 5. CP, for filene der både filen og loggen består.
 
-I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 i den rekkefølgen, mot deklarasjonen på `base`. En logg med brudd på én av dem vurderes ikke mot de neste, så den gir ett brudd (se hver regel over). Til slutt kjøres kontrollen av `head` (CL1–CP) i rekkefølgen over, og bruddene for id-er, logger og filer med brudd på CB holdes utenfor (se «Kontrollen av `head`»).
+I `fate gate` sjekkes CB0 først. Bryter grenen CB0, sjekkes ikke noe mer, fordi de andre reglene leser deklarasjonen. Deretter sjekkes CB1–CB5 i den rekkefølgen, mot deklarasjonen på `base`. En logg med brudd på én av dem vurderes ikke mot de neste: bare den første CB-regelen loggen bryter, brukes på den. Den regelen kan gi flere brudd i samme logg, for eksempel én CB5 per hendelse med feil avtrykk (`toHendelserMedFeilAvtrykkISammeLoggGirToCB5`; se hver regel over).
+ Til slutt kjøres kontrollen av `head` (CL1–CP) i rekkefølgen over, og bruddene for id-er, logger og filer med brudd på CB holdes utenfor (se «Kontrollen av `head`»).
 
 ## Kontrollen: `fate content check`
 FOM-13 snitt 3 lander den første kontrollen av et øyeblikksbilde: CL, CD, CF, CE, CG, CT og CP, med en rød test per regel. Det dekker kravet i noden om ukjente id-er (CG2, CE1 og CE2), sykler i `requires` (CG3) og ugyldige overganger (CT1–CT5). CB-reglene krever diff-motoren i `fate gate` og håndheves der (se «Grensen i `fate gate` (CB)» og ADR-006). Gaten kjører den samme kontrollen på `head`.
