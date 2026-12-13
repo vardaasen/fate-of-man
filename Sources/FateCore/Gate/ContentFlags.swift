@@ -44,4 +44,11 @@ public struct ContentFlags: Sendable, Hashable {
     public mutating func flag(file path: String) {
         files.insert(path)
     }
+
+    /// Et brudd fra kontrollen av `head` gjelder en id, en logg eller en innholdsfil med brudd på CB.
+    public func covers(_ diagnostic: ContentDiagnostic) -> Bool {
+        if let id = diagnostic.id, ids.contains(id) { return true }
+        guard let file = diagnostic.file else { return false }
+        return logs.contains(file) || files.contains(file)
+    }
 }
