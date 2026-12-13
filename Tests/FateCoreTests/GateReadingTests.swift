@@ -32,6 +32,7 @@ struct GateReadingTests {
         let result = try Self.repo(onBase: [plan], onHead: [plan]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
         #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
     /// En ny fil utenfor `plan/` og fate-innholdet med et navn som ikke er gyldig UTF-8, i diffen og i
@@ -40,6 +41,7 @@ struct GateReadingTests {
         let result = try Self.repo(onBase: [], onHead: [Self.note]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
         #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
     /// En endret fil med et navn som ikke er gyldig UTF-8. Gaten feiler lukket med exit 2.
@@ -48,6 +50,7 @@ struct GateReadingTests {
         let result = try Self.repo(onBase: [Self.note], onHead: [changed]).runGate()
         #expect(result.exitCode == 2, "\(result.stdout)\(result.stderr)")
         #expect(!result.stdout.contains("\"ok\" : true"), "\(result.stdout)")
+        #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
     /// En slettet fil med et navn som ikke er gyldig UTF-8, leses ikke, og gaten består som i dag.
@@ -115,23 +118,61 @@ struct GateProcessCountTests {
         return repo
     }
 
-    /// Kallene til git i `fate gate feat/example --main main --json` på et repo med `count` filer av hvert slag.
-    static func gitCalls(count: Int) throws -> [GitCall] {
-        let repo = try repo(count: count)
+    /// Et svar fra `git cat-file --batch` som ikke har formen lesingen venter.
+    enum BatchFault: String, CaseIterable {
+        /// `<oid> missing`.
+        case missing
+        /// En annen type enn blob.
+        case tree
+        /// Færre bytes enn størrelsen i svaret, og så avslutter prosessen.
+        case short
+        /// Prosessen avslutter uten å svare.
+        case silent
+        /// En linje som ikke er et svar.
+        case garbage
+    }
+
+    /// `fate gate feat/example --main main --json` med `git` på `PATH` som et skript som skriver
+    /// underkommandoen i en logg. Med `fault` svarer `cat-file --batch` feil på første forespørsel.
+    static func runGate(on repo: GateExampleRepo, fault: BatchFault? = nil) throws -> (exitCode: Int32, stdout: String, stderr: String, calls: [GitCall]) {
         let real = try runProcess("/bin/sh", ["-c", "command -v git"]).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         let bin = repo.temp.url.appending(path: "bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let wrapper = bin.appending(path: "git")
-        try Data("#!/bin/sh\nprintf '%s\\n' \"$3\" >> \"$GATE_TEST_LOG\"\nexec \"$GATE_TEST_GIT\" \"$@\"\n".utf8).write(to: wrapper)
+        let script = """
+        #!/bin/sh
+        printf '%s\\n' "$3" >> "$GATE_TEST_LOG"
+        if [ "$3" = "cat-file" ] && [ -n "$GATE_TEST_BATCH" ]; then
+          read oid
+          case "$GATE_TEST_BATCH" in
+            missing) printf '%s missing\\n' "$oid" ;;
+            tree) printf '%s tree 0\\n\\n' "$oid" ;;
+            short) printf '%s blob 1000\\nabc' "$oid" ;;
+            silent) ;;
+            garbage) printf 'ikke et svar\\n' ;;
+          esac
+          exit 0
+        fi
+        exec "$GATE_TEST_GIT" "$@"
+
+        """
+        try Data(script.utf8).write(to: wrapper)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path(percentEncoded: false))
         let log = repo.temp.url.appending(path: "git-calls.log")
         try Data().write(to: log)
         let path = bin.path(percentEncoded: false) + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")
         let fate = try findFateBinary()
         let result = try runProcess(fate.path(percentEncoded: false), ["gate", GateExampleRepo.branch, "--main", "main", "--repo", repo.path, "--json"],
-                                    extraEnv: ["PATH": path, "GATE_TEST_LOG": log.path(percentEncoded: false), "GATE_TEST_GIT": real])
+                                    extraEnv: ["PATH": path, "GATE_TEST_LOG": log.path(percentEncoded: false), "GATE_TEST_GIT": real,
+                                               "GATE_TEST_BATCH": fault?.rawValue ?? ""])
+        return (result.exitCode, result.stdout, result.stderr, try calls(in: log))
+    }
+
+    /// Kallene til git i `fate gate` på et repo med `count` filer av hvert slag.
+    static func gitCalls(count: Int) throws -> [GitCall] {
+        let result = try runGate(on: repo(count: count))
         #expect(result.exitCode == 1, "\(result.stdout)\(result.stderr)")
-        return try calls(in: log)
+        return result.calls
     }
 
     /// Antallet git-prosesser vokser ikke med antallet plan-filer, innholdsfiler og endrede filer.
@@ -139,6 +180,16 @@ struct GateProcessCountTests {
         let few = try Self.gitCalls(count: 1)
         let many = try Self.gitCalls(count: 12)
         #expect(!few.isEmpty)
+        #expect(few.filter { $0.subcommand == "cat-file" }.count == 1, "\(few)")
         #expect(many.count == few.count, "få filer: \(few.count) kall, mange filer: \(many.count) kall")
+    }
+
+    /// Et svar fra `--batch` som ikke har formen, gir exit 2 og aldri tomme bytes. Gaten venter ikke
+    /// på en prosess som henger.
+    @Test(arguments: BatchFault.allCases)
+    func feilSvarFraBatchGirExit2(_ fault: BatchFault) throws {
+        let result = try Self.runGate(on: Self.repo(count: 1), fault: fault)
+        #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
+        #expect(result.stderr.contains("cat-file --batch"), "\(fault): \(result.stderr)")
     }
 }

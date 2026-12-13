@@ -49,25 +49,40 @@ enum GateCommand {
         return report.passed ? 0 : 1
     }
 
-    /// Bygger komplett `GateInput` fra oppløste commit-OID-er (gjenbrukes av `fate merge`).
+    /// Bygger komplett `GateInput` fra oppløste commit-OID-er (gjenbrukes av `fate merge`). Filene i
+    /// trærne leses med én `git cat-file --batch`, som avsluttes før funksjonen returnerer, også ved feil.
     static func loadInput(
         runner: GitRunner,
         baseOID: CommitOID,
         headOID: CommitOID,
         mainOID: CommitOID
     ) throws(GitError) -> GateInput {
-        let basePlan = try runner.planSnapshot(at: baseOID)
-        let headPlan = try runner.planSnapshot(at: headOID)
-        let mainPlan = try runner.planSnapshot(at: mainOID)
-        let changes = try runner.diffChanges(base: baseOID, head: headOID)
+        let objects = try GitObjectReader(runner: runner)
+        defer { objects.stop() }
+        let input = try loadInput(runner: runner, objects: objects, baseOID: baseOID, headOID: headOID, mainOID: mainOID)
+        try objects.finish()
+        return input
+    }
+
+    private static func loadInput(
+        runner: GitRunner,
+        objects: GitObjectReader,
+        baseOID: CommitOID,
+        headOID: CommitOID,
+        mainOID: CommitOID
+    ) throws(GitError) -> GateInput {
+        let basePlan = try runner.planSnapshot(at: baseOID, objects: objects)
+        let headPlan = try runner.planSnapshot(at: headOID, objects: objects)
+        let mainPlan = try runner.planSnapshot(at: mainOID, objects: objects)
+        let changes = try runner.diffChanges(base: baseOID, head: headOID, objects: objects)
         let entries = try runner.revListWithParents(base: baseOID, head: headOID)
         var commits: [CommitDiff] = []
         commits.reserveCapacity(entries.count)
         for entry in entries {
-            let commitChanges = entry.parentCount > 1 ? [] : try runner.commitChanges(at: entry.oid)
+            let commitChanges = entry.parentCount > 1 ? [] : try runner.commitChanges(at: entry.oid, objects: objects)
             commits.append(CommitDiff(oid: entry.oid, parentCount: entry.parentCount, changes: commitChanges))
         }
-        let content = try loadContent(runner: runner, baseOID: baseOID, headOID: headOID)
+        let content = try loadContent(runner: runner, objects: objects, baseOID: baseOID, headOID: headOID)
         return GateInput(
             baseOID: baseOID,
             headOID: headOID,
@@ -84,11 +99,11 @@ enum GateCommand {
     /// Fate-innholdet for CB-reglene. CB1–CB5 leser deklarasjonen på base: bryter grenen CB0, eller
     /// finnes ingen deklarasjon, leses ingen logger. Kan deklarasjonen på base ikke leses, eller kan
     /// kontrollen av head ikke lese git-treet, feiler gaten lukket med en lesefeil (exit 2).
-    private static func loadContent(runner: GitRunner, baseOID: CommitOID, headOID: CommitOID) throws(GitError) -> GateContent {
+    private static func loadContent(runner: GitRunner, objects: GitObjectReader, baseOID: CommitOID, headOID: CommitOID) throws(GitError) -> GateContent {
         let path = ContentChecker.declarationName
         switch DeclarationComparison(
-            base: try runner.treeEntry(at: baseOID, path: path),
-            head: try runner.treeEntry(at: headOID, path: path)
+            base: try runner.treeEntry(at: baseOID, path: path, objects: objects),
+            head: try runner.treeEntry(at: headOID, path: path, objects: objects)
         ) {
         case .absent:
             return .none
@@ -100,11 +115,11 @@ enum GateCommand {
                 func tree(_ oid: CommitOID) throws(GitError) -> ContentTree {
                     var structure: [String: TreeEntry] = [:]
                     for path in ContentTree.structurePaths(declaration) {
-                        structure[path] = try runner.treeEntry(at: oid, path: path)
+                        structure[path] = try runner.treeEntry(at: oid, path: path, objects: objects)
                     }
                     return ContentTree(
-                        logs: try runner.logTree(at: oid, dir: declaration.logDir),
-                        files: try runner.contentFiles(at: oid, dirs: declaration.types.flatMap(\.dirs)),
+                        logs: try runner.logTree(at: oid, dir: declaration.logDir, objects: objects),
+                        files: try runner.contentFiles(at: oid, dirs: declaration.types.flatMap(\.dirs), objects: objects),
                         structure: structure
                     )
                 }

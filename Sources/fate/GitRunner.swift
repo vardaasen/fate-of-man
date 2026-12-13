@@ -27,6 +27,8 @@ enum GitError: Error, Sendable, Equatable {
     case invalidTreeOutput(oid: CommitOID, path: String, output: String)
     case invalidDeclaration(oid: CommitOID, path: String, reasons: [String])
     case unreadableContent(oid: CommitOID, path: String, reason: String)
+    case unreadableObject(object: String, reason: String)
+    case invalidPathName(oid: CommitOID, path: String)
     case rejectedIndex(path: String, reason: String)
 
     var message: String {
@@ -48,6 +50,10 @@ enum GitError: Error, Sendable, Equatable {
             return "\(path) ved \(oid.rawValue) kan ikke leses, så gaten vet ikke hvor loggene er: \(reasons.joined(separator: "; "))"
         case .unreadableContent(let oid, let path, let reason):
             return "\(path) ved \(oid.rawValue) kunne ikke leses fra git-treet for kontrollen av fate-innholdet (\(reason)) – feiler lukket"
+        case .unreadableObject(let object, let reason):
+            return "objektet \(object) kunne ikke leses med `git cat-file --batch`: \(reason) – feiler lukket"
+        case .invalidPathName(let oid, let path):
+            return "\(path) ved \(oid.rawValue): navnet er ikke gyldig UTF-8, så filen kan ikke kontrolleres – feiler lukket"
         case .invalidDiffOutput(let detail):
             return "kunne ikke tolke git diff (\(detail))"
         case .unreadablePlanFile(let oid, let path):
@@ -59,7 +65,7 @@ enum GitError: Error, Sendable, Equatable {
 }
 
 /// Enkel tråd-sikker boks for å lese stderr parallelt med stdout uten pipe-vranglås.
-private final class DataBox: @unchecked Sendable {
+final class DataBox: @unchecked Sendable {
     var data = Data()
 }
 
@@ -292,60 +298,59 @@ struct GitRunner: Sendable {
         _ = try run(["merge", "--ff-only", targetOID.rawValue])
     }
 
-    /// Leser rå blob-bytes for `<oid>:<path>`.
-    func blob(at oid: CommitOID, path: String) throws(GitError) -> Data {
-        try run(["cat-file", "blob", "\(oid.rawValue):\(path)"]).stdout
+    /// Postene i `git ls-tree -z --full-tree <oid> -- <spec>`: modus, objekt-id og hele stien som rå bytes.
+    /// En post uten tabulator, med feil antall felt, ukjent modus eller ugyldig objekt-id gir
+    /// `invalidTreeOutput`, aldri et tomt treff.
+    private func treeRecords(at oid: CommitOID, spec: String) throws(GitError) -> [TreeRecord] {
+        let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", spec]).stdout
+        var records: [TreeRecord] = []
+        for record in output.split(separator: 0, omittingEmptySubsequences: true) {
+            let invalid = GitError.invalidTreeOutput(oid: oid, path: spec, output: GitPath.escaped(record))
+            guard let tab = record.firstIndex(of: 0x09) else { throw invalid }
+            let fields = record[record.startIndex..<tab].split(separator: 0x20)
+            guard fields.count == 3,
+                  let mode = GitTreeMode(rawValue: String(decoding: fields[0], as: UTF8.self)),
+                  let object = GitObjectID(fields[2]) else {
+                throw invalid
+            }
+            records.append(TreeRecord(mode: mode, object: object, path: Data(record[record.index(after: tab)...])))
+        }
+        return records
     }
 
-    /// Leser en fil ved `<oid>` som `.text` eller `.binary` (samme NUL-sjekk som git-gulvet).
-    func fileContent(at oid: CommitOID, path: String) throws(GitError) -> FileContent {
-        let data = try blob(at: oid, path: path)
-        if data.contains(0) {
-            return .binary
+    /// Oppføringen med modus og bytes. Kataloger og undermoduler får tomme bytes; for en symlenke er
+    /// bytene lenkemålet.
+    private func entry(_ record: TreeRecord, objects: GitObjectReader) throws(GitError) -> TreeEntry {
+        switch record.mode {
+        case .regular, .executable, .symlink:
+            return TreeEntry(mode: record.mode, bytes: try objects.blob(record.object))
+        case .tree, .gitlink:
+            return TreeEntry(mode: record.mode, bytes: Data())
         }
-        guard let text = String(data: data, encoding: .utf8) else {
-            return .binary
-        }
-        return .text(text)
     }
 
-    /// Leser modus og bytes for `path` i treet ved `oid` med `git ls-tree` og `git cat-file blob`, eller
-    /// `nil` når stien ikke finnes. Navnet sammenlignes byte for byte. Kataloger og undermoduler
-    /// får tomme bytes; for en symlenke er bytene lenkemålet.
-    func treeEntry(at oid: CommitOID, path: String) throws(GitError) -> TreeEntry? {
-        let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", path]).stdout
-        let records = output.split(separator: 0, omittingEmptySubsequences: true)
-        let matches = records.filter { record in
-            guard let tab = record.firstIndex(of: 0x09) else { return false }
-            return Data(record[record.index(after: tab)...]) == Data(path.utf8)
-        }
+    /// Leser modus og bytes for `path` i treet ved `oid`, eller `nil` når stien ikke finnes. Navnet
+    /// sammenlignes byte for byte.
+    func treeEntry(at oid: CommitOID, path: String, objects: GitObjectReader) throws(GitError) -> TreeEntry? {
+        let matches = try treeRecords(at: oid, spec: path).filter { $0.path == Data(path.utf8) }
         guard let record = matches.first else { return nil }
-        let invalid = GitError.invalidTreeOutput(oid: oid, path: path, output: String(decoding: record, as: UTF8.self))
-        guard matches.count == 1, let tab = record.firstIndex(of: 0x09) else { throw invalid }
-        let fields = record[record.startIndex..<tab].split(separator: 0x20)
-        guard fields.count == 3,
-              let mode = GitTreeMode(rawValue: String(decoding: fields[0], as: UTF8.self)) else {
-            throw invalid
+        guard matches.count == 1 else {
+            throw .invalidTreeOutput(oid: oid, path: path, output: "\(matches.count) poster for samme sti")
         }
-        guard mode == .regular || mode == .executable || mode == .symlink else {
-            return TreeEntry(mode: mode, bytes: Data())
-        }
-        let object = String(decoding: fields[2], as: UTF8.self)
-        return TreeEntry(mode: mode, bytes: try run(["cat-file", "blob", object]).stdout)
+        return try entry(record, objects: objects)
     }
 
     /// Leser loggene direkte i `dir` ved `oid` (`<dir>/<navn>.jsonl`) med modus og bytes. Er `dir` ikke en
-    /// katalog i treet, gir `git ls-tree` ingen oppføringer, og treet har ingen logger. En post uten
-    /// tabulator eller med ukjent modus gir `invalidTreeOutput`.
-    func logTree(at oid: CommitOID, dir: String) throws(GitError) -> LogTree {
-        LogTree(entries: try directoryEntries(at: oid, dir: dir, suffix: ".jsonl"))
+    /// katalog i treet, gir `git ls-tree` ingen oppføringer, og treet har ingen logger.
+    func logTree(at oid: CommitOID, dir: String, objects: GitObjectReader) throws(GitError) -> LogTree {
+        LogTree(entries: try directoryEntries(at: oid, dir: dir, suffix: ".jsonl", objects: objects))
     }
 
     /// Innholdsfilene (`.md` direkte i hver katalog i `dirs`) ved `oid`, med hele stien som nøkkel.
-    func contentFiles(at oid: CommitOID, dirs: [String]) throws(GitError) -> [Data: TreeEntry] {
+    func contentFiles(at oid: CommitOID, dirs: [String], objects: GitObjectReader) throws(GitError) -> [Data: TreeEntry] {
         var files: [Data: TreeEntry] = [:]
         for dir in dirs {
-            for (name, entry) in try directoryEntries(at: oid, dir: dir, suffix: ".md") {
+            for (name, entry) in try directoryEntries(at: oid, dir: dir, suffix: ".md", objects: objects) {
                 files[Data("\(dir)/".utf8) + name] = entry
             }
         }
@@ -354,49 +359,34 @@ struct GitRunner: Sendable {
 
     /// Oppføringene direkte i `dir` ved `oid` med navn som slutter på `suffix` (og er lengre enn det),
     /// med modus og bytes, og navnet som rå bytes. Er `dir` ikke en katalog i treet, gir
-    /// `git ls-tree` ingen oppføringer. En post uten tabulator eller med ukjent modus gir
-    /// `invalidTreeOutput`.
-    private func directoryEntries(at oid: CommitOID, dir: String, suffix: String) throws(GitError) -> [Data: TreeEntry] {
+    /// `git ls-tree` ingen oppføringer.
+    private func directoryEntries(at oid: CommitOID, dir: String, suffix: String, objects: GitObjectReader) throws(GitError) -> [Data: TreeEntry] {
         let prefix = Data("\(dir)/".utf8)
         let suffix = Data(suffix.utf8)
-        let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", "\(dir)/"]).stdout
         var entries: [Data: TreeEntry] = [:]
-        for record in output.split(separator: 0, omittingEmptySubsequences: true) {
-            let invalid = GitError.invalidTreeOutput(oid: oid, path: dir, output: String(decoding: record, as: UTF8.self))
-            guard let tab = record.firstIndex(of: 0x09) else { throw invalid }
-            let path = Data(record[record.index(after: tab)...])
-            guard path.starts(with: prefix) else { throw invalid }
-            let name = Data(path.dropFirst(prefix.count))
+        for record in try treeRecords(at: oid, spec: "\(dir)/") {
+            guard record.path.starts(with: prefix) else {
+                throw .invalidTreeOutput(oid: oid, path: dir, output: GitPath.escaped(record.path))
+            }
+            let name = Data(record.path.dropFirst(prefix.count))
             guard !name.contains(0x2F), name.count > suffix.count, name.suffix(suffix.count) == suffix else { continue }
-            let fields = record[record.startIndex..<tab].split(separator: 0x20)
-            guard fields.count == 3,
-                  let mode = GitTreeMode(rawValue: String(decoding: fields[0], as: UTF8.self)) else {
-                throw invalid
-            }
-            let bytes: Data
-            switch mode {
-            case .regular, .executable, .symlink:
-                bytes = try run(["cat-file", "blob", String(decoding: fields[2], as: UTF8.self)]).stdout
-            case .tree, .gitlink:
-                bytes = Data()
-            }
-            entries[name] = TreeEntry(mode: mode, bytes: bytes)
+            entries[name] = try entry(record, objects: objects)
         }
         return entries
     }
 
-    /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`.
-    func planSnapshot(at oid: CommitOID) throws(GitError) -> PlanSnapshot {
-        let result = try run(["ls-tree", "-z", "--name-only", oid.rawValue, "--", "plan/"])
-        let paths = result.stdout
-            .split(separator: 0)
-            .map { String(decoding: $0, as: UTF8.self) }
-            .filter { $0.hasPrefix("plan/") && $0.hasSuffix(".md") && !$0.dropFirst(5).contains("/") }
-            .sorted()
-
+    /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`. Et navn som
+    /// ikke er gyldig UTF-8, gir `invalidPathName`, og en fil som ikke er en blob, en feil fra `objects`.
+    func planSnapshot(at oid: CommitOID, objects: GitObjectReader) throws(GitError) -> PlanSnapshot {
+        let prefix = Data("plan/".utf8), suffix = Data(".md".utf8)
         var files: [String: String] = [:]
-        for path in paths {
-            let data = try blob(at: oid, path: path)
+        for record in try treeRecords(at: oid, spec: "plan/") {
+            guard record.path.starts(with: prefix), record.path.count >= prefix.count + suffix.count,
+                  record.path.suffix(suffix.count) == suffix, !record.path.dropFirst(prefix.count).contains(0x2F) else { continue }
+            guard let path = GitPath.text(record.path) else {
+                throw .invalidPathName(oid: oid, path: GitPath.escaped(record.path))
+            }
+            let data = try objects.blob(record.object)
             guard !data.contains(0), let text = String(data: data, encoding: .utf8) else {
                 throw .unreadablePlanFile(oid: oid, path: path)
             }
@@ -406,43 +396,63 @@ struct GitRunner: Sendable {
     }
 
     /// Nettodiff (`base..head`) uten rename-gjetting.
-    func diffChanges(base: CommitOID, head: CommitOID) throws(GitError) -> [FileChange] {
-        let result = try run(["diff", "--name-status", "--no-renames", "-z", base.rawValue, head.rawValue])
-        return try parseNameStatus(result.stdout, at: head)
+    func diffChanges(base: CommitOID, head: CommitOID, objects: GitObjectReader) throws(GitError) -> [FileChange] {
+        let result = try run(["diff", "--raw", "-z", "--no-abbrev", "--no-renames", base.rawValue, head.rawValue])
+        return try parseRaw(result.stdout, at: head, objects: objects)
     }
 
     /// Filendringer innført av én enkelt (ikke-merge) commit `oid`.
-    func commitChanges(at oid: CommitOID) throws(GitError) -> [FileChange] {
+    func commitChanges(at oid: CommitOID, objects: GitObjectReader) throws(GitError) -> [FileChange] {
         let result = try run([
             "diff-tree", "--no-commit-id", "-r", "--no-renames",
-            "--root", "-z", "--name-status", oid.rawValue,
+            "--root", "-z", "--raw", "--no-abbrev", oid.rawValue,
         ])
-        return try parseNameStatus(result.stdout, at: oid)
+        return try parseRaw(result.stdout, at: oid, objects: objects)
     }
 
-    private func parseNameStatus(_ data: Data, at oid: CommitOID) throws(GitError) -> [FileChange] {
-        let tokens = data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+    /// Tolker `--raw -z`: `:<modus> <modus> <oid> <oid> <status>`, NUL, stien og NUL. En ny eller endret
+    /// fil leses med objekt-id-en på `oid`-siden; navnet må være gyldig UTF-8 (`invalidPathName`).
+    private func parseRaw(_ data: Data, at oid: CommitOID, objects: GitObjectReader) throws(GitError) -> [FileChange] {
+        let tokens = data.split(separator: 0)
         guard tokens.count.isMultiple(of: 2) else {
             throw .invalidDiffOutput("oddetall antall felter (\(tokens.count)) ved \(oid.short)")
         }
         var changes: [FileChange] = []
         changes.reserveCapacity(tokens.count / 2)
-        var i = 0
-        while i < tokens.count {
-            let status = tokens[i]
-            let path = tokens[i + 1]
-            i += 2
+        for i in stride(from: 0, to: tokens.count, by: 2) {
+            let header = tokens[i], rawPath = tokens[i + 1]
+            let fields = header.split(separator: 0x20)
+            guard header.first == 0x3A, fields.count == 5, let object = GitObjectID(fields[3]) else {
+                throw .invalidDiffOutput("uventet hode `\(GitPath.escaped(header))` ved \(oid.short)")
+            }
+            let status = String(decoding: fields[4], as: UTF8.self)
             switch status {
-            case "A":
-                changes.append(FileChange(path: path, kind: .added(try fileContent(at: oid, path: path))))
-            case "M", "T":
-                changes.append(FileChange(path: path, kind: .modified(try fileContent(at: oid, path: path))))
+            case "A", "M", "T":
+                guard let path = GitPath.text(rawPath) else {
+                    throw .invalidPathName(oid: oid, path: GitPath.escaped(rawPath))
+                }
+                let content = Self.fileContent(try objects.blob(object))
+                changes.append(FileChange(path: path, kind: status == "A" ? .added(content) : .modified(content)))
             case "D":
-                changes.append(FileChange(path: path, kind: .deleted))
+                // En slettet fil leses ikke. Stien brukes bare til å sammenligne, som før snitt 8 (#48).
+                changes.append(FileChange(path: String(decoding: rawPath, as: UTF8.self), kind: .deleted))
             default:
-                throw .invalidDiffOutput("uventet diff-status `\(status)` for `\(path)` ved \(oid.short)")
+                throw .invalidDiffOutput("uventet diff-status `\(status)` for `\(GitPath.escaped(rawPath))` ved \(oid.short)")
             }
         }
         return changes
     }
+
+    /// Bytene som `.text` eller `.binary` (samme NUL-sjekk som git-gulvet).
+    static func fileContent(_ data: Data) -> FileContent {
+        guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { return .binary }
+        return .text(text)
+    }
+}
+
+/// Én post fra `git ls-tree -z`: modus, objekt-id og hele stien som rå bytes.
+struct TreeRecord: Sendable, Hashable {
+    let mode: GitTreeMode
+    let object: GitObjectID
+    let path: Data
 }
