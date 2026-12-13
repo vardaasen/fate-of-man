@@ -417,6 +417,16 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    /// En ny logg på `head` som er en symlenke, uten logg på `base`, er ikke hendelser og gir ikke CB2.
+    /// Kontrollen av `head` gir CL1 for den.
+    @Test func nySymlenketLoggPåHeadGirCL1OgIkkeCB2() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try FileManager.default.createSymbolicLink(atPath: repo.root.appending(path: "logg/TX-9.jsonl").path(percentEncoded: false), withDestinationPath: "TX-6.jsonl")
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+    }
+
     /// Hva `logg/TX-2.jsonl` er på `base` når den ikke er en vanlig fil.
     enum LogNotAFile: String, CaseIterable, Sendable {
         case symlink, directory
