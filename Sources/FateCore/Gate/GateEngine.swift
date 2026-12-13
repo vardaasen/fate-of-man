@@ -154,29 +154,32 @@ public enum GateEngine {
         case .declarationChanged(let change):
             return [declarationViolation(change)]
         case .declared(let declaration, let base, let head):
-            return checkDeclared(declaration, base: base, head: head)
+            return checkDeclared(declaration, base: base, head: head).violations
         }
     }
 
-    /// CB1–CB5 med deklarasjonen på `base`. En logg med brudd på en regel vurderes ikke mot de neste,
-    /// så den ikke gir to brudd.
-    static func checkDeclared(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree) -> [GateViolation] {
+    /// CB1–CB5 med deklarasjonen på `base`: bruddene, og id-ene, loggene og filene med brudd. En logg
+    /// med brudd på en regel vurderes ikke mot de neste, så den ikke gir to brudd.
+    static func checkDeclared(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree) -> (violations: [GateViolation], flagged: ContentFlags) {
+        var flagged = ContentFlags(logDir: declaration.logDir)
         // CB1: hendelsene på base er uendret på head.
         let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
         // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
         let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
+        flagged.flag(logsIn: cb1 + cb2)
         // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
-        let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
-        let cb3 = checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs)
-        let events = newEvents(declaration, base: base.logs, head: head.logs, skippingLogs: flaggedLogs.union(cb3.logs))
-        guard !events.isEmpty else { return cb1 + cb2 + cb3.violations }
+        let cb3 = checkNewFiles(declaration, base: base, head: head, flagged: &flagged)
+        let events = newEvents(declaration, base: base.logs, head: head.logs, skipping: flagged)
+        guard !events.isEmpty else { return (cb1 + cb2 + cb3, flagged) }
         let baseTexts = base.texts(declaration)
         let headTexts = head.texts(declaration)
         // CB4: ingen control på en endret fate_text, for logger som består CB1, CB2 og CB3.
         let cb4 = checkControls(events, base: baseTexts, head: headTexts)
+        flagged.flag(logsIn: cb4)
         // CB5: text_hash i hver ny hendelse er avtrykket på head, for logger som består CB1–CB4.
-        let cb5 = checkHashes(events, head: headTexts, skippingLogs: Set(cb4.compactMap(\.path)))
-        return cb1 + cb2 + cb3.violations + cb4 + cb5
+        let cb5 = checkHashes(events, head: headTexts, skipping: flagged)
+        flagged.flag(logsIn: cb5)
+        return (cb1 + cb2 + cb3 + cb4 + cb5, flagged)
     }
 
     // MARK: - Enkeltregler
@@ -275,11 +278,11 @@ public enum GateEngine {
     /// byte), har en logg på `head` der den første hendelsen er `create` med `value` i
     /// `create.states` for typen til katalogen, etter deklarasjonen på `base`. Id-en tas fra
     /// frontmatter. En ny fil uten gyldig `id` kan ikke knyttes til en logg og avvises. En logg med
-    /// brudd på CB1 eller CB2 (`skippingLogs`) vurderes ikke, så den ikke gir to brudd. `logs` er
-    /// loggene med brudd på CB3, så de ikke vurderes mot CB4.
-    static func checkNewFiles(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree, skippingLogs: Set<String>) -> (violations: [GateViolation], logs: Set<String>) {
+    /// brudd på CB1 eller CB2 (i `flagged` ved kallet) vurderes ikke, så den ikke gir to brudd. Filene
+    /// med brudd på CB3 legges i `flagged`, med id-en når den er kjent, så loggen ikke vurderes mot CB4.
+    static func checkNewFiles(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree, flagged: inout ContentFlags) -> [GateViolation] {
         var violations: [GateViolation] = []
-        var flaggedLogs: Set<String> = []
+        let skipping = flagged
         // En oppføring som ikke er en vanlig fil på base (symlenke, katalog, undermodul), er fraværende,
         // som i CB1 og CB2.
         for key in head.files.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) where base.files[key]?.mode.isFile != true {
@@ -295,28 +298,33 @@ public enum GateEngine {
             guard let type = declaration.type(forFileAt: path) else { continue }
             guard let id = ParsedContentFile.check(path: path, bytes: [UInt8](entry.bytes), type: type).id else {
                 add("filen har ingen gyldig id, så den kan ikke knyttes til en logg")
+                flagged.flag(file: path)
                 continue
             }
             let logName = "\(id).jsonl"
             let logPath = "\(declaration.logDir)/\(logName)"
-            if skippingLogs.contains(logPath) { continue }
+            if skipping.contains(log: logPath) { continue }
             guard let log = head.logs.entries[Data(logName.utf8)], log.mode.isFile else {
                 add("filen har ingen logg i \(logPath)")
+                flagged.flag(file: path)
+                flagged.flag(id: id)
                 continue
             }
             let firstLine = log.bytes.split(separator: 0x0A, maxSplits: 1, omittingEmptySubsequences: false).first ?? Data()
             guard case .success(let event) = ParsedContentLog.event(Array(firstLine), line: 1),
                   event.action == .create, case .string(let state) = event.value else {
                 add("den første hendelsen i \(logPath) er ikke create")
-                flaggedLogs.insert(logPath)
+                flagged.flag(file: path)
+                flagged.flag(id: id)
                 continue
             }
             if !type.create.states.contains(state) {
                 add("loggen starter med create i `\(state)`, som ikke står i create.states (\(type.create.states.joined(separator: ", ")))")
-                flaggedLogs.insert(logPath)
+                flagged.flag(file: path)
+                flagged.flag(id: id)
             }
         }
-        return (violations, flaggedLogs)
+        return violations
     }
 
     /// En ny hendelse i en logg uten brudd på CB1, CB2 eller CB3, med loggens sti og typen etter
@@ -327,9 +335,9 @@ public enum GateEngine {
         let type: ContentType
     }
 
-    /// De nye hendelsene (som i CB2) i loggene som ikke står i `skippingLogs`, sortert etter loggens
-    /// navn og linjen.
-    static func newEvents(_ declaration: ContentDeclaration, base: LogTree, head: LogTree, skippingLogs: Set<String>) -> [NewEvent] {
+    /// De nye hendelsene (som i CB2) i loggene som ikke står i `skipping`, sortert etter loggens navn
+    /// og linjen.
+    static func newEvents(_ declaration: ContentDeclaration, base: LogTree, head: LogTree, skipping: ContentFlags) -> [NewEvent] {
         var events: [NewEvent] = []
         for name in head.entries.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
             guard let new = head.entries[name], new.mode.isFile,
@@ -337,7 +345,7 @@ public enum GateEngine {
             let fileName = String(decoding: name, as: UTF8.self)
             let path = "\(declaration.logDir)/\(fileName)"
             let id = String(fileName.dropLast(".jsonl".count))
-            guard !skippingLogs.contains(path),
+            guard !skipping.contains(log: path),
                   let type = declaration.types.first(where: { id.hasPrefix($0.idPrefix + "-") }) else { continue }
             for (offset, bytes) in added.lines.enumerated() {
                 // Loggen består CB2, så hver ny linje er en hendelse for id-en.
@@ -369,11 +377,11 @@ public enum GateEngine {
     /// CB5: `text_hash` i hver ny hendelse, `create` og `set` av alle slag felt, er avtrykket av
     /// `fate_text` for id-en på `head`, slått opp etter id som i CB4. Gaten feiler lukket: har ikke
     /// nøyaktig én fil id-en og en lesbar `fate_text` på `head`, har ingen hendelse riktig avtrykk.
-    /// Én CB5 per hendelse. En logg med brudd på CB4 (`skippingLogs`) vurderes ikke.
-    static func checkHashes(_ events: [NewEvent], head: [String: ContentTree.Text], skippingLogs: Set<String>) -> [GateViolation] {
+    /// Én CB5 per hendelse. En logg med brudd på CB4 (i `skipping`) vurderes ikke.
+    static func checkHashes(_ events: [NewEvent], head: [String: ContentTree.Text], skipping: ContentFlags) -> [GateViolation] {
         events.compactMap { new in
             let event = new.event
-            guard !skippingLogs.contains(new.path) else { return nil }
+            guard !skipping.contains(log: new.path) else { return nil }
             let problem: String
             switch head[event.id] {
             case .readable(let hash)?:
