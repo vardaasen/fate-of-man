@@ -24,11 +24,11 @@ public enum GateEngine {
             break
         case .declarationChanged(let change):
             violations.append(declarationViolation(change))
-        case .declared(let declaration, let baseLogs, let headLogs):
+        case .declared(let declaration, let base, let head):
             // CB1: hendelsene på base er uendret på head.
-            violations.append(contentsOf: checkLogs(base: baseLogs, head: headLogs, logDir: declaration.logDir))
+            violations.append(contentsOf: checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir))
             // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
-            violations.append(contentsOf: checkNewEvents(declaration, base: baseLogs, head: headLogs))
+            violations.append(contentsOf: checkNewEvents(declaration, base: base.logs, head: head.logs))
         }
 
         let baseGraph = loadGraph(input.basePlan)

@@ -175,6 +175,20 @@ public struct LogTree: Sendable, Hashable {
     }
 }
 
+/// Fate-innholdet i ett tre, lest med deklarasjonen på `base`: loggene i `log_dir` og innholdsfilene
+/// (`.md` direkte i en katalog i `dirs`).
+public struct ContentTree: Sendable, Hashable {
+    public let logs: LogTree
+    /// Innholdsfilene med hele stien som rå bytes (`tekster/TX-7.md`), så stiene sammenlignes byte for
+    /// byte. En katalog i `dirs` som ikke er en katalog i treet, har ingen filer.
+    public let files: [Data: TreeEntry]
+
+    public init(logs: LogTree, files: [Data: TreeEntry]) {
+        self.logs = logs
+        self.files = files
+    }
+}
+
 /// Hvordan deklarasjonen er endret fra `base` til `head` når grenen bryter CB0.
 public enum DeclarationChange: Sendable, Hashable {
     case created
@@ -213,15 +227,15 @@ public enum DeclarationComparison: Sendable, Hashable {
     }
 }
 
-/// Fate-innholdet på grenen, slik CB-reglene vurderer det. Loggene finnes bare når deklarasjonen er
-/// lik på begge sider, og de er lest med `log_dir` fra deklarasjonen på `base`.
+/// Fate-innholdet på grenen, slik CB-reglene vurderer det. Loggene og innholdsfilene finnes bare når
+/// deklarasjonen er lik på begge sider, og de er lest med `log_dir` og `dirs` fra deklarasjonen på `base`.
 public enum GateContent: Sendable, Hashable {
     /// Ingen deklarasjon på noen av sidene. Ingen CB-regler gjelder.
     case none
     /// Grenen bryter CB0. Ingen andre CB-regler vurderes, fordi de leser deklarasjonen.
     case declarationChanged(DeclarationChange)
-    /// Deklarasjonen på `base`, og loggene på `base` og `head`.
-    case declared(ContentDeclaration, baseLogs: LogTree, headLogs: LogTree)
+    /// Deklarasjonen på `base`, og fate-innholdet på `base` og `head`.
+    case declared(ContentDeclaration, base: ContentTree, head: ContentTree)
 }
 
 /// Samlet inndata til `GateEngine.evaluate(_:)`. Alle revisjoner er oppløste commit-OID-er.

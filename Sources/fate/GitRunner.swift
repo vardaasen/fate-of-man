@@ -335,8 +335,27 @@ struct GitRunner: Sendable {
     /// katalog i treet, gir `git ls-tree` ingen oppføringer, og treet har ingen logger. En post uten
     /// tabulator eller med ukjent modus gir `invalidTreeOutput`.
     func logTree(at oid: CommitOID, dir: String) throws(GitError) -> LogTree {
+        LogTree(entries: try directoryEntries(at: oid, dir: dir, suffix: ".jsonl"))
+    }
+
+    /// Innholdsfilene (`.md` direkte i hver katalog i `dirs`) ved `oid`, med hele stien som nøkkel.
+    func contentFiles(at oid: CommitOID, dirs: [String]) throws(GitError) -> [Data: TreeEntry] {
+        var files: [Data: TreeEntry] = [:]
+        for dir in dirs {
+            for (name, entry) in try directoryEntries(at: oid, dir: dir, suffix: ".md") {
+                files[Data("\(dir)/".utf8) + name] = entry
+            }
+        }
+        return files
+    }
+
+    /// Oppføringene direkte i `dir` ved `oid` med navn som slutter på `suffix` (og er lengre enn det),
+    /// med modus og bytes, og navnet som rå bytes. Er `dir` ikke en katalog i treet, gir
+    /// `git ls-tree` ingen oppføringer. En post uten tabulator eller med ukjent modus gir
+    /// `invalidTreeOutput`.
+    private func directoryEntries(at oid: CommitOID, dir: String, suffix: String) throws(GitError) -> [Data: TreeEntry] {
         let prefix = Data("\(dir)/".utf8)
-        let suffix = Data(".jsonl".utf8)
+        let suffix = Data(suffix.utf8)
         let output = try run(["ls-tree", "-z", "--full-tree", oid.rawValue, "--", "\(dir)/"]).stdout
         var entries: [Data: TreeEntry] = [:]
         for record in output.split(separator: 0, omittingEmptySubsequences: true) {
@@ -360,7 +379,7 @@ struct GitRunner: Sendable {
             }
             entries[name] = TreeEntry(mode: mode, bytes: bytes)
         }
-        return LogTree(entries: entries)
+        return entries
     }
 
     /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`.
