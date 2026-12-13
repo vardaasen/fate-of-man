@@ -54,7 +54,7 @@ swift test
 `fate gate` og `fate merge` gir exit 1 ved regelbrudd og exit 2 ved bruks- eller lesefeil. Ved exit 2 slipper gaten ingenting gjennom. Lesefeil er også:
 - en deklarasjon `fate-content.json` på `base` som ikke kan leses, og en annen lesefeil fra git-treet i kontrollen av `head` (se [`content.md`](./docs/schema/content.md));
 - en ny eller endret fil, eller en plan-fil, med et navn som ikke er gyldig UTF-8. Meldingen sier at navnet ikke er gyldig UTF-8. I fate-innholdet gir et slikt navn CL1 i stedet;
-- et svar fra `git cat-file --batch` som ikke har formen gaten venter.
+- et svar fra `git cat-file --batch` eller `git ls-tree` som ikke har formen gaten venter.
 
 ## Dokumentasjonen
 - [`AGENTS.md`](./AGENTS.md): kontrakten for agenter i dette repoet, med Stopp-port (§2) og invariantene (§3).
