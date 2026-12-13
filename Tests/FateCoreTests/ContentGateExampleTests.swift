@@ -107,6 +107,51 @@ final class GateExampleRepo {
         return (res.exitCode, envelope.data.violations.map(\.rule), res.stdout + res.stderr)
     }
 
+    /// En oppføring som legges rett i indeksen: modusen, hele stien som rå bytes og bytene i blobben
+    /// (for en symlenke lenkemålet).
+    struct RawEntry {
+        let mode: String
+        let path: Data
+        let bytes: Data
+    }
+
+    /// Committer arbeidstreet med `entries` i tillegg. De legges inn med `git update-index -z --index-info`,
+    /// fordi filsystemet ikke tar navn som ikke er gyldig UTF-8.
+    func commit(_ message: String, raw entries: [RawEntry]) throws {
+        try git(["add", "-A"])
+        var info = Data()
+        let blob = temp.url.appending(path: "blob")
+        for entry in entries {
+            try entry.bytes.write(to: blob)
+            let oid = try git(["hash-object", "-w", blob.path(percentEncoded: false)])
+            info += Data("\(entry.mode) \(oid)\t".utf8) + entry.path + Data([0])
+        }
+        let infoFile = temp.url.appending(path: "index-info")
+        try info.write(to: infoFile)
+        let res = try runProcess("/bin/sh", ["-c", "git -C \"$1\" update-index -z --index-info < \"$2\"", "sh", path, infoFile.path(percentEncoded: false)])
+        guard res.exitCode == 0 else {
+            throw NSError(domain: "GateExampleRepo", code: Int(res.exitCode), userInfo: [
+                NSLocalizedDescriptionKey: "git update-index feilet: \(res.stderr)",
+            ])
+        }
+        try git(["commit", "-q", "--allow-empty", "-m", message])
+    }
+
+    /// Som `make`, men med `entries` i indeksen på både `base` og `head`.
+    static func make(_ name: String, raw entries: [RawEntry]) throws -> GateExampleRepo {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: name)
+        let ownOnly = ContentExamples.testsDeclaration(name)
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: ownOnly)
+        try repo.commit("base", raw: entries)
+        try repo.git(["checkout", "-q", "-b", branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: ownOnly)
+        try repo.commit("head", raw: entries)
+        return repo
+    }
+
     /// Reglene leses som strenger, så testen kan lese utdataene også før regelen finnes i `GateRule`.
     struct GateEnvelope: Decodable {
         struct Violation: Decodable { let rule: String }
@@ -649,6 +694,44 @@ struct ContentGateExampleTests {
         }
         #expect(result.exitCode == 1, "\(result.stdout)")
         #expect(result.rules == ["CP1"], "\(result.stdout)")
+    }
+
+    // MARK: Navn som ikke er gyldig UTF-8 på head (revisorens funn i runde 2)
+
+    /// Byten `0xff` kan aldri stå i gyldig UTF-8.
+    static func invalidName(_ prefix: String, _ suffix: String) -> Data {
+        Data(prefix.utf8) + Data([0xFF]) + Data(suffix.utf8)
+    }
+
+    /// `valid/gate-agent-control` med `entry` på både `base` og `head`, så CB0–CB5 ikke ser den som ny.
+    static func controlOnTX2(with entry: GateExampleRepo.RawEntry) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        try GateExampleRepo.make("valid/gate-agent-control", raw: [entry]).gate()
+    }
+
+    /// En symlenket innholdsfil med et navn som ikke er gyldig UTF-8, er CL1. Kontrollen hoppet over den.
+    @Test func symlenketInnholdsfilMedUgyldigNavnAvvisesMedCL1() throws {
+        let result = try Self.controlOnTX2(with: .init(mode: "120000", path: Self.invalidName("tekster/lenke", ".md"), bytes: Data("TX-6.md".utf8)))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+        #expect(result.stdout.contains("ikke gyldig UTF-8"), "\(result.stdout)")
+    }
+
+    /// En symlenket logg med et navn som ikke er gyldig UTF-8, er CL1.
+    @Test func symlenketLoggMedUgyldigNavnAvvisesMedCL1() throws {
+        let result = try Self.controlOnTX2(with: .init(mode: "120000", path: Self.invalidName("logg/bad", ".jsonl"), bytes: Data("TX-6.jsonl".utf8)))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+        #expect(result.stdout.contains("ikke gyldig UTF-8"), "\(result.stdout)")
+    }
+
+    /// En vanlig innholdsfil med samme bytes som TX-6, men et navn som ikke er gyldig UTF-8. Navnet kan
+    /// ikke leses, så filen gir CL1 for navnet, ikke CG1.
+    @Test func vanligInnholdsfilMedUgyldigNavnAvvisesMedCL1() throws {
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control/head/tekster/TX-6.md")
+        let result = try Self.controlOnTX2(with: .init(mode: "100644", path: Self.invalidName("tekster/kopi", ".md"), bytes: try Data(contentsOf: source)))
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CL1"], "\(result.stdout)")
+        #expect(result.stdout.contains("ikke gyldig UTF-8"), "\(result.stdout)")
     }
 
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
