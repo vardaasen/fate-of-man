@@ -166,14 +166,60 @@ struct PlanSnapshotReader: RepoReader {
 /// rå bytes, så navnene sammenlignes byte for byte. En `log_dir` som ikke er en katalog i treet
 /// (mangler, er en fil eller en symlenke), har ingen logger.
 public struct LogTree: Sendable, Hashable {
-    /// `log_dir` fra deklarasjonen på `base`.
-    public let logDir: String
     public let entries: [Data: TreeEntry]
 
-    public init(logDir: String, entries: [Data: TreeEntry]) {
-        self.logDir = logDir
+    public init(entries: [Data: TreeEntry]) {
         self.entries = entries
     }
+}
+
+/// Hvordan deklarasjonen er endret fra `base` til `head` når grenen bryter CB0.
+public enum DeclarationChange: Sendable, Hashable {
+    case created
+    case deleted
+    /// Begge sider har deklarasjonen, men minst én er ikke en vanlig fil.
+    case notAFile(base: GitTreeMode, head: GitTreeMode)
+    /// Begge sider har en vanlig fil, men bytene er ulike.
+    case modified
+}
+
+/// Deklarasjonen på `base` og `head` sammenlignet etter CB0, før loggene leses.
+public enum DeclarationComparison: Sendable, Hashable {
+    /// Ingen deklarasjon på noen av sidene: ikke fate-innhold.
+    case absent
+    case changed(DeclarationChange)
+    /// En vanlig fil med de samme bytene på begge sider: bytene på `base`.
+    case same(Data)
+
+    public init(base: TreeEntry?, head: TreeEntry?) {
+        switch (base, head) {
+        case (nil, nil):
+            self = .absent
+        case (nil, .some):
+            self = .changed(.created)
+        case (.some, nil):
+            self = .changed(.deleted)
+        case (.some(let b), .some(let h)):
+            if !b.mode.isFile || !h.mode.isFile {
+                self = .changed(.notAFile(base: b.mode, head: h.mode))
+            } else if b.bytes != h.bytes {
+                self = .changed(.modified)
+            } else {
+                self = .same(b.bytes)
+            }
+        }
+    }
+}
+
+/// Fate-innholdet på grenen, slik CB-reglene vurderer det. Loggene finnes bare når deklarasjonen er
+/// lik på begge sider, og de er lest med `log_dir` fra deklarasjonen på `base`.
+public enum GateContent: Sendable, Hashable {
+    /// Ingen deklarasjon på noen av sidene. Ingen CB-regler gjelder.
+    case none
+    /// Grenen bryter CB0. Ingen andre CB-regler vurderes, fordi de leser deklarasjonen.
+    case declarationChanged(DeclarationChange)
+    /// Deklarasjonen på `base`, og loggene på `base` og `head`.
+    case declared(ContentDeclaration, baseLogs: LogTree, headLogs: LogTree)
 }
 
 /// Samlet inndata til `GateEngine.evaluate(_:)`. Alle revisjoner er oppløste commit-OID-er.
@@ -189,13 +235,8 @@ public struct GateInput: Sendable, Hashable {
     /// Hver commit i `baseOID..headOID` (for per-commit-kontroll av `no-machine-paths`,
     /// `protect-approved` og statusoverganger).
     public let commits: [CommitDiff]
-    /// `fate-content.json` på `base` og `head`, eller `nil` når stien ikke finnes i treet (CB0).
-    public let baseDeclaration: TreeEntry?
-    public let headDeclaration: TreeEntry?
-    /// Loggene på `base` og `head`, lest med `log_dir` fra deklarasjonen på `base` (CB1). `nil` når
-    /// grenen ikke har deklarasjon, eller bryter CB0.
-    public let baseLogs: LogTree?
-    public let headLogs: LogTree?
+    /// Fate-innholdet for CB-reglene.
+    public let content: GateContent
 
     public init(
         baseOID: CommitOID,
@@ -206,10 +247,7 @@ public struct GateInput: Sendable, Hashable {
         mainPlan: PlanSnapshot,
         changes: [FileChange],
         commits: [CommitDiff],
-        baseDeclaration: TreeEntry? = nil,
-        headDeclaration: TreeEntry? = nil,
-        baseLogs: LogTree? = nil,
-        headLogs: LogTree? = nil
+        content: GateContent = .none
     ) {
         self.baseOID = baseOID
         self.headOID = headOID
@@ -219,10 +257,7 @@ public struct GateInput: Sendable, Hashable {
         self.mainPlan = mainPlan
         self.changes = changes
         self.commits = commits
-        self.baseDeclaration = baseDeclaration
-        self.headDeclaration = headDeclaration
-        self.baseLogs = baseLogs
-        self.headLogs = headLogs
+        self.content = content
     }
 }
 

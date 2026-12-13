@@ -360,7 +360,7 @@ struct GitRunner: Sendable {
             }
             entries[name] = TreeEntry(mode: mode, bytes: bytes)
         }
-        return LogTree(logDir: dir, entries: entries)
+        return LogTree(entries: entries)
     }
 
     /// Bygger et `PlanSnapshot` av alle `plan/*.md`-filer direkte under `plan/` ved `oid`.

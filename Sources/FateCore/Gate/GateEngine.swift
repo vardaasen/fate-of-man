@@ -19,11 +19,14 @@ public enum GateEngine {
         // 0. CB0: deklarasjonen av fate-innhold er lik på base og head. Uten deklarasjon på noen av
         //    sidene gjelder ingen CB-regler, og gaten gir samme resultat som før.
         //    Bryter grenen CB0, sjekkes ingen andre CB-regler, fordi de leser deklarasjonen.
-        if let v = checkDeclaration(base: input.baseDeclaration, head: input.headDeclaration) {
-            violations.append(v)
-        } else {
+        switch input.content {
+        case .none:
+            break
+        case .declarationChanged(let change):
+            violations.append(declarationViolation(change))
+        case .declared(let declaration, let baseLogs, let headLogs):
             // CB1: hendelsene på base er uendret på head.
-            violations.append(contentsOf: checkLogs(base: input.baseLogs, head: input.headLogs))
+            violations.append(contentsOf: checkLogs(base: baseLogs, head: headLogs, logDir: declaration.logDir))
         }
 
         let baseGraph = loadGraph(input.basePlan)
@@ -153,13 +156,12 @@ public enum GateEngine {
 
     /// CB1: for hver logg på `base` (en vanlig fil) finnes en vanlig fil med samme navn på `head`,
     /// og hendelsene på `base` er uendret der (`isEventPrefix`).
-    static func checkLogs(base: LogTree?, head: LogTree?) -> [GateViolation] {
-        guard let base, let head else { return [] }
+    static func checkLogs(base: LogTree, head: LogTree, logDir: String) -> [GateViolation] {
         var violations: [GateViolation] = []
         let names = base.entries.keys.sorted { $0.lexicographicallyPrecedes($1) }
         for name in names {
             guard let old = base.entries[name], old.mode.isFile else { continue }
-            let path = "\(base.logDir)/\(String(decoding: name, as: UTF8.self))"
+            let path = "\(logDir)/\(String(decoding: name, as: UTF8.self))"
             let problem: String
             if let new = head.entries[name] {
                 if !new.mode.isFile {
@@ -191,25 +193,19 @@ public enum GateEngine {
     }
 
     /// CB0: finnes `fate-content.json` på `base` eller `head`, må den finnes på begge, være byte for
-    /// byte lik og være en vanlig fil (`100644` eller `100755`) begge steder.
-    public static func checkDeclaration(base: TreeEntry?, head: TreeEntry?) -> GateViolation? {
+    /// byte lik og være en vanlig fil (`100644` eller `100755`) begge steder (`DeclarationComparison`).
+    static func declarationViolation(_ change: DeclarationChange) -> GateViolation {
         let path = ContentChecker.declarationName
         let problem: String
-        switch (base, head) {
-        case (nil, nil):
-            return nil
-        case (nil, .some):
+        switch change {
+        case .created:
             problem = "agenten kan ikke opprette deklarasjonen av fate-innhold"
-        case (.some, nil):
+        case .deleted:
             problem = "agenten kan ikke slette deklarasjonen av fate-innhold"
-        case (.some(let b), .some(let h)):
-            if !b.mode.isFile || !h.mode.isFile {
-                problem = "deklarasjonen må være en vanlig fil (100644 eller 100755) på begge sider, men har modus \(b.mode.rawValue) på base og \(h.mode.rawValue) på head"
-            } else if b.bytes != h.bytes {
-                problem = "agenten kan ikke endre deklarasjonen av fate-innhold"
-            } else {
-                return nil
-            }
+        case .notAFile(let base, let head):
+            problem = "deklarasjonen må være en vanlig fil (100644 eller 100755) på begge sider, men har modus \(base.rawValue) på base og \(head.rawValue) på head"
+        case .modified:
+            problem = "agenten kan ikke endre deklarasjonen av fate-innhold"
         }
         return GateViolation(
             rule: .cb0,
