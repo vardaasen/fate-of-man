@@ -42,12 +42,13 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - CB0 i `GateEngine`, med regelnavnet i `GateRule` og i JSON-formen.
   - Eksemplene: `CB0-declaration-changed`, `CB0-declaration-created`, `CB0-declaration-deleted`, en symlenket deklarasjon som testen lager, og de tre gyldige `gate-*`. De gyldige eksemplene flyttes her, så hvert senere snitt viser at de fortsatt består.
   - Eksisterende tester for `fate gate` og `fate merge` består uendret, og det viser at et repo uten deklarasjon får samme resultat som før.
-- [ ] **Snitt 2: CB1.**
+- [x] **Snitt 2: CB1.**
   - Loggene under `log_dir` fra deklarasjonen på `base` leses som bytes fra begge trærne, og loggen på `base` er et prefiks av loggen på `head`.
   - Eksemplene: `CB1-changed-value-same-hash` og `CB1-deleted-event`.
 - [ ] **Snitt 3: CB2.**
   - De nye hendelsene er det som kommer etter prefikset fra CB1. Hver vurderes mot `writers` og `create.writers` på `base`.
   - Eksempelet: `CB2-revive-after-owner-edit`.
+  - `GateInput` har etter snitt 2 fire uavhengige valgfrie felt (`baseDeclaration`, `headDeclaration`, `baseLogs`, `headLogs`), og `checkLogs` gir ingen brudd når ett av loggfeltene mangler. Når snittet utvider `GateInput`, samles fate-innholdet i én sum-type, så «deklarasjonen finnes, men loggene mangler» ikke kan uttrykkes (AGENTS.md §3, revisorens merknad i snitt 2).
 - [ ] **Snitt 4: CB3.**
   - En innholdsfil som er ny på grenen, starter med `create` med en tilstand i `create.states`.
   - Eksempelet: `CB3-new-file-approved`.
@@ -69,6 +70,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - [ ] **Snitt 9: Dokumentasjonen.**
   - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
   - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
+  - CB1 i `content.md` beskriver linjegrensen: loggen på `base` må være et prefiks av loggen på `head` som slutter på en hel linje, ikke bare et byte-prefiks (`isEventPrefix`, snitt 2). Det samme gjelder en uleselig deklarasjon på `base`, som gir exit 2, og en logg på `head` som ikke er en vanlig fil, som gir CB1.
 
 ## Notat
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
