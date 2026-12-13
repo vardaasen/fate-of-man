@@ -16,25 +16,8 @@ public enum GateEngine {
         var flaggedMachinePaths: Set<String> = []
         var flaggedTransitionPaths: Set<String> = []
 
-        // 0. CB0: deklarasjonen av fate-innhold er lik på base og head. Uten deklarasjon på noen av
-        //    sidene gjelder ingen CB-regler, og gaten gir samme resultat som før.
-        //    Bryter grenen CB0, sjekkes ingen andre CB-regler, fordi de leser deklarasjonen.
-        switch input.content {
-        case .none:
-            break
-        case .declarationChanged(let change):
-            violations.append(declarationViolation(change))
-        case .declared(let declaration, let base, let head):
-            // CB1: hendelsene på base er uendret på head.
-            let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
-            violations.append(contentsOf: cb1)
-            // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
-            let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
-            violations.append(contentsOf: cb2)
-            // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
-            let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
-            violations.append(contentsOf: checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs))
-        }
+        // 0. CB-reglene for fate-innhold.
+        violations.append(contentsOf: checkContent(input.content))
 
         let baseGraph = loadGraph(input.basePlan)
         let mainGraph = loadGraph(input.mainPlan)
@@ -157,6 +140,29 @@ public enum GateEngine {
             filesChanged: input.changes.count,
             decision: decision
         )
+    }
+
+    // MARK: - Fate-innhold (CB)
+
+    /// CB-reglene for fate-innholdet på grenen. CB0: deklarasjonen er lik på base og head. Uten
+    /// deklarasjon på noen av sidene gjelder ingen CB-regler, og gaten gir samme resultat som før.
+    /// Bryter grenen CB0, sjekkes ingen andre CB-regler, fordi de leser deklarasjonen.
+    static func checkContent(_ content: GateContent) -> [GateViolation] {
+        switch content {
+        case .none:
+            return []
+        case .declarationChanged(let change):
+            return [declarationViolation(change)]
+        case .declared(let declaration, let base, let head):
+            // CB1: hendelsene på base er uendret på head.
+            let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
+            // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
+            let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
+            // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
+            let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
+            let cb3 = checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs)
+            return cb1 + cb2 + cb3
+        }
     }
 
     // MARK: - Enkeltregler
