@@ -47,6 +47,8 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case cb3 = "CB3"
     /// En ny hendelse som setter et felt av slaget `control`, avvises når `fate_text` er endret.
     case cb4 = "CB4"
+    /// `text_hash` i hver ny hendelse er avtrykket av `fate_text` på `head`.
+    case cb5 = "CB5"
 }
 
 /// Modusen til en oppføring i et git-tre.

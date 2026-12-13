@@ -174,7 +174,9 @@ public enum GateEngine {
         let headTexts = head.texts(declaration)
         // CB4: ingen control på en endret fate_text, for logger som består CB1, CB2 og CB3.
         let cb4 = checkControls(events, base: baseTexts, head: headTexts)
-        return cb1 + cb2 + cb3.violations + cb4
+        // CB5: text_hash i hver ny hendelse er avtrykket på head, for logger som består CB1–CB4.
+        let cb5 = checkHashes(events, head: headTexts, skippingLogs: Set(cb4.compactMap(\.path)))
+        return cb1 + cb2 + cb3.violations + cb4 + cb5
     }
 
     // MARK: - Enkeltregler
@@ -360,6 +362,34 @@ public enum GateEngine {
                 rule: .cb4,
                 path: new.path,
                 message: "\(new.path):\(event.line): agenten setter `\(field)` (control) for \(event.id), men \(problem); en tekst agenten har endret, kontrolleres fra en annen gren eller av fate-eier."
+            )
+        }
+    }
+
+    /// CB5: `text_hash` i hver ny hendelse, `create` og `set` av alle slag felt, er avtrykket av
+    /// `fate_text` for id-en på `head`, slått opp etter id som i CB4. Gaten feiler lukket: har ikke
+    /// nøyaktig én fil id-en og en lesbar `fate_text` på `head`, har ingen hendelse riktig avtrykk.
+    /// Én CB5 per hendelse. En logg med brudd på CB4 (`skippingLogs`) vurderes ikke.
+    static func checkHashes(_ events: [NewEvent], head: [String: ContentTree.Text], skippingLogs: Set<String>) -> [GateViolation] {
+        events.compactMap { new in
+            let event = new.event
+            guard !skippingLogs.contains(new.path) else { return nil }
+            let problem: String
+            switch head[event.id] {
+            case .readable(let hash)?:
+                guard event.textHash != hash else { return nil }
+                problem = "`text_hash` er \(event.textHash), men avtrykket av fate_text på head er \(hash)"
+            case .unreadable?:
+                problem = "fate_text kan ikke leses på head"
+            case .duplicate(let count)?:
+                problem = "\(count) innholdsfiler har id-en på head"
+            case nil:
+                problem = "ingen innholdsfil har id-en på head"
+            }
+            return GateViolation(
+                rule: .cb5,
+                path: new.path,
+                message: "\(new.path):\(event.line): \(event.id): \(problem); `text_hash` i en ny hendelse er avtrykket av teksten slik den er på head."
             )
         }
     }
