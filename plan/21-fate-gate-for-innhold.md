@@ -52,7 +52,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - [x] **Snitt 4: CB3.**
   - En innholdsfil som er ny på grenen, starter med `create` med en tilstand i `create.states`.
   - Eksempelet: `CB3-new-file-approved`.
-- [ ] **Snitt 5: CB4.**
+- [x] **Snitt 5: CB4.**
   - `fate_text` leses fra innholdsfilene på `base` og `head`. En ny hendelse på et felt av slaget `control` avvises når teksten er endret.
   - Eksempelet: `CB4-control-own-edit`.
   - `fate_text` sammenlignes mellom `base` og `head` etter id, ikke etter sti. Ellers kan agenten flytte en fil, endre teksten og kontrollere den selv, fordi en flyttet fil består CB3 (revisorens merknad i snitt 4).
@@ -74,6 +74,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - CB1 i `content.md` beskriver linjegrensen: loggen på `base` må være et prefiks av loggen på `head` som slutter på en hel linje, ikke bare et byte-prefiks (`isEventPrefix`, snitt 2). Det samme gjelder en uleselig deklarasjon på `base`, som gir exit 2, og en logg på `head` som ikke er en vanlig fil, som gir CB1.
   - CB2 i `content.md` beskriver valgene under «Avgjort av fate-eier» (linjer som ikke kan leses, en annen id enn loggen og logger uten type), og raden for `CB2-revive-after-owner-edit` sier at fate-eier endret teksten på hovedgrenen før grenen ble laget.
   - CB3 i `content.md` beskriver valgene under «Avgjort av fate-eier»: ny fil etter sti, id fra frontmatter, ny fil uten logg eller uten id gir CB3, CB3 hoppes over for logger med brudd på CB1 eller CB2, og en ny logg uten fil er CE2.
+  - CB4 i `content.md` beskriver valgene under «Avgjort av fate-eier»: oppslag etter id, uleselig `fate_text`, duplikat id og slettet fil gir CB4, og endringer bare i frontmatter er ikke en endret tekst.
 
 ## Notat
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
@@ -86,6 +87,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - **Lesingen av git-trærne (snitt 8, fra #20):** Gaten leser filene i trærne med én `git cat-file --batch` per tre, ikke én `git cat-file blob` per fil. I dag starter gaten én prosess per endret fil per commit, i tillegg til plan-filene i tre øyeblikksbilder, og med fate-innhold blir det flere filer. Det er et eget snitt etter regelen om én leveranse: det endrer hvordan alt leses, ikke en regel. Utdataene fra `fate gate` er uendret.
   - **CB2 (snitt 3):** Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse (ugyldig JSON, ukjente nøkler, tom linje), en hendelse med en annen id enn loggen, og en logg uten type med samme `id_prefix` gir CB2, den siste én gang for hele loggen. En logg på `base` som ikke er en vanlig fil, telles som fraværende, så hele loggen på `head` er nye hendelser. En logg på `head` som ikke er en vanlig fil, gir ikke CB2, men CB1 eller CL1. Et brudd på CB1 gir ikke i tillegg CB2 for samme logg.
   - **CB3 (snitt 4):** En fil er ny når stien finnes på `head` og ikke som vanlig fil på `base`; en fil som ikke er en vanlig fil på `base`, regnes som fraværende, som i CB1 og CB2. Id-en leses fra frontmatter, fordi filnavnet er fritt. En ny fil uten logg (eller med en logg som ikke er en vanlig fil) eller uten gyldig id gir CB3. CB3 vurderes ikke for en logg med brudd på CB1 eller CB2. En ny logg uten ny fil er ikke CB3, men CE2 i kontrollen av `head`. En flyttet fil består CB3, fordi loggen er uendret, og en endret tekst går tilbake med `regress`. Et duplikat (ny fil med en id som finnes) fanges av CG1 i snitt 7. Filer som ikke er vanlige filer på `head`, og filer utenfor `dirs`, vurderes ikke (CL1 i snitt 7).
+  - **CB4 (snitt 5):** `fate_text` slås opp etter id i frontmatter på hver side, ikke etter sti. Gaten feiler lukket med CB4 når `fate_text` ikke kan leses på en av sidene (ingen overskrift, ugyldig frontmatter eller ikke en vanlig fil), når id-en finnes i flere filer på en side, og når innholdsfilen er slettet på `head`. En ny fil uten tekst på `base` regnes som endret (beslutning 8). Endringer bare i frontmatter er ikke en endret tekst. CB4 vurderes ikke for logger med brudd på CB1, CB2 eller CB3.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
