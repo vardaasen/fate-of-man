@@ -45,7 +45,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
 - [x] **Snitt 2: CB1.**
   - Loggene under `log_dir` fra deklarasjonen på `base` leses som bytes fra begge trærne, og loggen på `base` er et prefiks av loggen på `head`.
   - Eksemplene: `CB1-changed-value-same-hash` og `CB1-deleted-event`.
-- [ ] **Snitt 3: CB2.**
+- [x] **Snitt 3: CB2.**
   - De nye hendelsene er det som kommer etter prefikset fra CB1. Hver vurderes mot `writers` og `create.writers` på `base`.
   - Eksempelet: `CB2-revive-after-owner-edit`.
   - `GateInput` har etter snitt 2 fire uavhengige valgfrie felt (`baseDeclaration`, `headDeclaration`, `baseLogs`, `headLogs`), og `checkLogs` gir ingen brudd når ett av loggfeltene mangler. Når snittet utvider `GateInput`, samles fate-innholdet i én sum-type, så «deklarasjonen finnes, men loggene mangler» ikke kan uttrykkes (AGENTS.md §3, revisorens merknad i snitt 2).
@@ -71,6 +71,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - «Kontrollen: `fate content check`» i `content.md` sier i dag at CB-reglene bygges senere. Det rettes.
   - README, `fate help` og `docs/begreper.md` kontrolleres mot de nye regelnavnene i utdataene til `fate gate` og `fate merge`.
   - CB1 i `content.md` beskriver linjegrensen: loggen på `base` må være et prefiks av loggen på `head` som slutter på en hel linje, ikke bare et byte-prefiks (`isEventPrefix`, snitt 2). Det samme gjelder en uleselig deklarasjon på `base`, som gir exit 2, og en logg på `head` som ikke er en vanlig fil, som gir CB1.
+  - CB2 i `content.md` beskriver valgene under «Avgjort av fate-eier» (linjer som ikke kan leses, en annen id enn loggen og logger uten type), og raden for `CB2-revive-after-owner-edit` sier at fate-eier endret teksten på hovedgrenen før grenen ble laget.
 
 ## Notat
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
@@ -81,6 +82,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - **Regelnavn (snitt 1):** CB-reglene heter `CB0`–`CB5` i `GateRule` og i JSON, som i `content.md`, i eksempelnavnene og som id-ene i `fate check plan` (F, I1, G1 …). Navnene i kebab-case gjelder bare de eksisterende gate-reglene.
   - **Brudd i `head` (snitt 7):** Et brudd på CL–CP i `head` er én `GateRule` som bærer `ContentRule` som verdi, ikke ett tilfelle per regel og ikke regelen i meldingsteksten (AGENTS.md §3). I JSON skrives regelen som id-en i `content.md`, for eksempel `CL1` eller `CT2`.
   - **Lesingen av git-trærne (snitt 8, fra #20):** Gaten leser filene i trærne med én `git cat-file --batch` per tre, ikke én `git cat-file blob` per fil. I dag starter gaten én prosess per endret fil per commit, i tillegg til plan-filene i tre øyeblikksbilder, og med fate-innhold blir det flere filer. Det er et eget snitt etter regelen om én leveranse: det endrer hvordan alt leses, ikke en regel. Utdataene fra `fate gate` er uendret.
+  - **CB2 (snitt 3):** Gaten feiler lukket: en ny linje som ikke kan leses som en hendelse (ugyldig JSON, ukjente nøkler, tom linje), en hendelse med en annen id enn loggen, og en logg uten type med samme `id_prefix` gir CB2, den siste én gang for hele loggen. En logg på `base` som ikke er en vanlig fil, telles som fraværende, så hele loggen på `head` er nye hendelser. En logg på `head` som ikke er en vanlig fil, gir ikke CB2, men CB1 eller CL1. Et brudd på CB1 gir ikke i tillegg CB2 for samme logg.
 
 ## Definition of Done
 - [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
