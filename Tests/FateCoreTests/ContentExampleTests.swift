@@ -40,11 +40,11 @@ enum ContentExamples {
         "invalid/CB1-changed-value-same-hash",
         "invalid/CB1-deleted-event",
         "invalid/CB2-revive-after-owner-edit",
+        "invalid/CB3-new-file-approved",
     ]
 
     /// Eksemplene for CB-reglene som venter på sitt snitt i FOM-21 (`plan/21`).
     static let pendingCB: [String] = [
-        "invalid/CB3-new-file-approved",
         "invalid/CB4-control-own-edit",
         "invalid/CB5-hash-not-head",
     ]

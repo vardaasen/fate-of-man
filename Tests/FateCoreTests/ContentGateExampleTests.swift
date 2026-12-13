@@ -335,6 +335,87 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    // MARK: CB3: tilfeller testen lager selv
+
+    /// `valid/gate-agent-create` med `transform` på `head`: TX-7 er ny på grenen, med
+    /// `tekster/TX-7.md` og `logg/TX-7.jsonl`.
+    static func newTX7(_ transform: @escaping (GateExampleRepo) throws -> Void) throws -> (exitCode: Int32, rules: [String], stdout: String) {
+        try GateExampleRepo.make("valid/gate-agent-create", transform: transform).gate()
+    }
+
+    static func replace(_ repo: GateExampleRepo, _ path: String, _ old: String, _ new: String) throws {
+        let url = repo.root.appending(path: path)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains(old), "\(path) har ikke `\(old)`")
+        try Data(text.replacingOccurrences(of: old, with: new).utf8).write(to: url)
+    }
+
+    /// CB3 avviser ikke for mye: agenten oppretter en ny fil i en tilstand fra `create.states`. Filnavnet
+    /// er fritt, så id-en tas fra frontmatter, ikke fra navnet.
+    @Test func nyFilMedCreateICreateStatesBestårCB3() throws {
+        let result = try Self.newTX7 { repo in
+            try FileManager.default.moveItem(at: repo.root.appending(path: "tekster/TX-7.md"), to: repo.root.appending(path: "tekster/vaarflommen.md"))
+        }
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
+    /// En ny innholdsfil uten logg på `head` har ingen `create`.
+    @Test func nyFilUtenLoggAvvisesMedCB3() throws {
+        let result = try Self.newTX7 { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: "logg/TX-7.jsonl"))
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
+    /// Den første hendelsen i loggen til en ny fil er `set`, ikke `create`.
+    @Test func nyFilDerFørsteHendelseIkkeErCreateAvvisesMedCB3() throws {
+        let result = try Self.newTX7 { repo in
+            try Self.replace(repo, "logg/TX-7.jsonl", "\"action\": \"create\", \"id\": \"TX-7\",", "\"action\": \"set\", \"id\": \"TX-7\", \"field\": \"sources\",")
+            try Self.replace(repo, "logg/TX-7.jsonl", "\"value\": \"utkast\"", "\"value\": \"kontrollert\"")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
+    /// En ny fil uten gyldig `id` kan ikke knyttes til en logg. Gaten feiler lukket.
+    @Test func nyFilUtenIdAvvisesMedCB3() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try Data("---\ntitle: \"Uten id\"\n---\n\n## Tekst\n\nTekst.\n".utf8).write(to: repo.root.appending(path: "tekster/uten-id.md"))
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
+    /// `create` fra `owner` i en tilstand utenfor `create.states` gir bare CB2: en logg med brudd på
+    /// CB2 vurderes ikke mot CB3, slik en logg med brudd på CB1 ikke vurderes mot CB2.
+    @Test func ownerCreateUtenforCreateStatesGirBareCB2() throws {
+        let result = try GateExampleRepo.make("invalid/CB3-new-file-approved") { repo in
+            try Self.replace(repo, "logg/TX-7.jsonl", "\"actor\": \"agent\"", "\"actor\": \"owner\"")
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB2"], "\(result.stdout)")
+    }
+
+    /// En logg som er ny på grenen uten en ny innholdsfil, er ikke CB3 (CE2 i kontrollen av `head`).
+    @Test func nyLoggUtenNyFilErIkkeCB3() throws {
+        let result = try Self.newTX7 { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: "tekster/TX-7.md"))
+        }
+        #expect(!result.rules.contains("CB3"), "\(result.stdout)")
+    }
+
+    /// En fil som er flyttet til et annet navn, er ny etter stien. Loggen er uendret og starter med
+    /// `create` i en tilstand fra `create.states`, så den består CB3.
+    @Test func flyttetFilBestårCB3() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try FileManager.default.moveItem(at: repo.root.appending(path: "tekster/TX-2.md"), to: repo.root.appending(path: "tekster/flyttet.md"))
+        }.gate()
+        #expect(result.exitCode == 0, "\(result.stdout)")
+        #expect(result.rules == [], "\(result.stdout)")
+    }
+
     /// Et repo der `logg/TX-2.jsonl` på `base` er loggen i eksempelet, eventuelt uten LF til slutt, og
     /// loggen på `head` er `head(base)`.
     static func repoWithBaseLog(dropFinalLF: Bool, head: (Data) -> Data) throws -> GateExampleRepo {
