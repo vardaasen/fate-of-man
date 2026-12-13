@@ -512,6 +512,18 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB3"], "\(result.stdout)")
     }
 
+    /// En ny fil der loggen er en symlenke, har ingen logg å starte med `create` og gir CB3. CL1 for
+    /// loggen holdes utenfor, fordi TX-7 har brudd på CB3.
+    @Test func nyFilDerLoggenIkkeErVanligFilAvvisesMedCB3() throws {
+        let result = try Self.newTX7 { repo in
+            let url = repo.root.appending(path: "logg/TX-7.jsonl")
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.createSymbolicLink(atPath: url.path(percentEncoded: false), withDestinationPath: "TX-6.jsonl")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB3"], "\(result.stdout)")
+    }
+
     /// `create` fra `owner` i en tilstand utenfor `create.states` gir bare CB2: en logg med brudd på
     /// CB2 vurderes ikke mot CB3, slik en logg med brudd på CB1 ikke vurderes mot CB2.
     @Test func ownerCreateUtenforCreateStatesGirBareCB2() throws {
