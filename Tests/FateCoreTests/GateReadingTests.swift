@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import FateCore
 
+/// Om stdout fra `fate` sier `ok: true`, uansett hvordan JSON-en er formatert. Stdout leses som en
+/// konvolutt med `ok`; kan den ikke leses slik, regnes den ikke som ok.
+func stdoutSaysOK(_ stdout: String) -> Bool {
+    struct Envelope: Decodable { let ok: Bool }
+    do {
+        return try JSONDecoder().decode(Envelope.self, from: Data(stdout.utf8)).ok
+    } catch {
+        return false
+    }
+}
+
 /// Lesingen av git-trærne i `fate gate` (FOM-21 snitt 8): stier som ikke er gyldig UTF-8.
 @Suite("fate gate: lesingen av git-trærne")
 struct GateReadingTests {
@@ -210,7 +221,7 @@ struct GateProcessCountTests {
     func feilSvarFraBatchGirExit2(_ fault: BatchFault) throws {
         let result = try Self.runGate(on: Self.repo(count: 1), fault: fault)
         #expect(result.exitCode == 2, "\(fault): \(result.stdout)\(result.stderr)")
-        #expect(!result.stdout.contains("\"ok\" : true"), "\(fault): \(result.stdout)")
+        #expect(!stdoutSaysOK(result.stdout), "\(fault): \(result.stdout)")
         #expect(result.stderr.contains("cat-file --batch"), "\(fault): \(result.stderr)")
     }
 
