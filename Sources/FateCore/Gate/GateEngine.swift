@@ -26,9 +26,14 @@ public enum GateEngine {
             violations.append(declarationViolation(change))
         case .declared(let declaration, let base, let head):
             // CB1: hendelsene på base er uendret på head.
-            violations.append(contentsOf: checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir))
+            let cb1 = checkLogs(base: base.logs, head: head.logs, logDir: declaration.logDir)
+            violations.append(contentsOf: cb1)
             // CB2: de nye hendelsene er av agentens typer, for logger som består CB1.
-            violations.append(contentsOf: checkNewEvents(declaration, base: base.logs, head: head.logs))
+            let cb2 = checkNewEvents(declaration, base: base.logs, head: head.logs)
+            violations.append(contentsOf: cb2)
+            // CB3: nye innholdsfiler starter med create i create.states, for logger som består CB1 og CB2.
+            let flaggedLogs = Set((cb1 + cb2).compactMap(\.path))
+            violations.append(contentsOf: checkNewFiles(declaration, base: base, head: head, skippingLogs: flaggedLogs))
         }
 
         let baseGraph = loadGraph(input.basePlan)
@@ -241,6 +246,49 @@ public enum GateEngine {
                         add(line, "agent står ikke i writers for `\(field)`")
                     }
                 }
+            }
+        }
+        return violations
+    }
+
+    /// CB3: hver innholdsfil som finnes på `head` og ikke på `base` (etter stien, byte for byte), og er en
+    /// vanlig fil, har en logg på `head` der den første hendelsen er `create` med `value` i
+    /// `create.states` for typen til katalogen, etter deklarasjonen på `base`. Id-en tas fra
+    /// frontmatter. En ny fil uten gyldig `id` kan ikke knyttes til en logg og avvises. En logg med
+    /// brudd på CB1 eller CB2 (`skippingLogs`) vurderes ikke, så den ikke gir to brudd.
+    static func checkNewFiles(_ declaration: ContentDeclaration, base: ContentTree, head: ContentTree, skippingLogs: Set<String>) -> [GateViolation] {
+        var violations: [GateViolation] = []
+        for key in head.files.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) where base.files[key] == nil {
+            guard let entry = head.files[key], entry.mode.isFile else { continue }
+            let path = String(decoding: key, as: UTF8.self)
+            let dir = String(path[..<(path.lastIndex(of: "/") ?? path.startIndex)])
+            func add(_ problem: String) {
+                violations.append(GateViolation(
+                    rule: .cb3,
+                    path: path,
+                    message: "\(path): \(problem); en innholdsfil som er ny på grenen, starter med create i en tilstand fra create.states."
+                ))
+            }
+            guard let type = declaration.types.first(where: { $0.dirs.contains(dir) }) else { continue }
+            guard let id = ParsedContentFile.check(path: path, bytes: [UInt8](entry.bytes), type: type).id else {
+                add("filen har ingen gyldig id, så den kan ikke knyttes til en logg")
+                continue
+            }
+            let logName = "\(id).jsonl"
+            let logPath = "\(declaration.logDir)/\(logName)"
+            if skippingLogs.contains(logPath) { continue }
+            guard let log = head.logs.entries[Data(logName.utf8)], log.mode.isFile else {
+                add("filen har ingen logg i \(logPath)")
+                continue
+            }
+            let firstLine = log.bytes.split(separator: 0x0A, maxSplits: 1, omittingEmptySubsequences: false).first ?? Data()
+            guard case .success(let event) = ParsedContentLog.event(Array(firstLine), line: 1),
+                  event.action == .create, case .string(let state) = event.value else {
+                add("den første hendelsen i \(logPath) er ikke create")
+                continue
+            }
+            if !type.create.states.contains(state) {
+                add("loggen starter med create i `\(state)`, som ikke står i create.states (\(type.create.states.joined(separator: ", ")))")
             }
         }
         return violations

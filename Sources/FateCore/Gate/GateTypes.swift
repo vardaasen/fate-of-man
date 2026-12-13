@@ -43,6 +43,8 @@ public enum GateRule: String, CaseIterable, Sendable, Hashable, Codable {
     case cb1 = "CB1"
     /// Hver ny hendelse har `actor: agent` og er av en type agenten kan skrive.
     case cb2 = "CB2"
+    /// En innholdsfil som er ny på grenen, har en logg som starter med `create` i `create.states`.
+    case cb3 = "CB3"
 }
 
 /// Modusen til en oppføring i et git-tre.
