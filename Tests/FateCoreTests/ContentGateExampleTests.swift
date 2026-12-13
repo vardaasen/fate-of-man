@@ -804,6 +804,28 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB5"], "\(result.stdout)")
     }
 
+    /// To nye hendelser i samme logg med et avtrykk som ikke er teksten på `head`, gir hver sin CB5.
+    @Test func toHendelserMedFeilAvtrykkISammeLoggGirToCB5() throws {
+        let line = Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]", hash: Self.tx7Hash)
+        let result = try Self.onlyOnTX2(line + line)
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5", "CB5"], "\(result.stdout)")
+    }
+
+    /// Teksten til TX-2 er endret på grenen, så de to hendelsene som setter `sources` og `style` gir CB4.
+    /// Agenten legger også til en hendelse for `source_type` (slaget `value`) med feil avtrykk. Hele loggen
+    /// holdes utenfor CB5, så den gir ikke CB5.
+    @Test func loggMedCB4HoldesUtenforCB5OgsåForEgenHendelse() throws {
+        let result = try Self.controlOnTX2 { repo in
+            try Self.replace(repo, "tekster/TX-2.md", Self.tx2Line, "Kartmakeren malte elva på nytt hver vår.")
+            let url = repo.root.appending(path: Self.log)
+            let line = Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]", hash: Self.tx7Hash)
+            try (Data(contentsOf: url) + Data(line.utf8)).write(to: url)
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
     /// Valg 2 og 3: en logg med brudd på CB4 vurderes ikke mot CB5. Agenten kontrollerer en tekst den
     /// har endret, med et avtrykk som ikke er teksten på `head`, og får bare CB4.
     @Test func kontrollMedFeilAvtrykkPåEndretTekstGirBareCB4() throws {
