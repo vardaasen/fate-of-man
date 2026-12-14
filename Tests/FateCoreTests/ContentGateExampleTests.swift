@@ -872,6 +872,15 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB5", "CF-*"], "\(result.stdout)")
     }
 
+    /// Som over, men frontmatter mangler den avsluttende `---`. Det gir også CF ved siden av CB5.
+    @Test func frontmatterUtenAvsluttendeStrekMedCB5GirOgsåCF() throws {
+        let result = try Self.onlyOnTX2(Self.event("agent", "set", field: "source_type", value: "[\"sekundær\"]")) { repo in
+            try Self.replace(repo, "tekster/TX-2.md", "reading_target: 1\n---\n", "reading_target: 1\n")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB5", "CF-*"], "\(result.stdout)")
+    }
+
     // MARK: Kontrollen av head: grener som består CB0–CB5, men bryter CL1–CP på head
 
     /// En symlenket innholdsfil uten logg er CL1 (`content.md`). CB3 vurderer ikke filer som ikke er
