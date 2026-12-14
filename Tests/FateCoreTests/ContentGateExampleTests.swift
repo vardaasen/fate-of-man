@@ -961,6 +961,20 @@ struct ContentGateExampleTests {
         #expect(result.stdout.contains("`sub/notater` går gjennom en symlenke"), "\(result.stdout)")
     }
 
+    /// Katalogen `tekster` i `dirs` er en symlenke på `head`, og agenten setter `sources` og `style` på
+    /// TX-2 som i `valid/gate-agent-control`. Gaten finner ingen innholdsfil med id-en TX-2 på `head`, så
+    /// de to hendelsene gir CB4. Kontrollen av `head` gir CL1 for katalogen, som ikke hører til én id,
+    /// og CE2 for loggen til TX-6, som ikke har noen innholdsfil.
+    @Test func katalogIDirsSomErSymlenkeMedControlGirCB4CL1OgCE2() throws {
+        let result = try Self.controlOnTX2 { repo in
+            let dir = repo.root.appending(path: "tekster")
+            try FileManager.default.moveItem(at: dir, to: repo.root.appending(path: "kopi"))
+            try FileManager.default.createSymbolicLink(atPath: dir.path(percentEncoded: false), withDestinationPath: "kopi")
+        }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4", "CL1", "CE2"], "\(result.stdout)")
+    }
+
     // MARK: Navn som ikke er gyldig UTF-8 på head (revisorens funn i runde 2)
 
     /// Byten `0xff` kan aldri stå i gyldig UTF-8.
