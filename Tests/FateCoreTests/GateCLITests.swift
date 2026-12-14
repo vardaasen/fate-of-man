@@ -684,6 +684,58 @@ struct GateCLITests {
         #expect(try repo.git(["rev-parse", "HEAD"]) == mainOID)
     }
 
+    // MARK: - fate merge med brudd på fate-innhold (FOM-30 snitt 1)
+
+    /// En fate-agentgren med brudd på fate-innhold, bygd av eksemplene som `fate gate` testes med.
+    enum ContentBreach: String, CaseIterable, Sendable {
+        /// `invalid/CB4-control-own-edit`: agenten kontrollerer tekst den selv har endret.
+        case cb
+        /// `valid/gate-agent-control` med et felt typen ikke har i TX-6 på `head`: består CB0–CB5, men
+        /// bryter CF1 i kontrollen av `head`.
+        case head
+
+        var rules: [String] {
+            switch self {
+            case .cb: ["CB4"]
+            case .head: ["CF1"]
+            }
+        }
+
+        func make() throws -> GateExampleRepo {
+            switch self {
+            case .cb:
+                return try GateExampleRepo.make("invalid/CB4-control-own-edit")
+            case .head:
+                return try GateExampleRepo.make("valid/gate-agent-control") { repo in
+                    try ContentGateExampleTests.replace(repo, "tekster/TX-6.md", "chain: beta\n", "chain: beta\nukjent: x\n")
+                }
+            }
+        }
+    }
+
+    /// `fate merge` avviser grenen med de samme reglene som `fate gate`, med exit 1, og hovedgrenen og
+    /// arbeidstreet er urørt.
+    @Test(arguments: ContentBreach.allCases)
+    func mergeAvviserGrenMedBruddPåFateInnholdOgRørerIkkeHovedgrenen(_ breach: ContentBreach) throws {
+        let repo = try breach.make()
+        try repo.git(["checkout", "-q", "main"])
+        let mainBefore = try repo.git(["rev-parse", "main"])
+        let branchBefore = try repo.git(["rev-parse", GateExampleRepo.branch])
+
+        let res = try runFate(["merge", GateExampleRepo.branch, "--repo", repo.path, "--json"])
+        #expect(res.exitCode == 1, "\(breach): \(res.stdout)\(res.stderr)")
+        let env = try JSONDecoder().decode(DecodedMergeEnvelope.self, from: Data(res.stdout.utf8))
+        #expect(!env.ok, "\(breach)")
+        #expect(env.data.status == "rejected", "\(breach): \(res.stdout)")
+        #expect(env.data.violations.map(\.rule.id) == breach.rules, "\(breach): \(res.stdout)")
+
+        #expect(try repo.git(["rev-parse", "main"]) == mainBefore, "\(breach)")
+        #expect(try repo.git(["rev-parse", "HEAD"]) == mainBefore, "\(breach)")
+        #expect(try repo.git(["symbolic-ref", "HEAD"]) == "refs/heads/main", "\(breach)")
+        #expect(try repo.git(["status", "--porcelain"]).isEmpty, "\(breach)")
+        #expect(try repo.git(["rev-parse", GateExampleRepo.branch]) == branchBefore, "\(breach)")
+    }
+
     // MARK: - pre-merge-commit og GIT_DIR-rensing (FOM-17 Snitt 2)
 
     @Test func preMergeCommitHookGodtarLovligOgAvviserUlovligMerge() throws {
