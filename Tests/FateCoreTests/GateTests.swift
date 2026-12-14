@@ -885,4 +885,30 @@ struct GateTests {
             "protect-done plan/02-b.md \(c2)",
         ])
     }
+
+    /// I nettodiffen meldes bruddene sti for sti, så en slettet plan-fil står på sin plass i rekkefølgen
+    /// etter sti, foran bruddene for en sti som kommer etter den.
+    @Test func slettetPlanfilMeldesPåSinPlassINettodiffen() {
+        let a = Self.planFile(id: "T-1", status: "active", approved: true)
+        let b = Self.planFile(id: "T-2", status: "backlog", approved: false)
+        let approved = Self.planFile(id: "T-2", status: "backlog", approved: true)
+        let base = PlanSnapshot(files: ["plan/01-a.md": a, "plan/02-b.md": b])
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: PlanSnapshot(files: ["plan/02-b.md": approved]),
+            mainPlan: base,
+            changes: [
+                FileChange(path: "plan/02-b.md", kind: .modified(.text(approved))),
+                FileChange(path: "plan/01-a.md", kind: .deleted),
+            ],
+            commits: [CommitDiff(oid: Self.headOID, changes: [])]
+        )
+        #expect(Self.found(GateEngine.evaluate(input)) == [
+            "plan-deleted plan/01-a.md nettodiff",
+            "protect-approved plan/02-b.md nettodiff",
+        ])
+    }
 }
