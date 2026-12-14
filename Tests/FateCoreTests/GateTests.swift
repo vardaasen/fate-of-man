@@ -726,4 +726,29 @@ struct GateTests {
         let report = GateEngine.evaluate(Self.oneCommit(base: base, head: PlanSnapshot(files: ["plan/01-a.md": text]), change))
         #expect(Self.found(report) == ["protect-done plan/01-a.md \(Self.headOID.short)"])
     }
+
+    // MARK: - Grenene i evaluate som ingen test låste (FOM-30 snitt 2)
+
+    /// Endringene i en merge-commit sjekkes ikke per commit: den gir bare `linear-history`. En maskinsti
+    /// i den fanges av nettodiffen, uten commit.
+    @Test func endringerIMergeCommitSjekkesBareINettodiffen() {
+        let plan = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "active", approved: true),
+        ])
+        let change = FileChange(path: "Sources/A.swift", kind: .added(.text("let p = \"\(Self.fakeMachinePath())\"\n")))
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: plan,
+            headPlan: plan,
+            mainPlan: plan,
+            changes: [change],
+            commits: [CommitDiff(oid: Self.headOID, parentCount: 2, changes: [change])]
+        )
+        #expect(Self.found(GateEngine.evaluate(input)) == [
+            "linear-history - \(Self.headOID.short)",
+            "no-machine-paths Sources/A.swift nettodiff",
+        ])
+    }
 }
