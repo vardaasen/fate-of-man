@@ -116,18 +116,21 @@ public enum GateEngine {
         return (violations, flagged)
     }
 
-    /// Nettodiffen, sti for sti: de samme sjekkene for endringer, utenom det kontrollen per commit har
-    /// funnet (`skipping`), og `plan-deleted` for en slettet plan-fil. Til slutt `plan-deleted` for en
-    /// plan-fil på base som mangler på head uten å være slettet i diffen.
+    /// Nettodiffen, sti for sti: de samme sjekkene for endringer, utenom det kontrollen per commit eller
+    /// en tidligere sti i nettodiffen har funnet, og `plan-deleted` for en slettet plan-fil. Til slutt
+    /// `plan-deleted` for en plan-fil på base som mangler på head uten å være slettet i diffen.
     private static func checkNetDiff(
         _ input: GateInput,
         plans: PlanContext,
-        skipping flagged: FlaggedPaths
+        skipping perCommit: FlaggedPaths
     ) -> [GateViolation] {
         var violations: [GateViolation] = []
+        var flagged = perCommit
         var deletedPlanPaths: Set<String> = []
         for change in input.changes.sorted(by: { $0.path < $1.path }) {
-            violations += checkChange(change, commit: nil, plans: plans, skipping: flagged).violations
+            let found = checkChange(change, commit: nil, plans: plans, skipping: flagged)
+            violations += found.violations
+            flagged.formUnion(found.flagged)
             if GuardEngine.isPlanFile(change.path), case .deleted = change.kind {
                 deletedPlanPaths.insert(change.path)
                 violations.append(planDeleted(change.path))
@@ -143,7 +146,7 @@ public enum GateEngine {
     }
 
     /// `protect-approved`, `no-machine-paths` og statusovergangen for én endring. En regel stien allerede
-    /// har brudd på i `skipping`, sjekkes ikke. Svaret har bruddene og regelene stien fikk brudd på.
+    /// har brudd på i `skipping`, sjekkes ikke. Svaret har bruddene og reglene stien fikk brudd på.
     private static func checkChange(
         _ change: FileChange,
         commit: CommitOID?,
