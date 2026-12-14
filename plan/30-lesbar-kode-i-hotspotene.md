@@ -3,7 +3,7 @@ id: FOM-30
 title: "Lesbar kode i hotspotene: funksjonene som har vokst regel for regel"
 level: tactical
 status: backlog
-approved: false
+approved: true
 depends_on: ["FOM-21"]
 tools: ["read", "edit", "bash"]
 ---
@@ -64,7 +64,7 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 ### Spørsmål til fate-eier
 
-- **Før godkjenning:** Skal en terskel bli en hard port, for eksempel en test som feiler når en funksjon i `Sources/` passerer en lengde? Eller holder det med CodeScene-sjekken på PR-en som myk regel?
+- **Før godkjenning:** Skal en terskel bli en hard port, for eksempel en test som feiler når en funksjon i `Sources/` passerer en lengde? Eller holder det med CodeScene-sjekken på PR-en som myk regel? **Avgjort (2026-12-14): myk regel.** CodeScene-sjekken på PR-en er regelen, og ingen test måler lengde eller kompleksitet. En hard port ville kopiert det CodeScene måler, og blitt rød på dagens kode før refaktoreringen er ferdig. Spørsmålet kan tas opp igjen i snitt 9, når regelen skrives ned med tall fra snitt 2–8.
 - **Før snitt 6:** Lukkes #49 av snittet, eller står spørsmålet om Swift Argument Parser åpent?
 
 ### Utenfor noden
