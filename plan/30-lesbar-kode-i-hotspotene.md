@@ -44,8 +44,8 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
   - Frontmatter uten avsluttende `---` ved CB5 (["CB5", "CF-*"]).
   - En katalog i `dirs` som selv er en symlenke på `head`, med kontrollhendelsene fra `gate-agent-control` (["CB4", "CB4", "CL1", "CE2"]).
   - En ny, tom logg uten type, og en uendret logg uten type (["CE2"] for begge, ikke CB2). Fra revisoren i FOM-21 snitt 12.
-- [ ] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge. Snittet starter med en test som låser at et brudd som både én commit og nettodiffen har, meldes nøyaktig én gang (for `no-machine-paths` og `protect-approved`). Utføreren i snitt 1 fjernet mengdene som holder det utenfor, og alle testene besto.
-- [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder. Snittet starter med å gå gjennom hver kombinasjon av `status` og `approved` som funksjonen skiller mellom, mot `GateTests` og `TransitionTests`, og legger til tester for kombinasjonene som mangler, før tabellen lages.
+- [x] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge. Snittet starter med en test som låser at et brudd som både én commit og nettodiffen har, meldes nøyaktig én gang (for `no-machine-paths` og `protect-approved`). Utføreren i snitt 1 fjernet mengdene som holder det utenfor, og alle testene besto.
+- [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder. Snittet starter med å gå gjennom hver kombinasjon av `status` og `approved` som funksjonen skiller mellom, mot `GateTests` og `TransitionTests`, og legger til tester for kombinasjonene som mangler, før tabellen lages. `checkPlanTransition` tar i dag sju parametere; seks av dem finnes samlet i `PlanContext` fra snitt 2, og den kan tas i stedet.
 - [ ] **Snitt 4: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
 - [ ] **Snitt 5: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
 - [ ] **Snitt 6: `NodeValidator.validate`.**
@@ -63,6 +63,10 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 - Rapporten har én linje om at README er kontrollert (AGENTS.md §5).
 - Revisoren vurderer om formen passer, ikke bare om testene er grønne.
 - Sjekken fra CodeScene på PR-en skal ikke vise forverring.
+
+### Avgjort i snittene
+
+- **Snitt 2 (`evaluate`):** Prosedyrisk form, fordi bare dataene varierer: `checkChange` kjører de tre sjekkene med en mengde stier som hoppes over (`FlaggedPaths`), tom per commit og med funnene fra commitene i nettodiffen. `PlanContext` holder base-planen, grafene og commit-id-ene. `evaluate` gikk fra 131 til 29 linjer; `checkNetDiff` og `checkChange` står nær terskelen for cc (omtrent 8). Kontrollen av dekningen fant at samme brudd i to commits og et brudd i både en commit og nettodiffen ikke var låst; tolv tester ble lagt til før refaktoreringen. Revisoren fant at nettodiffen må samle stiene med brudd underveis, som på master: ellers meldes to stier som er ulike for git, men kanonisk like for Swift (NFC og NFD), to ganger. Testen `kanoniskLikeStierINettodiffenMeldesÉnGang` låser oppførselen på master; om den er riktig, hører til #48. Innsettingen i `deletedPlanPaths` i konsistenssjekken er ikke tatt med, fordi den ikke kan merkes.
 
 ### Spørsmål til fate-eier
 
