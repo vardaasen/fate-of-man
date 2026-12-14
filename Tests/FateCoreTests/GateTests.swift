@@ -846,4 +846,43 @@ struct GateTests {
             commits: [CommitDiff(oid: Self.headOID, changes: [])]
         )
     }
+
+    /// Kontrollen per commit hopper ikke over en sti som en tidligere commit har brudd på: hver commit
+    /// som bryter regelen, meldes. Nettodiffen melder ikke stien en gang til.
+    @Test func sammeBruddIToCommitsMeldesForHverCommit() {
+        let a = Self.planFile(id: "T-1", status: "backlog", approved: false)
+        let b = Self.planFile(id: "T-2", status: "active", approved: true)
+        let base = PlanSnapshot(files: ["plan/01-a.md": a, "plan/02-b.md": b])
+        func step(_ n: Int) -> [FileChange] {
+            let approved = Self.planFile(id: "T-1", status: "backlog", approved: true, body: "Steg \(n).\n")
+            let done = Self.planFile(id: "T-2", status: "done", approved: true, body: "Steg \(n).\n")
+            return [
+                FileChange(path: "Sources/A.swift", kind: .modified(.text("let p = \"\(Self.fakeMachinePath())\" // \(n)\n"))),
+                FileChange(path: "plan/01-a.md", kind: .modified(.text(approved))),
+                FileChange(path: "plan/02-b.md", kind: .modified(.text(done))),
+            ]
+        }
+        let net = step(2)
+        let head = PlanSnapshot(files: ["plan/01-a.md": Self.planFile(id: "T-1", status: "backlog", approved: true, body: "Steg 2.\n"),
+                                        "plan/02-b.md": Self.planFile(id: "T-2", status: "done", approved: true, body: "Steg 2.\n")])
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: head,
+            mainPlan: base,
+            changes: net,
+            commits: [CommitDiff(oid: Self.c1OID, changes: step(1)), CommitDiff(oid: Self.headOID, changes: net)]
+        )
+        let c1 = Self.c1OID.short, c2 = Self.headOID.short
+        #expect(Self.found(GateEngine.evaluate(input)) == [
+            "no-machine-paths Sources/A.swift \(c1)",
+            "protect-approved plan/01-a.md \(c1)",
+            "protect-done plan/02-b.md \(c1)",
+            "no-machine-paths Sources/A.swift \(c2)",
+            "protect-approved plan/01-a.md \(c2)",
+            "protect-done plan/02-b.md \(c2)",
+        ])
+    }
 }
