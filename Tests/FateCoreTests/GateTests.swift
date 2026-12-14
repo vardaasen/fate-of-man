@@ -751,4 +751,62 @@ struct GateTests {
             "no-machine-paths Sources/A.swift nettodiff",
         ])
     }
+
+    /// Brudd som bare nettodiffen har, meldes fra nettodiffen, sortert etter sti. Commitene her har ingen
+    /// endringer, så sikkerhetsnettet er det eneste som fanger dem.
+    @Test func bruddBareINettodiffenMeldesSortertEtterSti() {
+        let base = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "backlog", approved: false),
+            "plan/02-b.md": Self.planFile(id: "T-2", status: "active", approved: true),
+        ])
+        let approved = Self.planFile(id: "T-1", status: "backlog", approved: true)
+        let done = Self.planFile(id: "T-2", status: "done", approved: true)
+        let head = PlanSnapshot(files: ["plan/01-a.md": approved, "plan/02-b.md": done])
+        let changes = [
+            FileChange(path: "plan/02-b.md", kind: .modified(.text(done))),
+            FileChange(path: "plan/01-a.md", kind: .modified(.text(approved))),
+            FileChange(path: "Sources/A.swift", kind: .added(.text("let p = \"\(Self.fakeMachinePath())\"\n"))),
+        ]
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: head,
+            mainPlan: base,
+            changes: changes,
+            commits: [CommitDiff(oid: Self.headOID, changes: [])]
+        )
+        #expect(Self.found(GateEngine.evaluate(input)) == [
+            "no-machine-paths Sources/A.swift nettodiff",
+            "protect-approved plan/01-a.md nettodiff",
+            "protect-done plan/02-b.md nettodiff",
+        ])
+    }
+
+    /// Bruddene i en commit meldes sortert etter sti, uansett rekkefølgen endringene har i commiten.
+    @Test func bruddIEnCommitMeldesSortertEtterSti() {
+        let base = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "backlog", approved: false),
+        ])
+        let approved = Self.planFile(id: "T-1", status: "backlog", approved: true)
+        let changes = [
+            FileChange(path: "plan/01-a.md", kind: .modified(.text(approved))),
+            FileChange(path: "Sources/A.swift", kind: .added(.text("let p = \"\(Self.fakeMachinePath())\"\n"))),
+        ]
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: PlanSnapshot(files: ["plan/01-a.md": approved]),
+            mainPlan: base,
+            changes: [],
+            commits: [CommitDiff(oid: Self.headOID, changes: changes)]
+        )
+        #expect(Self.found(GateEngine.evaluate(input)) == [
+            "no-machine-paths Sources/A.swift \(Self.headOID.short)",
+            "protect-approved plan/01-a.md \(Self.headOID.short)",
+        ])
+    }
 }
