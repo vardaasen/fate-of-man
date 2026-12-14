@@ -2,7 +2,7 @@
 id: FOM-30
 title: "Lesbar kode i hotspotene: funksjonene som har vokst regel for regel"
 level: tactical
-status: backlog
+status: active
 approved: true
 depends_on: ["FOM-21"]
 tools: ["read", "edit", "bash"]
