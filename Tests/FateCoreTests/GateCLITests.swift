@@ -425,9 +425,11 @@ struct GateCLITests {
         let merge = try repo.git(["commit-tree", tree, "-p", main, "-p", first, "-m", "merge med to stier"])
         try repo.git(["update-ref", "refs/heads/feat/nfc", merge])
 
-        // To oppføringer i commiten, sitert byte for byte av git og sortert etter bytes.
-        let entries = try repo.git(["ls-tree", "--name-only", merge]).split(separator: "\n").map(String.init)
-        #expect(entries.filter { $0.hasSuffix(".txt\"") } == ["\"e\\314\\201.txt\"", "\"\\303\\251.txt\""])
+        // To oppføringer i commiten, sammenlignet som bytes og sortert etter bytes. Med `-z` siterer ikke git stiene, uansett
+        // `core.quotePath`. Utdataene er gyldig UTF-8, så `utf8` gir bytene git skrev.
+        let listing = try repo.git(["ls-tree", "-z", "--name-only", merge])
+        let entries = Array(listing.utf8).split(separator: 0).map(Array.init)
+        #expect(entries == [Array("Notes.md".utf8), decomposed, Array("plan".utf8), precomposed])
 
         let res = try runFate(["gate", "feat/nfc", "--main", "main", "--repo", repo.path, "--json"])
         #expect(res.exitCode == 1, "stdout: \(res.stdout)")
