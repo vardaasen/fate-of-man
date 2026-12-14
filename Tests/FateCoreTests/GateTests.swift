@@ -809,4 +809,41 @@ struct GateTests {
             "protect-approved plan/01-a.md \(Self.headOID.short)",
         ])
     }
+
+    /// En slettet plan-fil, både i diffen og borte fra `head`, meldes én gang.
+    @Test func slettetPlanfilMeldesÉnGang() {
+        let report = GateEngine.evaluate(Self.deletion(inDiff: true, onHead: false))
+        #expect(Self.found(report) == ["plan-deleted plan/02-b.md nettodiff"])
+    }
+
+    /// En sletting i diffen meldes, også når plan-filen finnes i øyeblikksbildet av `head`.
+    @Test func slettingIDiffenMeldesSelvOmFilenFinnesPåHead() {
+        let report = GateEngine.evaluate(Self.deletion(inDiff: true, onHead: true))
+        #expect(Self.found(report) == ["plan-deleted plan/02-b.md nettodiff"])
+    }
+
+    /// En plan-fil som mangler på `head`, meldes, også når diffen ikke har slettingen.
+    @Test func planfilSomManglerPåHeadMeldesUtenSlettingIDiffen() {
+        let report = GateEngine.evaluate(Self.deletion(inDiff: false, onHead: false))
+        #expect(Self.found(report) == ["plan-deleted plan/02-b.md nettodiff"])
+    }
+
+    /// `plan/02-b.md` finnes på `base`. `inDiff`: diffen har slettingen. `onHead`: filen finnes på `head`.
+    static func deletion(inDiff: Bool, onHead: Bool) -> GateInput {
+        let a = Self.planFile(id: "T-1", status: "active", approved: true)
+        let b = Self.planFile(id: "T-2", status: "backlog", approved: false)
+        let base = PlanSnapshot(files: ["plan/01-a.md": a, "plan/02-b.md": b])
+        let head = PlanSnapshot(files: onHead ? ["plan/01-a.md": a, "plan/02-b.md": b] : ["plan/01-a.md": a])
+        let changes = inDiff ? [FileChange(path: "plan/02-b.md", kind: .deleted)] : []
+        return GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: head,
+            mainPlan: base,
+            changes: changes,
+            commits: [CommitDiff(oid: Self.headOID, changes: [])]
+        )
+    }
 }
