@@ -38,14 +38,14 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 ## Snitt
 
-- [ ] **Snitt 1: Tester før refaktoreringen.** FOM-21 snitt 10 og 11 la tester for valgene i gaten. Disse manglet fortsatt, og revisoren kjørte dem for hånd (utfallet i parentes). Samme regler som i FOM-21 snitt 10: ingen endring i `Sources/`, nøyaktig liste over regler, hver test gjort rød for hånd, og et annet utfall enn i parentes stopper snittet.
+- [x] **Snitt 1: Tester før refaktoreringen.** FOM-21 snitt 10 og 11 la tester for valgene i gaten. Disse manglet fortsatt, og revisoren kjørte dem for hånd (utfallet i parentes). Samme regler som i FOM-21 snitt 10: ingen endring i `Sources/`, nøyaktig liste over regler, hver test gjort rød for hånd, og et annet utfall enn i parentes stopper snittet.
   - `fate merge` avviser en gren med brudd på CB og en med brudd på CL–CP, og hovedgrenen er urørt (exit 1). I dag deler `fate merge` `loadInput` og `evaluate` med `fate gate`, og ingen test viser at den gjør det.
   - CB4 for en innholdsfil som er en symlenke på `base` (["CB4", "CB4"]).
   - Frontmatter uten avsluttende `---` ved CB5 (["CB5", "CF-*"]).
   - En katalog i `dirs` som selv er en symlenke på `head`, med kontrollhendelsene fra `gate-agent-control` (["CB4", "CB4", "CL1", "CE2"]).
   - En ny, tom logg uten type, og en uendret logg uten type (["CE2"] for begge, ikke CB2). Fra revisoren i FOM-21 snitt 12.
-- [ ] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge.
-- [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder.
+- [ ] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge. Snittet starter med en test som låser at et brudd som både én commit og nettodiffen har, meldes nøyaktig én gang (for `no-machine-paths` og `protect-approved`). Utføreren i snitt 1 fjernet mengdene som holder det utenfor, og alle testene besto.
+- [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder. Snittet starter med å gå gjennom hver kombinasjon av `status` og `approved` som funksjonen skiller mellom, mot `GateTests` og `TransitionTests`, og legger til tester for kombinasjonene som mangler, før tabellen lages.
 - [ ] **Snitt 4: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
 - [ ] **Snitt 5: `ContentChecker.check`.** Stegene i kontrollen (deklarasjon, kataloger, filer, logger, graf, avspilling) som egne funksjoner, uten nesting over to nivåer.
 - [ ] **Snitt 6: `NodeValidator.validate`.**
@@ -59,6 +59,8 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 - CodeScene er data, ikke en oppgave (AGENTS.md:16). Tersklene for Swift er syklomatisk kompleksitet under 9, under 70 linjer og nesting under 4. En funksjon som står over en terskel etter snittet, begrunnes i rapporten.
 - Utføreren skriver i rapporten hvilken form som er valgt og hvorfor, etter testen i ## Mål, med et kort før og etter.
+- Hvert snitt fra 2 til 8 starter med en kontroll av dekningen for funksjonen det endrer: utføreren endrer logikken midlertidig, ser hvilke tester som blir røde, og legger til en test der ingen blir det. Testene committes før refaktoreringen, er grønne mot koden slik den er, og vises røde for hånd. Kontrollen hører til snittet, ikke til en egen leveranse, fordi den verner nettopp den endringen (snitt 1 viste at `evaluate` manglet en slik test).
+- Rapporten har én linje om at README er kontrollert (AGENTS.md §5).
 - Revisoren vurderer om formen passer, ikke bare om testene er grønne.
 - Sjekken fra CodeScene på PR-en skal ikke vise forverring.
 
