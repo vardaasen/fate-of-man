@@ -417,6 +417,29 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB2"], "\(result.stdout)")
     }
 
+    /// En ny, tom logg uten type har ingen nye linjer, så den vurderes ikke mot CB2. Kontrollen av `head`
+    /// gir CE2, fordi loggen ikke har noen innholdsfil.
+    @Test func nyTomLoggUtenTypeGirCE2OgIkkeCB2() throws {
+        let result = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try Data().write(to: repo.root.appending(path: "logg/XX-1.jsonl"))
+        }.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CE2"], "\(result.stdout)")
+    }
+
+    /// En logg uten type som er lik på `base` og `head`, har ingen nye linjer og vurderes ikke mot CB2.
+    /// Kontrollen av `head` gir CE2, fordi loggen ikke har noen innholdsfil.
+    @Test func uendretLoggUtenTypeGirCE2OgIkkeCB2() throws {
+        let entry = GateExampleRepo.RawEntry(
+            mode: "100644",
+            path: Data("logg/XX-1.jsonl".utf8),
+            bytes: Data(Self.event("agent", "create", id: "XX-1", value: "\"utkast\"").utf8)
+        )
+        let result = try GateExampleRepo.make("valid/gate-agent-control", raw: [entry]).gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CE2"], "\(result.stdout)")
+    }
+
     /// En ny logg på `head` som er en symlenke, uten logg på `base`, er ikke hendelser og gir ikke CB2.
     /// Kontrollen av `head` gir CL1 for den.
     @Test func nySymlenketLoggPåHeadGirCL1OgIkkeCB2() throws {
