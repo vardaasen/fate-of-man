@@ -700,6 +700,19 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
     }
 
+    /// Innholdsfilen til TX-2 er en symlenke på `base` og en vanlig fil på `head`. Gaten har ingen tekst
+    /// på `base` å sammenligne med, og feiler lukket med én CB4 per hendelse som setter et felt av
+    /// slaget `control`.
+    @Test func innholdsfilSomErSymlenkePåBaseMedControlAvvisesMedCB4() throws {
+        let result = try Self.controlOnTX2(base: { repo in
+            let url = repo.root.appending(path: "tekster/TX-2.md")
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.createSymbolicLink(atPath: url.path(percentEncoded: false), withDestinationPath: "TX-6.md")
+        })
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["CB4", "CB4"], "\(result.stdout)")
+    }
+
     /// Valg 2: to filer har id-en TX-2 på `head`. Gaten vet ikke hvilken `fate_text` som gjelder, og feiler
     /// lukket. Kopien består CB3, fordi loggen til TX-2 starter med `create` i `utkast`.
     @Test func toFilerMedSammeIdPåHeadMedControlAvvisesMedCB4() throws {
