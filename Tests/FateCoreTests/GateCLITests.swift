@@ -390,6 +390,51 @@ struct GateCLITests {
         #expect(env.data.violations[0].message == "agentgrenen må være lineær; rebase på hovedgrenen")
     }
 
+    /// En merge-commit legger til to filer med maskinstier, `é.txt` med U+00E9 og `é.txt` med U+0065 U+0301.
+    /// Git ser to stier, men `String` sammenligner etter kanonisk ekvivalens. Nettodiffen melder
+    /// `no-machine-paths` for den første og hopper over den andre, som en sti den allerede har meldt.
+    /// Testen låser oppførselen på master `7bb0bb5`, ikke om den er riktig (#48).
+    @Test func kanoniskLikeStierINettodiffenMeldesÉnGang() throws {
+        let repo = try GitTestRepo()
+        try repo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
+        let first = try repo.commit("init")
+        try repo.write("Notes.md", "hovedgrenen\n")
+        let main = try repo.commit("hovedgrenen går videre")
+
+        // Stiene legges rett i indeksen som bytes, så verken testkoden eller filsystemet normaliserer dem.
+        let temp = FileManager.default.temporaryDirectory.appending(path: "fate-nfc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let blob = temp.appending(path: "blob")
+        try Data("let p = \"\(Self.fakePath())\"\n".utf8).write(to: blob)
+        let oid = try repo.git(["hash-object", "-w", blob.path(percentEncoded: false)])
+        let precomposed: [UInt8] = [0xC3, 0xA9] + Array(".txt".utf8)
+        let decomposed: [UInt8] = [0x65, 0xCC, 0x81] + Array(".txt".utf8)
+        var info = Data()
+        for path in [precomposed, decomposed] {
+            info += Data("100644 \(oid)\t".utf8) + Data(path) + Data([0])
+        }
+        let infoFile = temp.appending(path: "index-info")
+        try info.write(to: infoFile)
+        let update = try runProcess("/bin/sh", [
+            "-c", "git -C \"$1\" update-index -z --index-info < \"$2\"",
+            "sh", repo.path, infoFile.path(percentEncoded: false),
+        ])
+        #expect(update.exitCode == 0, "stderr: \(update.stderr)")
+        let tree = try repo.git(["write-tree"])
+        let merge = try repo.git(["commit-tree", tree, "-p", main, "-p", first, "-m", "merge med to stier"])
+        try repo.git(["update-ref", "refs/heads/feat/nfc", merge])
+
+        // To oppføringer i commiten, sitert byte for byte av git og sortert etter bytes.
+        let entries = try repo.git(["ls-tree", "--name-only", merge]).split(separator: "\n").map(String.init)
+        #expect(entries.filter { $0.hasSuffix(".txt\"") } == ["\"e\\314\\201.txt\"", "\"\\303\\251.txt\""])
+
+        let res = try runFate(["gate", "feat/nfc", "--main", "main", "--repo", repo.path, "--json"])
+        #expect(res.exitCode == 1, "stdout: \(res.stdout)")
+        let env = try JSONDecoder().decode(DecodedGateEnvelope.self, from: Data(res.stdout.utf8))
+        #expect(env.data.violations.map(\.rule.id) == ["linear-history", "no-machine-paths"])
+    }
+
     @Test func mergeE2EMedSeparatKloneLovligOgAvvisning() throws {
         let mainRepo = try GitTestRepo()
         try mainRepo.write("plan/01-a.md", Self.nodeText(id: "T-1", status: "active", approved: true))
