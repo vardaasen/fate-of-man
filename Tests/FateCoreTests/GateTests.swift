@@ -676,4 +676,54 @@ struct GateTests {
         #expect(report.violations[0].commit == Self.headOID)
         #expect(report.violations[0].message == "agentgrenen må være lineær; rebase på hovedgrenen")
     }
+
+    // MARK: - Et brudd i både en commit og nettodiffen meldes én gang (FOM-30 snitt 2)
+
+    /// Bruddene som (regel, sti, commit), så testen ser den nøyaktige listen.
+    static func found(_ report: GateReport) -> [String] {
+        report.violations.map { "\($0.rule.id) \($0.path ?? "-") \($0.commit?.short ?? "nettodiff")" }
+    }
+
+    /// Én commit som er hele diffen: endringen finnes både i commiten og i nettodiffen.
+    static func oneCommit(base: PlanSnapshot, head: PlanSnapshot, _ change: FileChange) -> GateInput {
+        GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: base,
+            headPlan: head,
+            mainPlan: base,
+            changes: [change],
+            commits: [CommitDiff(oid: Self.headOID, changes: [change])]
+        )
+    }
+
+    @Test func maskinstiIBådeCommitOgNettodiffMeldesÉnGang() {
+        let plan = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "active", approved: true),
+        ])
+        let change = FileChange(path: "Sources/A.swift", kind: .added(.text("let p = \"\(Self.fakeMachinePath())\"\n")))
+        let report = GateEngine.evaluate(Self.oneCommit(base: plan, head: plan, change))
+        #expect(Self.found(report) == ["no-machine-paths Sources/A.swift \(Self.headOID.short)"])
+    }
+
+    @Test func endretApprovedIBådeCommitOgNettodiffMeldesÉnGang() {
+        let base = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "backlog", approved: false),
+        ])
+        let text = Self.planFile(id: "T-1", status: "backlog", approved: true)
+        let change = FileChange(path: "plan/01-a.md", kind: .modified(.text(text)))
+        let report = GateEngine.evaluate(Self.oneCommit(base: base, head: PlanSnapshot(files: ["plan/01-a.md": text]), change))
+        #expect(Self.found(report) == ["protect-approved plan/01-a.md \(Self.headOID.short)"])
+    }
+
+    @Test func statusDoneIBådeCommitOgNettodiffMeldesÉnGang() {
+        let base = PlanSnapshot(files: [
+            "plan/01-a.md": Self.planFile(id: "T-1", status: "active", approved: true),
+        ])
+        let text = Self.planFile(id: "T-1", status: "done", approved: true)
+        let change = FileChange(path: "plan/01-a.md", kind: .modified(.text(text)))
+        let report = GateEngine.evaluate(Self.oneCommit(base: base, head: PlanSnapshot(files: ["plan/01-a.md": text]), change))
+        #expect(Self.found(report) == ["protect-done plan/01-a.md \(Self.headOID.short)"])
+    }
 }
