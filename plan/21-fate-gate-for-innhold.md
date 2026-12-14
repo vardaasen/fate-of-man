@@ -99,7 +99,7 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - Kontrollen av `head`: en undermodul i en katalog i `dirs` gir ingen filer, og et ledd i stien i `dirs` som er en symlenke, gir CL1 gjennom gaten.
   - `feilSvarFraBatchGirExit2` sjekker også at stdout ikke har `"ok": true`.
   - Utenfor: `F_SETNOSIGPIPE` og at `--batch` avsluttes når lesingen feiler etter at stdin er lukket, hører til #21.
-- [ ] **Snitt 12: Dokumentasjonen for valgene i snitt 10 og 11.** `content.md` beskriver valgene som snitt 10 og 11 har test for, med testen som belegg, og README og `fate help` nevner svar fra `ls-tree` med feil form der de beskriver exit 2.
+- [x] **Snitt 12: Dokumentasjonen for valgene i snitt 10 og 11.** `content.md` beskriver valgene som snitt 10 og 11 har test for, med testen som belegg, og README og `fate help` nevner svar fra `ls-tree` med feil form der de beskriver exit 2.
 
 ## Notat
 - **Oppsett:** Noden kjøres med utfører og revisor etter [`docs/arbeidsmaate.md`](../docs/arbeidsmaate.md).
@@ -120,12 +120,12 @@ Hvert snitt flytter sine eksempler fra `pendingCB` i `Tests/FateCoreTests/Conten
   - **Lesingen (snitt 8):** `GitObjectReader` slår opp objektene med objekt-id fra `git ls-tree -z` og `git diff --raw -z --no-abbrev`. Et svar fra `--batch` eller `ls-tree` som ikke har formen (feil hode, `missing`, feil type, feil lengde, ukjent modus, ugyldig objekt-id, post uten tabulator), gir exit 2, aldri et tomt treff. En ny eller endret fil, eller en plan-fil, med navn som ikke er gyldig UTF-8, gir exit 2 med en melding om navnet (`invalidPathName`); en slettet fil med et slikt navn leses ikke og består som før (#48). Skrivingen til `--batch` bruker `F_SETNOSIGPIPE`, og prosessen avsluttes også når lesingen feiler. `GitPath` dekoder strengt og skriver ugyldige bytes som `\xff`; den er ikke typen for stier i #48. For fate gate på grenen for snitt 8 gikk antallet git-kall fra 126 til 18.
 
 ## Definition of Done
-- [ ] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
-- [ ] De tre `gate-*`-eksemplene i `valid/` består.
-- [ ] Alle CB- og `gate-*`-eksemplene kjøres gjennom gaten (`alleCBEksemplerKjøresGjennomGaten`; `pendingCB` er fjernet i snitt 6), og kontrollen av `base/` og `head/` kjører fortsatt for alle.
-- [ ] En gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, avvises av gaten med den regelen. `CB3-new-file-approved` gir bare CB3.
-- [ ] `docs/schema/content.md` beskriver CB-reglene som bygd. README og `fate help` stemmer med utdataene til `fate gate` og `fate merge`.
-- [ ] Gaten leser filene i et tre med én `git cat-file --batch`, og antallet git-prosesser vokser ikke med antallet filer.
-- [ ] Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel.
-- [ ] Hvert valg under «Avgjort av fate-eier» som `content.md` beskriver, har en test, bortsett fra det som ikke kan nås (CD på `head`).
-- [ ] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.
+- [x] Hver CB-regel avviser sitt eksempel i `docs/schema/content-examples/invalid/` med nøyaktig regelen i navnet, og en symlenket deklarasjon avvises med CB0.
+- [x] De tre `gate-*`-eksemplene i `valid/` består.
+- [x] Alle CB- og `gate-*`-eksemplene kjøres gjennom gaten (`alleCBEksemplerKjøresGjennomGaten`; `pendingCB` er fjernet i snitt 6), og kontrollen av `base/` og `head/` kjører fortsatt for alle.
+- [x] En gren som består CB0–CB5, men bryter en regel i CL1–CP på `head`, avvises av gaten med den regelen. `CB3-new-file-approved` gir bare CB3.
+- [x] `docs/schema/content.md` beskriver CB-reglene som bygd. README og `fate help` stemmer med utdataene til `fate gate` og `fate merge`. Samsvaret for `fate merge` bygger på at den bruker samme `loadInput` og `evaluate` som `fate gate`; revisorene har sjekket det for hånd, og testen står i FOM-30 snitt 1.
+- [x] Gaten leser filene i et tre med én `git cat-file --batch`, og antallet git-prosesser vokser ikke med antallet filer.
+- [x] Eksisterende tester for `fate gate` og `fate merge` har uendret oppførsel. Snitt 11 gjorde sjekken for `"ok": true` strengere i fire eldre tester (`stdoutSaysOK`); koden er uendret.
+- [x] Hvert valg under «Avgjort av fate-eier» som `content.md` beskriver, har en test, bortsett fra det som ikke kan nås (CD på `head`). Testhullene som gjenstår, står i FOM-30 snitt 1 og beskrives ikke i `content.md`.
+- [x] `swift test`, `fate check plan`, `fate scan` og `fate gate` gir exit 0.

@@ -125,7 +125,7 @@
   - Begge blir taktiske noder i snitt 4, med `approved: false`.
 - **Konsekvenser:**
   - `plan-node.md` og kontrollen av plan-noder er uendret. Fate-innhold har ingen `depends_on`, `eligible`, `executable` eller fate-front.
-  - FOM-13 snitt 3 lander kontrollen av et øyeblikksbilde (CL1–CP i `content.md`). CB-reglene (CB0–CB5) krever diff-motoren i `fate gate` og bygges i en egen taktisk node, «fate gate for innhold», som avhenger av FOM-13 og FOM-16. Noden opprettes i snitt 4 med `approved: false`. De legges ikke i FOM-14.
+  - FOM-13 snitt 3 lander kontrollen av et øyeblikksbilde (CL1–CP i `content.md`). CB-reglene (CB0–CB5) krever diff-motoren i `fate gate` og bygges i en egen taktisk node, «fate gate for innhold», som avhenger av FOM-13 og FOM-16. Gjennomført i FOM-21 (2026-12-14): `fate gate` og `fate merge` håndhever CB0–CB5 og kjører CL1–CP på `head`, beskrevet i [«Grensen i `fate gate` (CB)»](./schema/content.md). Noden opprettes i snitt 4 med `approved: false`. De legges ikke i FOM-14.
   - FOM-14 kan bygge på `fate_text` (hva som er fate-eiers tekst) og `writers` (hvem som kan sette hvert felt). Tilbakerulling til en tidligere godkjent tekst lukkes der, ikke av avtrykket.
   - Felt av slaget `plain` og `edge` (for eksempel `requires`) står i frontmatter og vernes ikke av CB-reglene. Om agenten skal kunne endre dem på en fate-agentgren, avgjøres i FOM-14 eller i noden for Hasse-utlegg.
   - Fate-eier setter ikke lenger tilstanden ved å redigere frontmatter. Hendelsen legges til i loggen, for hånd på hovedgrenen til en skrivevei i `fate` eller FateMonitor finnes. Skriveveien er en senere node.

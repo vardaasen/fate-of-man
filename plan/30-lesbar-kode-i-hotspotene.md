@@ -38,11 +38,12 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 ## Snitt
 
-- [ ] **Snitt 1: Tester før refaktoreringen.** FOM-21 snitt 10 og 11 la tester for valgene i gaten. Disse fire manglet fortsatt, og revisoren kjørte dem for hånd (utfallet i parentes). Samme regler som i FOM-21 snitt 10: ingen endring i `Sources/`, nøyaktig liste over regler, hver test gjort rød for hånd, og et annet utfall enn i parentes stopper snittet.
+- [ ] **Snitt 1: Tester før refaktoreringen.** FOM-21 snitt 10 og 11 la tester for valgene i gaten. Disse manglet fortsatt, og revisoren kjørte dem for hånd (utfallet i parentes). Samme regler som i FOM-21 snitt 10: ingen endring i `Sources/`, nøyaktig liste over regler, hver test gjort rød for hånd, og et annet utfall enn i parentes stopper snittet.
   - `fate merge` avviser en gren med brudd på CB og en med brudd på CL–CP, og hovedgrenen er urørt (exit 1). I dag deler `fate merge` `loadInput` og `evaluate` med `fate gate`, og ingen test viser at den gjør det.
   - CB4 for en innholdsfil som er en symlenke på `base` (["CB4", "CB4"]).
   - Frontmatter uten avsluttende `---` ved CB5 (["CB5", "CF-*"]).
   - En katalog i `dirs` som selv er en symlenke på `head`, med kontrollhendelsene fra `gate-agent-control` (["CB4", "CB4", "CL1", "CE2"]).
+  - En ny, tom logg uten type, og en uendret logg uten type (["CE2"] for begge, ikke CB2). Fra revisoren i FOM-21 snitt 12.
 - [ ] **Snitt 2: `GateEngine.evaluate`.** Kontrollen per commit og nettodiffen kjører de samme sjekkene (`checkProtectApproved`, `checkNoMachinePaths`, `checkPlanTransition`) med hver sin mengde av stier som allerede er flagget. Det er data som varierer: én funksjon brukes på begge.
 - [ ] **Snitt 3: `GateEngine.checkPlanTransition`.** Lovlige overganger for `status` og `approved` som en tabell eller en `enum`, ikke som `if`-kjeder.
 - [ ] **Snitt 4: `Scanner.scan`.** Delt etter lagene og bevisene den samler. Utføreren leser funksjonen og begrunner formen etter testen over.
