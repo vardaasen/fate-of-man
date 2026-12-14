@@ -11,123 +11,36 @@ public enum GateEngine {
     ///   (pluss nettodiff som sikkerhetsnett dersom en sti ikke allerede ble fanget).
     /// - `plan-deleted`, `plan-invalid` og `executable-node` sjekkes på nettodiffen og øyeblikksbildene.
     public static func evaluate(_ input: GateInput) -> GateReport {
-        var violations: [GateViolation] = []
-        var flaggedApprovedPaths: Set<String> = []
-        var flaggedMachinePaths: Set<String> = []
-        var flaggedTransitionPaths: Set<String> = []
+        let plans = PlanContext(input)
 
         // 0. CB-reglene for fate-innhold.
-        violations.append(contentsOf: checkContent(input.content))
+        var violations = checkContent(input.content)
 
-        let baseGraph = loadGraph(input.basePlan)
-        let mainGraph = loadGraph(input.mainPlan)
+        // 1. Per commit: lineær historikk og sjekkene for endringer mot base.
+        let perCommit = checkCommits(input.commits, plans: plans)
+        violations += perCommit.violations
 
-        // 1. Per-commit-kontroll: lineær historikk, protect-approved, no-machine-paths og statusoverganger mot base.
-        for commit in input.commits {
-            if commit.isMerge {
-                violations.append(GateViolation(
-                    rule: .linearHistory,
-                    path: nil,
-                    commit: commit.oid,
-                    message: "agentgrenen må være lineær; rebase på hovedgrenen"
-                ))
-                continue
-            }
-            for change in commit.changes.sorted(by: { $0.path < $1.path }) {
-                if let v = checkProtectApproved(change, basePlan: input.basePlan, commit: commit.oid) {
-                    violations.append(v)
-                    flaggedApprovedPaths.insert(change.path)
-                }
-                if let v = checkNoMachinePaths(change, commit: commit.oid) {
-                    violations.append(v)
-                    flaggedMachinePaths.insert(change.path)
-                }
-                if GuardEngine.isPlanFile(change.path) {
-                    let transitionViolations = checkPlanTransition(
-                        change,
-                        basePlan: input.basePlan,
-                        baseGraph: baseGraph,
-                        mainGraph: mainGraph,
-                        baseOID: input.baseOID,
-                        mainOID: input.mainOID,
-                        commit: commit.oid
-                    )
-                    if !transitionViolations.isEmpty {
-                        violations.append(contentsOf: transitionViolations)
-                        flaggedTransitionPaths.insert(change.path)
-                    }
-                }
-            }
-        }
-
-        // 2. Nettodiff: sikkerhetsnett for per-commit-reglene, pluss sletting av plan-filer.
-        let sortedChanges = input.changes.sorted(by: { $0.path < $1.path })
-        var deletedPlanPaths: Set<String> = []
-
-        for change in sortedChanges {
-            if !flaggedApprovedPaths.contains(change.path),
-               let v = checkProtectApproved(change, basePlan: input.basePlan, commit: nil) {
-                violations.append(v)
-                flaggedApprovedPaths.insert(change.path)
-            }
-            if !flaggedMachinePaths.contains(change.path),
-               let v = checkNoMachinePaths(change, commit: nil) {
-                violations.append(v)
-                flaggedMachinePaths.insert(change.path)
-            }
-            if GuardEngine.isPlanFile(change.path), !flaggedTransitionPaths.contains(change.path) {
-                let transitionViolations = checkPlanTransition(
-                    change,
-                    basePlan: input.basePlan,
-                    baseGraph: baseGraph,
-                    mainGraph: mainGraph,
-                    baseOID: input.baseOID,
-                    mainOID: input.mainOID,
-                    commit: nil
-                )
-                if !transitionViolations.isEmpty {
-                    violations.append(contentsOf: transitionViolations)
-                    flaggedTransitionPaths.insert(change.path)
-                }
-            }
-            if GuardEngine.isPlanFile(change.path), case .deleted = change.kind {
-                deletedPlanPaths.insert(change.path)
-                violations.append(GateViolation(
-                    rule: .planDeleted,
-                    path: change.path,
-                    message: "\(change.path): agenten kan ikke slette plan-filer."
-                ))
-            }
-        }
-
-        // Konsistenssjekk: filer i basePlan som mangler i headPlan telles også som slettet.
-        for path in input.basePlan.files.keys.sorted() where GuardEngine.isPlanFile(path) {
-            if input.headPlan.files[path] == nil, !deletedPlanPaths.contains(path) {
-                deletedPlanPaths.insert(path)
-                violations.append(GateViolation(
-                    rule: .planDeleted,
-                    path: path,
-                    message: "\(path): agenten kan ikke slette plan-filer."
-                ))
-            }
-        }
+        // 2. Nettodiff: sikkerhetsnett for stiene kontrollen per commit ikke fanget, pluss sletting av plan-filer.
+        violations += checkNetDiff(input, plans: plans, skipping: perCommit.flagged)
 
         // 3. plan-invalid ved head (via PlanChecker).
-        violations.append(contentsOf: checkHeadPlan(input.headPlan))
+        violations += checkHeadPlan(input.headPlan)
 
         // 4. executable-node som snittet av base og main ved endringer utenfor plan/*.md.
-        let hasNonPlanChanges = sortedChanges.contains { !GuardEngine.isPlanFile($0.path) }
-        if hasNonPlanChanges {
-            if let v = checkExecutableIntersection(
-                baseGraph: baseGraph,
-                mainGraph: mainGraph,
-                baseOID: input.baseOID,
-                mainOID: input.mainOID
-            ) {
-                violations.append(v)
-            }
+        if input.changes.contains(where: { !GuardEngine.isPlanFile($0.path) }),
+           let v = checkExecutableIntersection(
+               baseGraph: plans.baseGraph,
+               mainGraph: plans.mainGraph,
+               baseOID: input.baseOID,
+               mainOID: input.mainOID
+           ) {
+            violations.append(v)
         }
 
+        return report(input, violations)
+    }
+
+    private static func report(_ input: GateInput, _ violations: [GateViolation]) -> GateReport {
         let decision: GateDecision = violations.isEmpty
             ? .pass(GatePassWitness(baseOID: input.baseOID, headOID: input.headOID, mainOID: input.mainOID))
             : .reject(violations)
@@ -140,6 +53,135 @@ public enum GateEngine {
             filesChanged: input.changes.count,
             decision: decision
         )
+    }
+
+    // MARK: - Sjekkene for endringer: per commit og i nettodiffen
+
+    /// Det sjekkene for endringer leser fra `plan/`: øyeblikksbildet på base og grafene på base og
+    /// hovedgrenen.
+    private struct PlanContext {
+        let basePlan: PlanSnapshot
+        let baseGraph: GraphLoad
+        let mainGraph: GraphLoad
+        let baseOID: CommitOID
+        let mainOID: CommitOID
+
+        init(_ input: GateInput) {
+            basePlan = input.basePlan
+            baseGraph = GateEngine.loadGraph(input.basePlan)
+            mainGraph = GateEngine.loadGraph(input.mainPlan)
+            baseOID = input.baseOID
+            mainOID = input.mainOID
+        }
+    }
+
+    /// Stiene som har brudd på hver av de tre sjekkene for endringer.
+    private struct FlaggedPaths {
+        var approved: Set<String> = []
+        var machinePaths: Set<String> = []
+        var transitions: Set<String> = []
+
+        mutating func formUnion(_ other: FlaggedPaths) {
+            approved.formUnion(other.approved)
+            machinePaths.formUnion(other.machinePaths)
+            transitions.formUnion(other.transitions)
+        }
+    }
+
+    /// Kontrollen per commit. Hver commit sjekkes for seg, også for en sti en tidligere commit har brudd
+    /// på. En merge-commit gir `linear-history`, og endringene i den sjekkes bare i nettodiffen.
+    /// Svaret har bruddene og stiene som fikk brudd, som nettodiffen hopper over.
+    private static func checkCommits(
+        _ commits: [CommitDiff],
+        plans: PlanContext
+    ) -> (violations: [GateViolation], flagged: FlaggedPaths) {
+        var violations: [GateViolation] = []
+        var flagged = FlaggedPaths()
+        for commit in commits {
+            guard !commit.isMerge else {
+                violations.append(GateViolation(
+                    rule: .linearHistory,
+                    path: nil,
+                    commit: commit.oid,
+                    message: "agentgrenen må være lineær; rebase på hovedgrenen"
+                ))
+                continue
+            }
+            for change in commit.changes.sorted(by: { $0.path < $1.path }) {
+                let found = checkChange(change, commit: commit.oid, plans: plans, skipping: FlaggedPaths())
+                violations += found.violations
+                flagged.formUnion(found.flagged)
+            }
+        }
+        return (violations, flagged)
+    }
+
+    /// Nettodiffen, sti for sti: de samme sjekkene for endringer, utenom det kontrollen per commit har
+    /// funnet (`skipping`), og `plan-deleted` for en slettet plan-fil. Til slutt `plan-deleted` for en
+    /// plan-fil på base som mangler på head uten å være slettet i diffen.
+    private static func checkNetDiff(
+        _ input: GateInput,
+        plans: PlanContext,
+        skipping flagged: FlaggedPaths
+    ) -> [GateViolation] {
+        var violations: [GateViolation] = []
+        var deletedPlanPaths: Set<String> = []
+        for change in input.changes.sorted(by: { $0.path < $1.path }) {
+            violations += checkChange(change, commit: nil, plans: plans, skipping: flagged).violations
+            if GuardEngine.isPlanFile(change.path), case .deleted = change.kind {
+                deletedPlanPaths.insert(change.path)
+                violations.append(planDeleted(change.path))
+            }
+        }
+        // Konsistenssjekk: filer i basePlan som mangler i headPlan telles også som slettet.
+        for path in input.basePlan.files.keys.sorted() where GuardEngine.isPlanFile(path) {
+            if input.headPlan.files[path] == nil, !deletedPlanPaths.contains(path) {
+                violations.append(planDeleted(path))
+            }
+        }
+        return violations
+    }
+
+    /// `protect-approved`, `no-machine-paths` og statusovergangen for én endring. En regel stien allerede
+    /// har brudd på i `skipping`, sjekkes ikke. Svaret har bruddene og regelene stien fikk brudd på.
+    private static func checkChange(
+        _ change: FileChange,
+        commit: CommitOID?,
+        plans: PlanContext,
+        skipping: FlaggedPaths
+    ) -> (violations: [GateViolation], flagged: FlaggedPaths) {
+        let path = change.path
+        var violations: [GateViolation] = []
+        var flagged = FlaggedPaths()
+        if !skipping.approved.contains(path),
+           let v = checkProtectApproved(change, basePlan: plans.basePlan, commit: commit) {
+            violations.append(v)
+            flagged.approved.insert(path)
+        }
+        if !skipping.machinePaths.contains(path), let v = checkNoMachinePaths(change, commit: commit) {
+            violations.append(v)
+            flagged.machinePaths.insert(path)
+        }
+        if GuardEngine.isPlanFile(path), !skipping.transitions.contains(path) {
+            let transitionViolations = checkPlanTransition(
+                change,
+                basePlan: plans.basePlan,
+                baseGraph: plans.baseGraph,
+                mainGraph: plans.mainGraph,
+                baseOID: plans.baseOID,
+                mainOID: plans.mainOID,
+                commit: commit
+            )
+            if !transitionViolations.isEmpty {
+                violations += transitionViolations
+                flagged.transitions.insert(path)
+            }
+        }
+        return (violations, flagged)
+    }
+
+    private static func planDeleted(_ path: String) -> GateViolation {
+        GateViolation(rule: .planDeleted, path: path, message: "\(path): agenten kan ikke slette plan-filer.")
     }
 
     // MARK: - Fate-innhold (CB)
