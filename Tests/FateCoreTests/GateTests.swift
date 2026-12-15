@@ -911,4 +911,195 @@ struct GateTests {
             "protect-approved plan/02-b.md nettodiff",
         ])
     }
+
+    // MARK: - Statusoverganger i plan-filer (FOM-30 snitt 3)
+
+    /// Bruddene som «regel sti | melding».
+    static func listed(_ report: GateReport) -> [String] {
+        report.violations.map { "\($0.rule.id) \($0.path ?? "-") | \($0.message)" }
+    }
+
+    /// Én commit som er hele diffen. `changed` er stiene som endres: fjernet på head gir sletting, ny på
+    /// head gir en ny fil, ellers en endret tekstfil. Uten `main` er hovedgrenen lik base.
+    static func planChange(
+        base: [String: String],
+        head: [String: String],
+        main: [String: String]? = nil,
+        changed: [String]
+    ) -> GateInput {
+        let changes = changed.map { path -> FileChange in
+            guard let text = head[path] else { return FileChange(path: path, kind: .deleted) }
+            return FileChange(path: path, kind: base[path] == nil ? .added(.text(text)) : .modified(.text(text)))
+        }
+        return GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: main == nil ? Self.baseOID : Self.mainOID,
+            basePlan: PlanSnapshot(files: base),
+            headPlan: PlanSnapshot(files: head),
+            mainPlan: PlanSnapshot(files: main ?? base),
+            changes: changes,
+            commits: [CommitDiff(oid: Self.headOID, changes: changes)]
+        )
+    }
+
+    /// Ett tilfelle: plan-filene på base, head og eventuelt hovedgrenen, stiene som endres, og den
+    /// nøyaktige listen over brudd.
+    struct PlanCase {
+        let label: String
+        var base: [String: String]
+        var head: [String: String]
+        var main: [String: String]? = nil
+        var changed: [String] = ["plan/01-a.md"]
+        let expected: [String]
+    }
+
+    static func check(_ cases: [PlanCase]) {
+        for c in cases {
+            let input = Self.planChange(base: c.base, head: c.head, main: c.main, changed: c.changed)
+            #expect(Self.listed(GateEngine.evaluate(input)) == c.expected, Comment(rawValue: c.label))
+        }
+    }
+
+    static func node(_ id: String, _ status: String, approved: Bool, dependsOn: [String] = [], body: String = "Innhold.\n") -> String {
+        Self.planFile(id: id, status: status, approved: approved, dependsOn: dependsOn, body: body)
+    }
+
+    /// En ny plan-fil må starte som `backlog`. `done` gir `protect-done`, de andre `illegal-agent-transition`.
+    /// `approved` er `false`, så `active` og `done` bryter også I1 (`protect-approved` og `plan-invalid`).
+    @Test func nyPlanfilMåStarteSomBacklog() {
+        let a = "plan/01-a.md", b = "plan/02-b.md"
+        let t1 = Self.node("T-1", "active", approved: true)
+        func added(_ status: String, _ expected: [String]) -> PlanCase {
+            PlanCase(label: "ny \(status)", base: [a: t1], head: [a: t1, b: Self.node("T-2", status, approved: false)], changed: [b], expected: expected)
+        }
+        Self.check([
+            added("backlog", []),
+            added("active", [
+                "protect-approved plan/02-b.md | plan/02-b.md: status active krever approved: true (I1).",
+                "illegal-agent-transition plan/02-b.md | plan/02-b.md: ny node på agent-grenen må starte med status: backlog (fikk active).",
+                "plan-invalid plan/02-b.md | I1: status `active` krever approved: true",
+            ]),
+            added("paused", [
+                "illegal-agent-transition plan/02-b.md | plan/02-b.md: ny node på agent-grenen må starte med status: backlog (fikk paused).",
+            ]),
+            added("done", [
+                "protect-approved plan/02-b.md | plan/02-b.md: status done krever approved: true (I1).",
+                "protect-done plan/02-b.md | plan/02-b.md: ny node på agent-grenen kan ikke ha status: done (bare mennesket setter done).",
+                "plan-invalid plan/02-b.md | I1: status `done` krever approved: true",
+            ]),
+        ])
+    }
+
+    /// Alle seksten par av status før og etter i en plan-fil som finnes, med `approved: true` på begge
+    /// sider. Lik status og `backlog → active` for en node som er Executable ved base og på hovedgrenen,
+    /// gir ingen brudd.
+    @Test func statusbytteIEksisterendePlanfilGirRegelOgMeldingForHvertPar() {
+        let a = "plan/01-a.md"
+        let done = "protect-done plan/01-a.md | plan/01-a.md: status: done kan bare settes av mennesket på hovedgrenen."
+        func terminal(_ to: String) -> String {
+            "illegal-agent-transition plan/01-a.md | plan/01-a.md: status done er terminal og kan ikke endres til \(to)."
+        }
+        func illegal(_ from: String, _ to: String) -> String {
+            "illegal-agent-transition plan/01-a.md | plan/01-a.md: agenten kan ikke endre status fra \(from) til \(to)."
+        }
+        let expected: [String: [String]] = [
+            "backlog→backlog": [], "backlog→active": [], "backlog→paused": [illegal("backlog", "paused")], "backlog→done": [done],
+            "active→backlog": [illegal("active", "backlog")], "active→active": [], "active→paused": [illegal("active", "paused")], "active→done": [done],
+            "paused→backlog": [illegal("paused", "backlog")], "paused→active": [illegal("paused", "active")], "paused→paused": [], "paused→done": [done],
+            "done→backlog": [terminal("backlog")], "done→active": [terminal("active")], "done→paused": [terminal("paused")], "done→done": [],
+        ]
+        let statuses = ["backlog", "active", "paused", "done"]
+        Self.check(statuses.flatMap { from in
+            statuses.map { to in
+                PlanCase(
+                    label: "\(from)→\(to)",
+                    base: [a: Self.node("T-1", from, approved: true)],
+                    head: [a: Self.node("T-1", to, approved: true, body: "Endret.\n")],
+                    expected: expected["\(from)→\(to)"]!
+                )
+            }
+        })
+    }
+
+    /// `backlog → active` feiler lukket med `illegal-agent-transition` når id-en eller planen ved base ikke
+    /// kan leses, når noden ikke er Executable ved base, og når planen på hovedgrenen er ugyldig eller
+    /// noden ikke lenger er Executable der. Uten Executable ved base bryter head også G4.
+    @Test func backlogTilActiveFeilerLukketForHverGrunn() {
+        let a = "plan/01-a.md", b = "plan/02-b.md"
+        let backlog = Self.node("T-1", "backlog", approved: true)
+        let active = Self.node("T-1", "active", approved: true)
+        let other = Self.node("T-2", "backlog", approved: false)
+        let broken = Self.node("T-2", "backlog", approved: false, dependsOn: ["T-9"])
+        let noID = "illegal-agent-transition plan/01-a.md | plan/01-a.md: kan ikke avgjøre node-id for backlog → active – feiler lukket."
+        Self.check([
+            PlanCase(label: "id mangler", base: [a: backlog.replacingOccurrences(of: "id: T-1\n", with: "")], head: [a: active], expected: [noID]),
+            PlanCase(label: "id ugyldig", base: [a: backlog.replacingOccurrences(of: "id: T-1\n", with: "id: ugyldig\n")], head: [a: active], expected: [noID]),
+            PlanCase(label: "plan ugyldig ved base", base: [a: backlog, b: broken], head: [a: active, b: other], changed: [a, b], expected: [
+                "illegal-agent-transition plan/01-a.md | plan/01-a.md: backlog → active krever gyldig plan/ ved base (1111111): plan/ har 1 regelbrudd.",
+            ]),
+            PlanCase(
+                label: "ikke Executable ved base",
+                base: [a: Self.node("T-1", "backlog", approved: true, dependsOn: ["T-2"]), b: other],
+                head: [a: Self.node("T-1", "active", approved: true, dependsOn: ["T-2"]), b: other],
+                expected: [
+                    "illegal-agent-transition plan/01-a.md | plan/01-a.md: backlog → active krever at T-1 er Executable ved base (1111111).",
+                    "plan-invalid plan/01-a.md | G4: status `active` krever at `T-2` er done (er `backlog`)",
+                ]
+            ),
+            PlanCase(label: "plan ugyldig på hovedgrenen", base: [a: backlog], head: [a: active], main: [a: backlog, b: broken], expected: [
+                "illegal-agent-transition plan/01-a.md | plan/01-a.md: backlog → active krever gyldig plan/ på hovedgrenen (4444444): plan/ har 1 regelbrudd.",
+            ]),
+            PlanCase(label: "ikke Executable på hovedgrenen", base: [a: backlog], head: [a: active], main: [a: Self.node("T-1", "backlog", approved: false)], expected: [
+                "illegal-agent-transition plan/01-a.md | plan/01-a.md: backlog → active krever at T-1 fortsatt er Executable på hovedgrenen (4444444).",
+            ]),
+        ])
+    }
+
+    /// En status ved base som ikke kan leses, gir `illegal-agent-transition` og feiler lukket, også når
+    /// filen ved base mangler frontmatter.
+    @Test func statusVedBaseSomIkkeKanLesesFeilerLukket() {
+        let a = "plan/01-a.md"
+        let unreadable = "illegal-agent-transition plan/01-a.md | plan/01-a.md: status ved base kan ikke leses – feiler lukket."
+        let backlog = Self.node("T-1", "backlog", approved: true)
+        Self.check([
+            PlanCase(label: "ukjent status", base: [a: backlog.replacingOccurrences(of: "status: backlog", with: "status: ukjent")], head: [a: backlog], expected: [unreadable]),
+            PlanCase(label: "uten frontmatter", base: [a: "# T-1\n"], head: [a: Self.node("T-1", "backlog", approved: false)], expected: [unreadable]),
+        ])
+    }
+
+    /// Frontmatter etter endringen som ikke kan leses, ukjent status, en binær fil og en sletting gir ingen
+    /// brudd fra overgangen. Bruddene kommer fra `protect-approved`, `plan-invalid` og `plan-deleted`.
+    @Test func uleseligEllerBinærEllerSlettetPlanfilGirIkkeBruddPåOvergangen() {
+        let a = "plan/01-a.md", b = "plan/02-b.md"
+        let backlog = Self.node("T-1", "backlog", approved: true)
+        let other = Self.node("T-2", "backlog", approved: false)
+        Self.check([
+            PlanCase(label: "ukjent status etter", base: [a: backlog], head: [a: backlog.replacingOccurrences(of: "status: backlog", with: "status: ukjent")], expected: [
+                "plan-invalid plan/01-a.md | `status` må være backlog | active | paused | done, fant streng \"ukjent\"",
+            ]),
+            PlanCase(label: "uten frontmatter etter", base: [a: backlog], head: [a: "# T-1\n"], expected: [
+                "protect-approved plan/01-a.md | plan/01-a.md: frontmatter etter endringen kan ikke tolkes (linje 1: filen må starte med en linje som bare inneholder ---), så approved kan ikke verifiseres – feiler lukket",
+                "plan-invalid plan/01-a.md | YAML: filen må starte med en linje som bare inneholder ---",
+            ]),
+            PlanCase(label: "sletting", base: [a: backlog, b: other], head: [b: other], expected: [
+                "plan-deleted plan/01-a.md | plan/01-a.md: agenten kan ikke slette plan-filer.",
+            ]),
+        ])
+        let binary = FileChange(path: a, kind: .modified(.binary))
+        let plan = PlanSnapshot(files: [a: backlog])
+        let input = GateInput(
+            baseOID: Self.baseOID,
+            headOID: Self.headOID,
+            mainOID: Self.baseOID,
+            basePlan: plan,
+            headPlan: plan,
+            mainPlan: plan,
+            changes: [binary],
+            commits: [CommitDiff(oid: Self.headOID, changes: [binary])]
+        )
+        #expect(Self.listed(GateEngine.evaluate(input)) == [
+            "protect-approved plan/01-a.md | plan/01-a.md: binær plan-fil kan ikke verifiseres – feiler lukket.",
+        ])
+    }
 }
