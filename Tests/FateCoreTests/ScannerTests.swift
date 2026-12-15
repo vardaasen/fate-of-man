@@ -296,6 +296,102 @@ struct ScannerTests {
         _ = try repo.scan()
         #expect(try snapshot() == before)
     }
+
+    // MARK: - Rekkefølgen og funnene som Scanner.scan setter sammen (FOM-30 snitt 4)
+
+    /// Et sunt repo der L2 har bevis fra alle kildene: Stopp-port i AGENTS.md, Claude Code, agy, Copilot,
+    /// git-gulvet og en skill.
+    static func allL2Sources() throws -> TempRepo {
+        let repo = try TempRepo.healthy()
+        try repo.write(".agents/hooks.json", readText(repoRoot.appending(path: "pool/hooks/hooks.example.json")))
+        try repo.write(".agents/hooks/fate-guard-agy.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        try repo.write(".github/hooks/fate-guard.json", readText(repoRoot.appending(path: "pool/hooks/copilot-hooks.example.json")))
+        try repo.write(".github/hooks/fate-guard-copilot.sh", "#!/bin/sh\necho '{}'\n", executable: true)
+        try repo.write(".git/HEAD", "ref: refs/heads/main\n")
+        try repo.write(".git/hooks/pre-commit", readText(repoRoot.appending(path: "pool/git-hooks/pre-commit")), executable: true)
+        try repo.write(".git/hooks/pre-merge-commit", readText(repoRoot.appending(path: "pool/git-hooks/pre-merge-commit")), executable: true)
+        try repo.write(".claude/skills/execute-node/SKILL.md", readText(repoRoot.appending(path: "pool/skills/execute-node/SKILL.md")))
+        return repo
+    }
+
+    /// L2 får bevis i fast rekkefølge etter kilde: Stopp-port, Claude Code, agy, Copilot, git-gulvet og skills.
+    @Test func bevisenePåL2KommerIRekkefølgeEtterKilde() throws {
+        let r = try Self.allL2Sources().scan()
+        #expect(layer(r, .l2).evidence.map(\.path) == [
+            "AGENTS.md",
+            ".claude/settings.json",
+            ".agents/hooks.json",
+            ".github/hooks/fate-guard.json",
+            ".git/hooks/pre-merge-commit",
+            ".claude/skills/execute-node/SKILL.md",
+        ])
+    }
+
+    /// Notatene kommer i rekkefølgen Copilot, git, _Avoid_-tabellen og profilen, både uten pool og med en
+    /// pool der ingen profil gjenkjennes.
+    @Test func notateneKommerIRekkefølgenCopilotGitAvoidOgProfil() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".git/HEAD", "ref: refs/heads/main\n")
+        try repo.write(".git/hooks/pre-commit", readText(repoRoot.appending(path: "pool/git-hooks/pre-commit")), executable: true)
+        try repo.write("docs/begreper.md", "# Begreper\n\nIngen tabell.\n")
+        let pool = try TempRepo()
+        try pool.write("profiles/tom/README.md", "Ingen kopieringstabell.\n")
+        let start = ["Copilot CLI kjører også PreToolUse-hookene", "pre-merge-commit mangler", "docs/begreper.md har ingen _Avoid_-tabell"]
+        for (options, profileNote) in [
+            (ScanOptions(), "profilsjekk hoppet over"),
+            (ScanOptions(pool: pool.path), "ingen profil fra poolen er gjenkjent"),
+        ] {
+            let notes = try repo.scan(options).notes
+            let expected = start + [profileNote]
+            #expect(notes.count == expected.count, "\(notes)")
+            #expect(zip(notes, expected).allSatisfy { $0.hasPrefix($1) }, "\(notes)")
+        }
+    }
+
+    /// En hook som mangler, ikke er kjørbar eller har en matcher som ikke dekker alle filverktøyene, gir det
+    /// samme funnet i laget (L2 for fate-guard-claude.sh) og hos Claude Code, og ingen andre funn.
+    @Test func funnForEnHookStårBådeILagetOgHosClaudeCode() throws {
+        let repo = try TempRepo.healthy()
+        try repo.remove(".claude/hooks/fate-guard-claude.sh")
+        let missing = try repo.scan()
+        try repo.write(".claude/hooks/fate-guard-claude.sh", "#!/bin/sh\nexit 0\n", executable: false)
+        let notExecutable = try repo.scan()
+        try repo.write(".claude/hooks/fate-guard-claude.sh", "#!/bin/sh\nexit 0\n", executable: true)
+        try repo.write(".claude/settings.json", """
+        {"hooks":{"PreToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/fate-guard-claude.sh"}]}]}}
+        """)
+        let incomplete = try repo.scan()
+        for (r, code) in [(missing, FindingCode.hookMissing), (notExecutable, .hookNotExecutable), (incomplete, .matcherIncomplete)] {
+            #expect(r.layers.map { $0.findings.map(\.code) } == [[], [code], [], [], []], "\(code)")
+            #expect(harness(r, .claudeCode).findings == layer(r, .l2).findings, "\(code)")
+        }
+    }
+
+    /// Uten Stopp-port faller L2 tilbake til `mangler` for en harness uten eget bevis; L3 følger den gyldige
+    /// planen, og git gir alltid `mangler`.
+    @Test func utenStoppPortFallerL2TilbakeTilMangler() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write("AGENTS.md", "# AGENTS.md\n\n## Invarianter\nIngen.\n")
+        let r = try repo.scan()
+        #expect(r.harnesses.map { enforcement($0) } == [
+            ["L2 hard_port", "L3 hard_port", "L4 hard_port"],
+            ["L2 mangler", "L3 myk_regel", "L4 mangler"],
+            ["L2 mangler", "L3 myk_regel", "L4 mangler"],
+            ["L2 mangler", "L3 mangler", "L4 mangler"],
+        ])
+    }
+
+    /// Workflow-filer kan slutte på `.yml` og `.yaml`. Testkatalogene må hete nøyaktig `Tests`, `tests`,
+    /// `test` eller `src/test`.
+    @Test func workflowsMedYmlOgYamlOgTestkatalogerMedNøyaktigNavn() throws {
+        let repo = try TempRepo.healthy()
+        try repo.write(".github/workflows/a.yaml", "on: push\n")
+        try repo.write(".github/workflows/b.yml", "on: push\n")
+        try repo.write(".github/workflows/c.txt", "x\n")
+        try repo.write("tests/x.swift", "")
+        try repo.write("src/test/x.swift", "")
+        #expect(layer(try repo.scan(), .l5).evidence.map(\.path) == [".github/workflows/a.yaml", ".github/workflows/b.yml", "tests", "src/test"])
+    }
 }
 
 @Suite("Skanner: kontraktsdrift")
