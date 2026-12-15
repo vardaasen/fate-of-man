@@ -166,15 +166,7 @@ public enum GateEngine {
             flagged.machinePaths.insert(path)
         }
         if GuardEngine.isPlanFile(path), !skipping.transitions.contains(path) {
-            let transitionViolations = checkPlanTransition(
-                change,
-                basePlan: plans.basePlan,
-                baseGraph: plans.baseGraph,
-                mainGraph: plans.mainGraph,
-                baseOID: plans.baseOID,
-                mainOID: plans.mainOID,
-                commit: commit
-            )
+            let transitionViolations = checkPlanTransition(change, plans: plans, commit: commit)
             if !transitionViolations.isEmpty {
                 violations += transitionViolations
                 flagged.transitions.insert(path)
@@ -649,146 +641,161 @@ public enum GateEngine {
         return nil
     }
 
+    // MARK: - Statusoverganger i plan-filer
+
+    /// Statusovergangen i en plan-fil som agenten endrer. Gaten avgjør den fra statusen ved base og etter
+    /// endringen; `approved` sjekkes av `protect-approved`. En binær fil, en sletting og frontmatter eller
+    /// status etter endringen som ikke kan leses, gir ingen brudd her: de fanges av `protect-approved`,
+    /// `plan-deleted` og `plan-invalid`.
     private static func checkPlanTransition(
         _ change: FileChange,
-        basePlan: PlanSnapshot,
-        baseGraph: GraphLoad,
-        mainGraph: GraphLoad,
-        baseOID: CommitOID,
-        mainOID: CommitOID,
+        plans: PlanContext,
         commit: CommitOID?
     ) -> [GateViolation] {
-        let afterText: String
-        switch change.kind {
-        case .added(.text(let text)), .modified(.text(let text)):
-            afterText = text
-        case .added(.binary), .modified(.binary), .deleted:
+        guard let after = statusAfter(change),
+              let finding = transitionFinding(path: change.path, after: after, plans: plans) else {
             return []
         }
-
-        guard let afterFront = try? FrontmatterParser.parse(afterText),
-              case .string(let rawAfterStatus)? = afterFront["status"]?.value,
-              let afterStatus = NodeStatus(rawValue: rawAfterStatus) else {
-            // Ugyldig frontmatter eller ukjent status fanges allerede av protect-approved / plan-invalid.
-            return []
-        }
-
-        // Ny plan-fil (fantes ikke ved base).
-        guard let beforeText = basePlan.files[change.path] else {
-            if afterStatus == .done {
-                return [GateViolation(
-                    rule: .protectDone,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): ny node på agent-grenen kan ikke ha status: done (bare mennesket setter done)."
-                )]
-            }
-            if afterStatus != .backlog {
-                return [GateViolation(
-                    rule: .illegalAgentTransition,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): ny node på agent-grenen må starte med status: backlog (fikk \(afterStatus.rawValue))."
-                )]
-            }
-            return []
-        }
-
-        // Eksisterende plan-fil: sammenlign status før og etter.
-        guard let beforeFront = try? FrontmatterParser.parse(beforeText),
-              case .string(let rawBeforeStatus)? = beforeFront["status"]?.value,
-              let beforeStatus = NodeStatus(rawValue: rawBeforeStatus) else {
-            return [GateViolation(
-                rule: .illegalAgentTransition,
-                path: change.path,
-                commit: commit,
-                message: "\(change.path): status ved base kan ikke leses – feiler lukket."
-            )]
-        }
-
-        guard beforeStatus != afterStatus else { return [] }
-
-        if afterStatus == .done {
-            return [GateViolation(
-                rule: .protectDone,
-                path: change.path,
-                commit: commit,
-                message: "\(change.path): status: done kan bare settes av mennesket på hovedgrenen."
-            )]
-        }
-
-        if beforeStatus == .done {
-            return [GateViolation(
-                rule: .illegalAgentTransition,
-                path: change.path,
-                commit: commit,
-                message: "\(change.path): status done er terminal og kan ikke endres til \(afterStatus.rawValue)."
-            )]
-        }
-
-        // Eneste tillatte agent-overgang er backlog → active for en node som er Executable både ved base og på main.
-        if beforeStatus == .backlog, afterStatus == .active {
-            guard case .string(let rawID)? = beforeFront["id"]?.value,
-                  let nodeID = NodeID(rawID) else {
-                return [GateViolation(
-                    rule: .illegalAgentTransition,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): kan ikke avgjøre node-id for backlog → active – feiler lukket."
-                )]
-            }
-
-            let base: PlanGraph
-            switch baseGraph {
-            case .valid(let g):
-                base = g
-            case .invalid(let why):
-                return [GateViolation(
-                    rule: .illegalAgentTransition,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): backlog → active krever gyldig plan/ ved base (\(baseOID.short)): \(why)."
-                )]
-            }
-
-            guard let baseNode = base.node(nodeID),
-                  let witness = base.executableWitness(for: nodeID),
-                  (try? baseNode.applying(.start(witness), by: .agent)) != nil else {
-                return [GateViolation(
-                    rule: .illegalAgentTransition,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): backlog → active krever at \(nodeID) er Executable ved base (\(baseOID.short))."
-                )]
-            }
-
-            switch mainGraph {
-            case .valid(let main):
-                guard main.executable.contains(nodeID) else {
-                    return [GateViolation(
-                        rule: .illegalAgentTransition,
-                        path: change.path,
-                        commit: commit,
-                        message: "\(change.path): backlog → active krever at \(nodeID) fortsatt er Executable på hovedgrenen (\(mainOID.short))."
-                    )]
-                }
-            case .invalid(let why):
-                return [GateViolation(
-                    rule: .illegalAgentTransition,
-                    path: change.path,
-                    commit: commit,
-                    message: "\(change.path): backlog → active krever gyldig plan/ på hovedgrenen (\(mainOID.short)): \(why)."
-                )]
-            }
-
-            return []
-        }
-
         return [GateViolation(
-            rule: .illegalAgentTransition,
+            rule: finding.rule,
             path: change.path,
             commit: commit,
-            message: "\(change.path): agenten kan ikke endre status fra \(beforeStatus.rawValue) til \(afterStatus.rawValue)."
+            message: "\(change.path): \(finding.message)"
         )]
+    }
+
+    /// Regelen og meldingen, uten stien foran, for en overgang gaten avviser.
+    private typealias TransitionFinding = (rule: GateRule, message: String)
+
+    /// Hva gaten gjør med et statusbytte i en plan-fil som finnes ved base. Rekkefølgen i `init` er
+    /// tabellen: lik status, så alt til `done`, så alt fra `done`, så `backlog → active`, og resten.
+    private enum StatusChange {
+        /// Ingen endring i status.
+        case unchanged
+        /// Til `done`: bare mennesket setter `done` (`protect-done`).
+        case toDone
+        /// Fra `done`: `done` er en sluttilstand.
+        case fromDone
+        /// `backlog → active`: den eneste overgangen agenten kan gjøre. Domenet avgjør den med
+        /// `PlanNode.applying(.start(_:), by: .agent)` når noden er Executable ved base og på hovedgrenen.
+        case start
+        /// Alle andre bytter.
+        case forbidden
+
+        init(from before: NodeStatus, to after: NodeStatus) {
+            switch (before, after) {
+            case _ where before == after: self = .unchanged
+            case (_, .done): self = .toDone
+            case (.done, _): self = .fromDone
+            case (.backlog, .active): self = .start
+            default: self = .forbidden
+            }
+        }
+    }
+
+    /// Overgangen fra base til `after`, eller `nil` når gaten tillater den.
+    private static func transitionFinding(path: String, after: NodeStatus, plans: PlanContext) -> TransitionFinding? {
+        guard let beforeText = plans.basePlan.files[path] else { return newPlanFileFinding(after) }
+        guard let before = readStatus(beforeText) else {
+            return (.illegalAgentTransition, "status ved base kan ikke leses – feiler lukket.")
+        }
+        switch StatusChange(from: before.status, to: after) {
+        case .unchanged:
+            return nil
+        case .toDone:
+            return (.protectDone, "status: done kan bare settes av mennesket på hovedgrenen.")
+        case .fromDone:
+            return (.illegalAgentTransition, "status done er terminal og kan ikke endres til \(after.rawValue).")
+        case .start:
+            return startFailure(before.front, plans: plans).map { (.illegalAgentTransition, $0) }
+        case .forbidden:
+            return (
+                .illegalAgentTransition,
+                "agenten kan ikke endre status fra \(before.status.rawValue) til \(after.rawValue)."
+            )
+        }
+    }
+
+    /// En ny plan-fil må starte som `backlog`.
+    private static func newPlanFileFinding(_ after: NodeStatus) -> TransitionFinding? {
+        switch after {
+        case .backlog:
+            return nil
+        case .done:
+            return (.protectDone, "ny node på agent-grenen kan ikke ha status: done (bare mennesket setter done).")
+        case .active, .paused:
+            return (
+                .illegalAgentTransition,
+                "ny node på agent-grenen må starte med status: backlog (fikk \(after.rawValue))."
+            )
+        }
+    }
+
+    /// Hvorfor `backlog → active` ikke er tillatt, eller `nil` når noden er Executable både ved base og på
+    /// hovedgrenen. Feiler lukket når id-en eller en av planene ikke kan leses.
+    private static func startFailure(_ front: RawFrontmatter, plans: PlanContext) -> String? {
+        guard case .string(let rawID)? = front["id"]?.value, let nodeID = NodeID(rawID) else {
+            return "kan ikke avgjøre node-id for backlog → active – feiler lukket."
+        }
+        return startFailureAtBase(nodeID, plans: plans) ?? startFailureOnMain(nodeID, plans: plans)
+    }
+
+    private static func startFailureAtBase(_ nodeID: NodeID, plans: PlanContext) -> String? {
+        switch plans.baseGraph {
+        case .invalid(let why):
+            return "backlog → active krever gyldig plan/ ved base (\(plans.baseOID.short)): \(why)."
+        case .valid(let base) where !agentCanStart(nodeID, in: base):
+            return "backlog → active krever at \(nodeID) er Executable ved base (\(plans.baseOID.short))."
+        case .valid:
+            return nil
+        }
+    }
+
+    private static func startFailureOnMain(_ nodeID: NodeID, plans: PlanContext) -> String? {
+        switch plans.mainGraph {
+        case .invalid(let why):
+            return "backlog → active krever gyldig plan/ på hovedgrenen (\(plans.mainOID.short)): \(why)."
+        case .valid(let main) where !main.executable.contains(nodeID):
+            return "backlog → active krever at \(nodeID) fortsatt er Executable på hovedgrenen (\(plans.mainOID.short))."
+        case .valid:
+            return nil
+        }
+    }
+
+    /// Domenets regel for `backlog → active`: noden er Executable i grafen, og agenten kan starte den.
+    private static func agentCanStart(_ id: NodeID, in graph: PlanGraph) -> Bool {
+        guard let node = graph.node(id), let witness = graph.executableWitness(for: id) else { return false }
+        do {
+            _ = try node.applying(.start(witness), by: .agent)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Statusen etter endringen, eller `nil` for en binær fil, en sletting, og frontmatter eller status
+    /// som ikke kan leses.
+    private static func statusAfter(_ change: FileChange) -> NodeStatus? {
+        switch change.kind {
+        case .added(.text(let text)), .modified(.text(let text)):
+            return readStatus(text)?.status
+        case .added(.binary), .modified(.binary), .deleted:
+            return nil
+        }
+    }
+
+    /// Frontmatter og status i en plan-fil, eller `nil` når frontmatter ikke kan tolkes eller statusen
+    /// mangler eller er ukjent.
+    private static func readStatus(_ text: String) -> (front: RawFrontmatter, status: NodeStatus)? {
+        let front: RawFrontmatter
+        do {
+            front = try FrontmatterParser.parse(text)
+        } catch {
+            return nil
+        }
+        guard case .string(let raw)? = front["status"]?.value, let status = NodeStatus(rawValue: raw) else {
+            return nil
+        }
+        return (front, status)
     }
 }
