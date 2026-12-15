@@ -62,7 +62,7 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 - Hvert snitt fra 2 til 8 starter med en kontroll av dekningen for funksjonen det endrer: utføreren endrer logikken midlertidig, ser hvilke tester som blir røde, og legger til en test der ingen blir det. Testene committes før refaktoreringen, er grønne mot koden slik den er, og vises røde for hånd. Kontrollen hører til snittet, ikke til en egen leveranse, fordi den verner nettopp den endringen (snitt 1 viste at `evaluate` manglet en slik test).
 - Rapporten har én linje om at README er kontrollert (AGENTS.md §5).
 - Revisoren vurderer om formen passer, ikke bare om testene er grønne.
-- Sjekken fra CodeScene på PR-en skal ikke vise forverring.
+- Sjekken fra CodeScene på grenen mot master skal ikke vise forverring, uten en god grunn som står i rapporten. Bekvemmelighet er ingen grunn.
 
 ### Avgjort i snittene
 
@@ -71,7 +71,7 @@ Oppførselen er uendret i hvert snitt: alle tester og golden-filer består uten 
 
 ### Spørsmål til fate-eier
 
-- **Før godkjenning:** Skal en terskel bli en hard port, for eksempel en test som feiler når en funksjon i `Sources/` passerer en lengde? Eller holder det med CodeScene-sjekken på PR-en som myk regel? **Avgjort (2026-12-14): myk regel.** CodeScene-sjekken på PR-en er regelen, og ingen test måler lengde eller kompleksitet. En hard port ville kopiert det CodeScene måler, og blitt rød på dagens kode før refaktoreringen er ferdig. Spørsmålet kan tas opp igjen i snitt 9, når regelen skrives ned med tall fra snitt 2–8.
+- **Før godkjenning:** Skal en terskel bli en hard port, for eksempel en test som feiler når en funksjon i `Sources/` passerer en lengde? Eller holder det med CodeScene-sjekken som myk regel? **Avgjort (2026-12-14): myk regel.** CodeScene-sjekken på grenen mot master er regelen (fra snitt 3 uten PR), og ingen test måler lengde eller kompleksitet. En hard port ville kopiert det CodeScene måler, og blitt rød på dagens kode før refaktoreringen er ferdig. Spørsmålet kan tas opp igjen i snitt 9, når regelen skrives ned med tall fra snitt 2–8.
 - **Før snitt 7:** Lukkes #49 av snittet, eller står spørsmålet om Swift Argument Parser åpent?
 
 ### Utenfor noden
