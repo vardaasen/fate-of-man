@@ -537,4 +537,106 @@ struct ContentCheckerTests {
         #expect(report.groupsChecked == ContentRuleGroup.allCases)
         #expect(report.rulesSkipped == [])
     }
+
+    // MARK: Rekkefølgen og stegene i kontrollen (FOM-30 snitt 5)
+
+    /// Regelen og stien for hvert funn, i rekkefølgen kontrollen gir dem.
+    static func findings(_ project: ContentProject) throws -> [String] {
+        try project.check().diagnostics.map { "\($0.rule.rawValue) \($0.file ?? "-")" }
+    }
+
+    static func link(_ project: ContentProject, _ rel: String, to target: String) throws {
+        try FileManager.default.createSymbolicLink(atPath: project.root.appending(path: rel).path(percentEncoded: false),
+                                                   withDestinationPath: target)
+    }
+
+    /// CL1 for innholdsfilene som er symlenker kommer før CF-funnene fra filene, også når filen med
+    /// funnet står først i katalogen. Det samme gjelder loggene og CE-funnene.
+    @Test func symlenkeneMeldesFørFunneneFraFilene() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/a.md", "ingen frontmatter\n")
+        try Self.link(project, "tekster/b.md", to: "TX-5.md")
+        try project.write("logg/a.jsonl", "ikke json\n")
+        try Self.link(project, "logg/b.jsonl", to: "TX-5.jsonl")
+        #expect(try Self.findings(project) == ["CL1 tekster/b.md", "CF-* tekster/a.md",
+                                                "CL1 logg/b.jsonl", "CE-* logg/a.jsonl", "CE2 logg/a.jsonl"])
+    }
+
+    /// CL1 for `log_dir` har leddet som er symlenken som sti, ikke hele katalogen.
+    @Test func cl1ForLoggkatalogenHarLeddetSomErSymlenke() throws {
+        let project = try Self.sketchBehindLink(dirs: "ekte/tekster", logDir: "sub/logg")
+        #expect(try Self.findings(project) == ["CL1 sub", "CE2 ekte/tekster/TX-5.md"])
+    }
+
+    /// Et ledd i stien som er en fil, er ingen katalog: katalogen i `dirs` eller `log_dir` mangler.
+    @Test func leddSomErEnFilGirIngenKatalog() throws {
+        let dirs = try ContentProject(declaration: Self.textType { $0["dirs"] = ["tekster", "fil/tekster"] })
+        try dirs.write("tekster/TX-5.md", Self.sketchText)
+        try dirs.write("logg/TX-5.jsonl", Self.sketchLog)
+        try dirs.write("fil", "en fil\n")
+        #expect(try Self.findings(dirs) == [])
+        let logDir = try ContentProject(declaration: Self.declaration { $0["log_dir"] = "fil/logg" })
+        try logDir.write("tekster/TX-5.md", Self.sketchText)
+        try logDir.write("fil", "en fil\n")
+        #expect(try Self.findings(logDir) == ["CE2 tekster/TX-5.md"])
+    }
+
+    /// Bare navn med minst ett tegn før `.md` eller `.jsonl`, og som slutter på endelsen, leses.
+    @Test func navneneMåHaEtTegnFørEndelsenOgSlutteMedDen() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/.md", "ingen frontmatter\n")
+        try project.write("tekster/TX-5.md.bak", "ingen frontmatter\n")
+        try project.write("logg/.jsonl", "ikke json\n")
+        try project.write("logg/TX-5.jsonl.bak", "ikke json\n")
+        let report = try project.check()
+        #expect(report.diagnostics == [])
+        #expect(report.files.map(\.path) == ["tekster/TX-5.md"])
+    }
+
+    /// En underkatalog med et navn som slutter på `.md` eller `.jsonl`, er ingen fil og hoppes over.
+    @Test func underkatalogMedEndelsenHoppesOver() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/kapittel.md/TX-5.md", Self.sketchText)
+        try project.write("logg/gammel.jsonl/TX-5.jsonl", Self.sketchLog)
+        #expect(try Self.findings(project) == [])
+    }
+
+    /// Navnene sorteres byte for byte, ikke etter Unicode. `Å` (U+00C5, C3 85) kommer før `Å`
+    /// (ANGSTROM SIGN, U+212B, E2 84 AB), selv om de er kanonisk like og `.` kommer før `x`.
+    /// Testen leser fra minnet, fordi filsystemet kan normalisere navnene.
+    @Test func navneneSorteresByteForByte() throws {
+        let declaration = try String(contentsOf: ContentExamples.shared, encoding: .utf8)
+        let reader = InMemoryReader(files: [
+            "p/\(ContentChecker.declarationName)": declaration,
+            "p/tekster/\u{212B}.md": "ingen frontmatter\n",
+            "p/tekster/\u{00C5}x.md": "ingen frontmatter\n",
+        ])
+        let report = try ContentChecker.check(root: "p", reader: reader)
+        #expect(report.files.map { Array($0.path.utf8) } == [Array("tekster/\u{00C5}x.md".utf8), Array("tekster/\u{212B}.md".utf8)])
+    }
+
+    /// To filer med samme id gir CG1, og projeksjonen fra loggen hører bare til den første.
+    @Test func toFilerMedSammeIdGirProjeksjonenBareTilDenFørste() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/zz.md", Self.sketchText)
+        let report = try project.check()
+        #expect(report.diagnostics.map(\.rule) == [.cg1])
+        #expect(report.files.map { [$0.path, $0.state ?? "-", $0.effectiveState ?? "-"] }
+            == [["tekster/TX-5.md", "skisse", "skisse"], ["tekster/zz.md", "-", "-"]])
+    }
+
+    /// Avspillingen (CT og CP) går gjennom id-ene sortert.
+    @Test func avspillingenGårGjennomIdeneSortert() throws {
+        let project = try Self.basic()
+        try project.write("logg/TX-6.jsonl", "")
+        try project.write("logg/TX-2.jsonl", "")
+        #expect(try project.check().diagnostics.filter { $0.rule.group == .ct }.map(\.id) == ["TX-2", "TX-6"])
+    }
+
+    /// En fil uten id er ikke ok når et funn har stien dens.
+    @Test func filUtenIdMedFunnPåStienErIkkeOk() throws {
+        let project = try Self.sketch()
+        try project.write("tekster/rot.md", "ingen frontmatter\n")
+        #expect(try project.check().files.map { "\($0.path) \($0.ok)" } == ["tekster/TX-5.md true", "tekster/rot.md false"])
+    }
 }

@@ -944,6 +944,44 @@ struct ContentGateExampleTests {
         #expect(result.rules == ["CP1"], "\(result.stdout)")
     }
 
+    // MARK: Kontrollen av head gir de samme funnene som kontrollen på disk (FOM-30 snitt 5)
+
+    /// Regelen og stien i hvert brudd fra gaten.
+    struct PathEnvelope: Decodable {
+        struct Violation: Decodable { let rule: String; let path: String? }
+        struct Payload: Decodable { let violations: [Violation] }
+        let data: Payload
+    }
+
+    /// `valid/gate-agent-control` med en symlenket innholdsfil, en innholdsfil uten frontmatter og en logg
+    /// som ikke er JSON, likt på `base` og `head`, så CB0–CB5 ikke ser dem. Kontrollen av `head` leser
+    /// git-treet gjennom `ContentTreeReader` og skal gi de samme funnene, i samme rekkefølge, som
+    /// `ContentChecker.check` på arbeidstreet til `head`.
+    @Test func kontrollenAvHeadGirSammeFunnSomKontrollenPåDisk() throws {
+        let repo = try GateExampleRepo()
+        let source = contentExamplesDir.appending(path: "valid/gate-agent-control")
+        func addBroken() throws {
+            try FileManager.default.createSymbolicLink(atPath: repo.root.appending(path: "tekster/lenke.md").path(percentEncoded: false), withDestinationPath: "TX-6.md")
+            try Data("ingen frontmatter\n".utf8).write(to: repo.root.appending(path: "tekster/a.md"))
+            try Data("ikke json\n".utf8).write(to: repo.root.appending(path: "logg/TX-9.jsonl"))
+        }
+        try repo.writePlan()
+        try repo.place(source.appending(path: "base"), ownOnly: false)
+        try addBroken()
+        try repo.commit("base")
+        try repo.git(["checkout", "-q", "-b", GateExampleRepo.branch])
+        try repo.clear()
+        try repo.place(source.appending(path: "head"), ownOnly: false)
+        try addBroken()
+        try repo.commit("head")
+        let result = try repo.runGate()
+        let gate = try JSONDecoder().decode(PathEnvelope.self, from: Data(result.stdout.utf8)).data.violations.map { "\($0.rule) \($0.path ?? "-")" }
+        let onDisk = try ContentChecker.check(root: repo.path).diagnostics.map { "\($0.rule.rawValue) \($0.file ?? "-")" }
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(gate == ["CL1 tekster/lenke.md", "CF-* tekster/a.md", "CE-* logg/TX-9.jsonl", "CE2 logg/TX-9.jsonl"], "\(result.stdout)")
+        #expect(gate == onDisk)
+    }
+
     // MARK: Kontrollen av head: undermoduler og ledd i stien
 
     /// En undermodul `tekster/modul.md` i en katalog i `dirs`, på `base` og `head`, er ingen innholdsfil.
