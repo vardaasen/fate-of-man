@@ -62,22 +62,11 @@ final class GitObjectReader {
 
     /// Bytene i blobben `oid`.
     func blob(_ oid: GitObjectID) throws(GitError) -> Data {
-        guard running else { throw failure(oid, "git cat-file --batch er allerede avsluttet") }
+        guard running else { throw .unreadable(oid, "git cat-file --batch er allerede avsluttet") }
         try write(Data("\(oid.rawValue)\n".utf8), for: oid)
-        let header = try line(for: oid)
-        let fields = header.split(separator: 0x20, omittingEmptySubsequences: false)
-        guard fields.count == 3, GitObjectID(fields[0]) == oid else {
-            throw failure(oid, "uventet svar `\(GitPath.escaped(header))`")
-        }
-        guard fields[1].elementsEqual("blob".utf8) else {
-            throw failure(oid, "er ikke en blob (`\(GitPath.escaped(fields[1]))`)")
-        }
-        guard !fields[2].isEmpty, fields[2].allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
-              let size = Int(String(decoding: fields[2], as: UTF8.self)), size < Int.max else {
-            throw failure(oid, "uventet størrelse i `\(GitPath.escaped(header))`")
-        }
-        let bytes = try take(size + 1, for: oid)
-        guard bytes.last == 0x0A else { throw failure(oid, "svaret slutter ikke med LF") }
+        let header = try BatchHeader(line(for: oid), for: oid)
+        let bytes = try take(header.size + 1, for: oid)
+        guard bytes.last == 0x0A else { throw .unreadable(oid, "svaret slutter ikke med LF") }
         return Data(bytes.dropLast())
     }
 
@@ -115,16 +104,11 @@ final class GitObjectReader {
         process.waitUntilExit()
     }
 
-    /// Feilen for `oid`. Stderr er ikke med, fordi den leses i en egen tråd til prosessen avslutter.
-    private func failure(_ oid: GitObjectID, _ reason: String) -> GitError {
-        .unreadableObject(object: oid.rawValue, reason: reason)
-    }
-
     private func write(_ data: Data, for oid: GitObjectID) throws(GitError) {
         do {
             try input.write(contentsOf: data)
         } catch {
-            throw failure(oid, "git cat-file --batch tok ikke imot forespørselen (\(error.localizedDescription))")
+            throw .unreadable(oid, "git cat-file --batch tok ikke imot forespørselen (\(error.localizedDescription))")
         }
     }
 
@@ -151,7 +135,7 @@ final class GitObjectReader {
     private func fill(for oid: GitObjectID) throws(GitError) {
         let chunk = try read()
         guard !chunk.isEmpty else {
-            throw failure(oid, "git cat-file --batch avsluttet før svaret var helt")
+            throw .unreadable(oid, "git cat-file --batch avsluttet før svaret var helt")
         }
         buffer += chunk
     }
@@ -165,5 +149,44 @@ final class GitObjectReader {
             if errno == EINTR { continue }
             throw .commandFailed(args: ["cat-file", "--batch"], exitCode: -1, stderr: String(cString: strerror(errno)))
         }
+    }
+}
+
+/// Hodet i svaret fra `git cat-file --batch` for en blob: `<oid> blob <størrelse>`. Det kan bare lages
+/// gjennom kontrollen, så en `BatchHeader` har alltid id-en som ble spurt etter, typen blob og en
+/// størrelse som kan leses. Kontrollene kommer i denne rekkefølgen: formen og id-en, typen, størrelsen.
+struct BatchHeader {
+    /// Antallet bytes i blobben, uten LF-en etter dem.
+    let size: Int
+
+    init(_ line: Data, for oid: GitObjectID) throws(GitError) {
+        let fields = line.split(separator: 0x20, omittingEmptySubsequences: false)
+        guard fields.count == 3, GitObjectID(fields[0]) == oid else {
+            throw .unreadable(oid, "uventet svar `\(GitPath.escaped(line))`")
+        }
+        guard fields[1].elementsEqual("blob".utf8) else {
+            throw .unreadable(oid, "er ikke en blob (`\(GitPath.escaped(fields[1]))`)")
+        }
+        guard let size = Self.size(fields[2]) else {
+            throw .unreadable(oid, "uventet størrelse i `\(GitPath.escaped(line))`")
+        }
+        self.size = size
+    }
+
+    /// Bare sifre, og mindre enn `Int.max`, så bytene og LF (`size + 1`) kan telles.
+    private static func size(_ field: Data) -> Int? {
+        guard !field.isEmpty, field.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+              let size = Int(String(decoding: field, as: UTF8.self)), size < Int.max else {
+            return nil
+        }
+        return size
+    }
+}
+
+extension GitError {
+    /// Feilen for `oid` fra `git cat-file --batch`. Stderr er ikke med, fordi den leses i en egen tråd
+    /// til prosessen avslutter.
+    static func unreadable(_ oid: GitObjectID, _ reason: String) -> GitError {
+        .unreadableObject(object: oid.rawValue, reason: reason)
     }
 }

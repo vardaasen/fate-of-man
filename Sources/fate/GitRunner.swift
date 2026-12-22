@@ -420,27 +420,29 @@ struct GitRunner: Sendable {
         var changes: [FileChange] = []
         changes.reserveCapacity(tokens.count / 2)
         for i in stride(from: 0, to: tokens.count, by: 2) {
-            let header = tokens[i], rawPath = tokens[i + 1]
-            let fields = header.split(separator: 0x20)
-            guard header.first == 0x3A, fields.count == 5, let object = GitObjectID(fields[3]) else {
-                throw .invalidDiffOutput("uventet hode `\(GitPath.escaped(header))` ved \(oid.short)")
-            }
-            let status = String(decoding: fields[4], as: UTF8.self)
-            switch status {
-            case "A", "M", "T":
-                guard let path = GitPath.text(rawPath) else {
-                    throw .invalidPathName(oid: oid, path: GitPath.escaped(rawPath))
-                }
-                let content = Self.fileContent(try objects.blob(object))
-                changes.append(FileChange(path: path, kind: status == "A" ? .added(content) : .modified(content)))
-            case "D":
-                // En slettet fil leses ikke. Stien brukes bare til å sammenligne, som før snitt 8 (#48).
-                changes.append(FileChange(path: String(decoding: rawPath, as: UTF8.self), kind: .deleted))
-            default:
-                throw .invalidDiffOutput("uventet diff-status `\(status)` for `\(GitPath.escaped(rawPath))` ved \(oid.short)")
-            }
+            let header = try RawDiffHeader(tokens[i], at: oid)
+            changes.append(try change(header, path: tokens[i + 1], at: oid, objects: objects))
         }
         return changes
+    }
+
+    /// Én post fra `--raw`: hodet er kontrollert, stien er rå bytes. Navnet kontrolleres før objektet
+    /// leses.
+    private func change(_ header: RawDiffHeader, path rawPath: Data, at oid: CommitOID,
+                        objects: GitObjectReader) throws(GitError) -> FileChange {
+        switch header.status {
+        case "A", "M", "T":
+            guard let path = GitPath.text(rawPath) else {
+                throw .invalidPathName(oid: oid, path: GitPath.escaped(rawPath))
+            }
+            let content = Self.fileContent(try objects.blob(header.object))
+            return FileChange(path: path, kind: header.status == "A" ? .added(content) : .modified(content))
+        case "D":
+            // En slettet fil leses ikke. Stien brukes bare til å sammenligne, som før snitt 8 (#48).
+            return FileChange(path: String(decoding: rawPath, as: UTF8.self), kind: .deleted)
+        default:
+            throw .invalidDiffOutput("uventet diff-status `\(header.status)` for `\(GitPath.escaped(rawPath))` ved \(oid.short)")
+        }
     }
 
     /// Bytene som `.text` eller `.binary` (samme NUL-sjekk som git-gulvet).
@@ -455,4 +457,22 @@ struct TreeRecord: Sendable, Hashable {
     let mode: GitTreeMode
     let object: GitObjectID
     let path: Data
+}
+
+/// Hodet i en post fra `git diff --raw -z --no-abbrev`: `:<modus> <modus> <oid> <oid> <status>`. Det kan
+/// bare lages gjennom kontrollen, så det har alltid fem felt og en gyldig objekt-id på `oid`-siden.
+struct RawDiffHeader {
+    /// Objektet etter endringen (det fjerde feltet).
+    let object: GitObjectID
+    /// Statusen slik git skriver den (det femte feltet).
+    let status: String
+
+    init(_ header: Data, at oid: CommitOID) throws(GitError) {
+        let fields = header.split(separator: 0x20)
+        guard header.first == 0x3A, fields.count == 5, let object = GitObjectID(fields[3]) else {
+            throw .invalidDiffOutput("uventet hode `\(GitPath.escaped(header))` ved \(oid.short)")
+        }
+        self.object = object
+        status = String(decoding: fields[4], as: UTF8.self)
+    }
 }
