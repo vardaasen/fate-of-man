@@ -73,15 +73,21 @@ struct GateReadingTests {
         try repo.git(["commit", "-q", "-m", "undermodul"])
     }
 
-    static let absentCommit = CommitOID("0123456789abcdef0123456789abcdef01234567")!
+    /// En commit som ikke finnes i `repo`, med samme lengde som id-en til `main` (40 tegn med SHA-1,
+    /// 64 med SHA-256), så indeksen tar den i begge formatene.
+    static func absentCommit(in repo: GateExampleRepo) throws -> CommitOID {
+        let length = try repo.git(["rev-parse", "main"]).count
+        return try #require(CommitOID(String(String(repeating: "0123456789abcdef", count: 4).prefix(length))))
+    }
 
     /// En ny undermodul der commiten ikke finnes i repoet: `git cat-file --batch` svarer `<oid> missing`,
     /// og gaten feiler lukket med exit 2 og svaret i meldingen (#58 gjelder at dette er exit 2).
     @Test func nyUndermodulUtenCommitenGirExit2() throws {
         let repo = try Self.repo(onBase: [], onHead: [])
-        try Self.commitGitlink(Self.absentCommit, at: Data("modul".utf8), in: repo)
+        let absent = try Self.absentCommit(in: repo)
+        try Self.commitGitlink(absent, at: Data("modul".utf8), in: repo)
         let result = try repo.runGate()
-        let oid = Self.absentCommit.rawValue
+        let oid = absent.rawValue
         #expect(result.exitCode == 2, "\(result.stdout)")
         #expect(result.stderr == "fate gate: objektet \(oid) kunne ikke leses med `git cat-file --batch`: uventet svar `\(oid) missing` – feiler lukket\n")
     }
@@ -100,7 +106,7 @@ struct GateReadingTests {
     /// gyldig UTF-8, gir feilen for navnet, med stien escapet og commiten den kom inn i.
     @Test func ugyldigNavnKontrolleresFørObjektetLeses() throws {
         let repo = try Self.repo(onBase: [], onHead: [])
-        try Self.commitGitlink(Self.absentCommit, at: Self.invalidName("modul", ""), in: repo)
+        try Self.commitGitlink(try Self.absentCommit(in: repo), at: Self.invalidName("modul", ""), in: repo)
         let head = try repo.git(["rev-parse", GateExampleRepo.branch])
         let result = try repo.runGate()
         #expect(result.exitCode == 2, "\(result.stdout)")
