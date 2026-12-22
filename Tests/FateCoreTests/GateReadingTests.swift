@@ -64,6 +64,60 @@ struct GateReadingTests {
         #expect(result.stderr.contains("navnet er ikke gyldig UTF-8"), "\(result.stderr)")
     }
 
+    /// Commiter en undermodul (gitlink til `commit`) på `path` på grenen, med `git update-index`.
+    static func commitGitlink(_ commit: CommitOID, at path: Data, in repo: GateExampleRepo) throws {
+        let info = repo.temp.url.appending(path: "gitlink-info")
+        try (Data("160000 \(commit.rawValue)\t".utf8) + path + Data([0])).write(to: info)
+        let res = try runProcess("/bin/sh", ["-c", "git -C \"$1\" update-index -z --index-info < \"$2\"", "sh", repo.path, info.path(percentEncoded: false)])
+        #expect(res.exitCode == 0, "\(res.stderr)")
+        try repo.git(["commit", "-q", "-m", "undermodul"])
+    }
+
+    static let absentCommit = CommitOID("0123456789abcdef0123456789abcdef01234567")!
+
+    /// En ny undermodul der commiten ikke finnes i repoet: `git cat-file --batch` svarer `<oid> missing`,
+    /// og gaten feiler lukket med exit 2 og svaret i meldingen (#58 gjelder at dette er exit 2).
+    @Test func nyUndermodulUtenCommitenGirExit2() throws {
+        let repo = try Self.repo(onBase: [], onHead: [])
+        try Self.commitGitlink(Self.absentCommit, at: Data("modul".utf8), in: repo)
+        let result = try repo.runGate()
+        let oid = Self.absentCommit.rawValue
+        #expect(result.exitCode == 2, "\(result.stdout)")
+        #expect(result.stderr == "fate gate: objektet \(oid) kunne ikke leses med `git cat-file --batch`: uventet svar `\(oid) missing` – feiler lukket\n")
+    }
+
+    /// En undermodul som peker på en commit i repoet: svaret har typen `commit`, ikke `blob`.
+    @Test func undermodulTilEnCommitIRepoetGirExit2() throws {
+        let repo = try Self.repo(onBase: [], onHead: [])
+        let main = try #require(CommitOID(try repo.git(["rev-parse", "main"])))
+        try Self.commitGitlink(main, at: Data("modul".utf8), in: repo)
+        let result = try repo.runGate()
+        #expect(result.exitCode == 2, "\(result.stdout)")
+        #expect(result.stderr == "fate gate: objektet \(main.rawValue) kunne ikke leses med `git cat-file --batch`: er ikke en blob (`commit`) – feiler lukket\n")
+    }
+
+    /// Navnet kontrolleres før objektet leses: en undermodul uten commiten, med et navn som ikke er
+    /// gyldig UTF-8, gir feilen for navnet, med stien escapet og commiten den kom inn i.
+    @Test func ugyldigNavnKontrolleresFørObjektetLeses() throws {
+        let repo = try Self.repo(onBase: [], onHead: [])
+        try Self.commitGitlink(Self.absentCommit, at: Self.invalidName("modul", ""), in: repo)
+        let head = try repo.git(["rev-parse", GateExampleRepo.branch])
+        let result = try repo.runGate()
+        #expect(result.exitCode == 2, "\(result.stdout)")
+        #expect(result.stderr == "fate gate: modul\\xff ved \(head): navnet er ikke gyldig UTF-8, så filen kan ikke kontrolleres – feiler lukket\n")
+    }
+
+    /// En slettet plan-fil leses ikke som en endring: den gir `plan-deleted` (og `plan-invalid`, fordi
+    /// `plan/` blir tom), ikke `protect-approved` for innholdet, selv om noden er godkjent på base.
+    @Test func slettetGodkjentPlanFilGirBarePlanDeleted() throws {
+        let repo = try GateExampleRepo.make("valid/gate-agent-control") { repo in
+            try FileManager.default.removeItem(at: repo.root.appending(path: "plan/01-a.md"))
+        }
+        let result = try repo.gate()
+        #expect(result.exitCode == 1, "\(result.stdout)")
+        #expect(result.rules == ["plan-deleted", "plan-invalid"], "\(result.stdout)")
+    }
+
     /// En slettet fil med et navn som ikke er gyldig UTF-8, leses ikke, og gaten består som i dag.
     @Test func slettetFilMedUgyldigNavnBestår() throws {
         let result = try Self.repo(onBase: [Self.note], onHead: []).runGate()
